@@ -17,7 +17,7 @@ Install [kcode](https://github.com/KaririCode-PHP/devkit) once:
 
 | Script | Passes when |
 |---|---|
-| `composer phpstan` | level max on `src`, `tests` and `tools`, 0 errors |
+| `composer phpstan` | level max on `src` and `tests`, 0 errors |
 | `composer psalm` | errorLevel 1, 0 errors |
 | `composer cs-check` | no file to fix (`@PER-CS3.0`) |
 | `composer complexity` | cyclomatic ≤ 10, cognitive ≤ 15, nesting ≤ 3, parameters ≤ 4, named arguments at 3+ arguments; exceptions only with a written reason in `tools/complexity-baseline.json` |
