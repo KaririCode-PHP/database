@@ -1,6 +1,6 @@
 # ADR-016: Quality gates through KaririCode Devkit, with the root configs
 
-**Status:** Accepted
+**Status:** Accepted; amended 2026-12-02 (KaririCode Devkit 1.3.1)
 **Date:** 2026-11-27
 **Authors:** Walmir Silva
 
@@ -16,7 +16,18 @@ The first run with a coverage driver also measured what QD-V433 could not: the m
 - The root configs stay and are what kcode runs; paths into `vendor/` now point into `.kcode/vendor/`.
 - `composer.lock` is committed with the runtime only: kariricode/contract 2.12.0 and the three PSR packages. `composer security` audits the lock and the toolchain.
 - `composer infection` holds the measured floor, MSI and covered MSI ≥ 60, so the score cannot fall while the suite grows towards 80 (QD-V433, open item).
-- CI installs kcode 1.2.1 by version and SHA-256, with the PDO extensions of the drivers.
+- CI installs kcode 1.3.1 by version and SHA-256, with the PDO extensions of the drivers.
+
+Amended 2026-12-02: the complexity check, the secret scan and the SBOM
+run from KaririCode Devkit 1.3.1 (`kcode complexity`, `kcode secret:scan`,
+`kcode sbom`), which ships them since 1.3.0. The copies in `tools/` are
+gone and CI pins kcode 1.3.1 by version and SHA-256. The old copy also
+measured cognitive complexity and named arguments: cognitive complexity is
+now the PHPStan rule tomasvotruba/cognitive-complexity 1.2.0, added to
+`devkit.php` as in the other components, and the §28 check is
+`SpecRulesTest`. kcode exempts the constructor of a readonly class whose
+parameters are all promoted, so the five parameter entries leave
+`tools/complexity-baseline.json`, which is now empty.
 
 ## Alternatives Considered
 

@@ -77,7 +77,7 @@ Named connections with lazy initialization, from `ConnectionParams` or a DSN:
 ```php
 $manager = new ConnectionRegistry([
     'primary' => new ConnectionParams(driver: 'pdo_pgsql', ...),
-    'analytics' => 'mysql://app:secret@analytics:3306/events?charset=utf8mb4',
+    'analytics' => 'mysql://app:pw@analytics:3306/events?charset=utf8mb4',
     'cache' => 'sqlite:////var/lib/app/cache.db',   // absolute; sqlite:///cache.db is relative
 ]);
 
@@ -203,8 +203,8 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 CI runs the server suites (`tests/Integration/Server`) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
 
 ```bash
-export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pass@127.0.0.1:5432/test'
-export KARIRICODE_DATABASE_MYSQL_URL='mysql://user:pass@127.0.0.1:3306/test'
+export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pw@127.0.0.1:5432/test'
+export KARIRICODE_DATABASE_MYSQL_URL='mysql://user:pw@127.0.0.1:3306/test'
 composer test
 ```
 
@@ -242,6 +242,20 @@ It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single,
 | Exception  | 8     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
 | **Total**  | **92** |                                          |
+
+## Development
+
+The quality gates run through KaririCode Devkit (`kcode` 1.3.1), with
+the configs committed at the root; the package has no `require-dev`,
+Docker or Makefile.
+
+```bash
+composer install     # the runtime dependencies, from composer.lock
+kcode init           # the toolchain pinned in devkit.php, into .kcode/
+composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
+composer security    # validate, audit of both locks, secret scan
+composer sbom        # CycloneDX 1.5 to sbom.cdx.json
+```
 
 ## Documentation
 

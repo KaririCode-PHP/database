@@ -4,6 +4,16 @@
 
 Reproduce with `composer check`, with `KARIRICODE_DATABASE_PGSQL_URL` and `KARIRICODE_DATABASE_MYSQL_URL` pointing at the servers (CI starts both as service containers); each number below comes from that run.
 
+Toolchain amended 2026-12-02: the complexity check, the secret scan and
+the SBOM run from KaririCode Devkit 1.3.1 (`kcode complexity`,
+`kcode secret:scan` with its self-test, `kcode sbom`), and CI pins kcode
+1.3.1 by version and SHA-256. The copies in `tools/` are gone. Cognitive
+complexity, which `tools/complexity.php` measured itself, is the PHPStan
+rule tomasvotruba/cognitive-complexity 1.2.0, added to `devkit.php`; the
+named-argument check is `SpecRulesTest`; the five parameter exceptions
+below are the readonly constructors kcode exempts, so the baseline is
+empty. Every other tool version is unchanged.
+
 ## Gates (§29.1)
 
 | Gate | Command | Result |

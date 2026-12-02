@@ -1,12 +1,21 @@
 # kcode installs the toolchain into .kcode/ and runs this file (ADR-016).
+includes:
+    # Spec V4.3.3 §13: cognitive complexity <= 15 per method, which
+    # tools/complexity.php measured before kcode complexity (devkit.php).
+    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+
 parameters:
     level: max
     paths:
         - src
         - tests
-        - tools
-    # PHPUnit for the tests, nikic/php-parser for tools/complexity.php.
+    # PHPUnit for the tests, nikic/php-parser for the conformance suite.
     scanDirectories:
         - .kcode/vendor/phpunit/phpunit/src
         - .kcode/vendor/nikic/php-parser/lib
     tmpDir: build/phpstan
+    cognitive_complexity:
+        function: 15
+        class: 1000
+        dependency_tree: 1000
+        dependency_tree_types: []

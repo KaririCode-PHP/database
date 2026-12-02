@@ -15,7 +15,7 @@ use KaririCode\Database\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
-/** Runs when KARIRICODE_DATABASE_PGSQL_URL holds a DSN such as pgsql://user:pass@127.0.0.1:5432/db. */
+/** Runs when KARIRICODE_DATABASE_PGSQL_URL holds a DSN such as pgsql://user:pw@127.0.0.1:5432/db. */
 final class PostgreSqlServerTest extends ServerTestCase
 {
     public function testConnectsWithTheDefaultCharset(): void

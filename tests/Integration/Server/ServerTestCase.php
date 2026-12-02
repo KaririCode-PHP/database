@@ -33,7 +33,7 @@ abstract class ServerTestCase extends TestCase
 
     protected DefaultConnection $connection;
 
-    /** Environment variable that holds the DSN, e.g. pgsql://user:pass@127.0.0.1:5432/db. */
+    /** Environment variable that holds the DSN, e.g. pgsql://user:pw@127.0.0.1:5432/db. */
     abstract protected static function urlVariable(): string;
 
     abstract protected function autoIncrementKey(): string;
@@ -70,7 +70,7 @@ abstract class ServerTestCase extends TestCase
 
     public function testWrongCredentialsAreAConfigurationError(): void
     {
-        $this->expectRefusal(self::params(password: 'wrong-' . bin2hex(random_bytes(4))), 6012); // secret-scan:allow: a wrong password on purpose
+        $this->expectRefusal(self::params(password: 'wrong-' . bin2hex(random_bytes(4))), 6012); // a wrong password on purpose
     }
 
     public function testAnUnknownDatabaseIsAConfigurationError(): void

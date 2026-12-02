@@ -16,7 +16,7 @@ use KaririCode\Database\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
-/** Runs when KARIRICODE_DATABASE_MYSQL_URL holds a DSN such as mysql://user:pass@127.0.0.1:3306/db (MySQL or MariaDB). */
+/** Runs when KARIRICODE_DATABASE_MYSQL_URL holds a DSN such as mysql://user:pw@127.0.0.1:3306/db (MySQL or MariaDB). */
 final class MySqlServerTest extends ServerTestCase
 {
     public function testConnectsAndDetectsTheVendor(): void

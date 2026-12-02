@@ -7,7 +7,7 @@
 
 ## Context
 
-12-factor apps configure databases via `DATABASE_URL` environment variable (`mysql://user:pass@host:3306/dbname`). Both Doctrine (`DsnParser`) and Laravel parse this format. Without it, KaririCode requires explicit `ConnectionParams` — friction for production deployments.
+12-factor apps configure databases via `DATABASE_URL` environment variable (`mysql://user:pw@host:3306/dbname`). Both Doctrine (`DsnParser`) and Laravel parse this format. Without it, KaririCode requires explicit `ConnectionParams` — friction for production deployments.
 
 ## Decision
 

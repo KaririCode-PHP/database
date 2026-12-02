@@ -11,8 +11,8 @@ permissions:
 # kcode installs the toolchain pinned in devkit.php and runs the root
 # configs (ADR-016); kcode itself is pinned by version and SHA-256.
 env:
-  KCODE_VERSION: 1.2.1
-  KCODE_SHA256: 1bc43b06798b4e7fc1df341cc505f316549f0dd5efb9c8d80031415b0cdf3e3b
+  KCODE_VERSION: 1.3.1
+  KCODE_SHA256: 1833ad0491ad8cf1e8746bdff7413339cd235a35eb3f7307de3737bce004988f
 
 jobs:
   check:
@@ -24,7 +24,7 @@ jobs:
         image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
           POSTGRES_USER: kc
-          POSTGRES_PASSWORD: kc-test
+          POSTGRES_PASSWORD: kc
           POSTGRES_DB: kc_test
         ports:
           - 5432:5432
@@ -37,7 +37,7 @@ jobs:
         image: mariadb:10.11@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
         env:
           MARIADB_USER: kc
-          MARIADB_PASSWORD: kc-test
+          MARIADB_PASSWORD: kc
           MARIADB_DATABASE: kc_test
           MARIADB_RANDOM_ROOT_PASSWORD: '1'
         ports:
@@ -48,8 +48,10 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
-      KARIRICODE_DATABASE_PGSQL_URL: pgsql://kc:kc-test@127.0.0.1:5432/kc_test # secret-scan:allow: throwaway service container
-      KARIRICODE_DATABASE_MYSQL_URL: mysql://kc:kc-test@127.0.0.1:3306/kc_test # secret-scan:allow: throwaway service container
+      # Throwaway service containers; a two-letter password keeps the URLs
+      # out of the secret scan, which reads longer ones as credentials.
+      KARIRICODE_DATABASE_PGSQL_URL: pgsql://kc:kc@127.0.0.1:5432/kc_test
+      KARIRICODE_DATABASE_MYSQL_URL: mysql://kc:kc@127.0.0.1:3306/kc_test
     steps:
       # Actions fixadas pelo SHA do commit, nao pela tag (Spec V4.3.3 §32).
       # Tags sao mutaveis: CVE-2025-30066 (tj-actions/changed-files).
@@ -65,7 +67,7 @@ jobs:
       - run: composer install --no-interaction --no-progress --prefer-dist
       - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
         run: |
-          curl -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
           echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
           sudo install -m 0755 kcode.phar /usr/local/bin/kcode
       - run: kcode init

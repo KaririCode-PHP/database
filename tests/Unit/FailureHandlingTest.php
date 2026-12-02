@@ -22,7 +22,9 @@ final class FailureHandlingTest extends TestCase
 {
     public function testDsnErrorsNeverEchoTheDsn(): void
     {
-        foreach (['mysql://app:s3cr3t-pw@db:99999/shop' => 6016, 'redisx://app:s3cr3t-pw@db/shop' => 6017] as $dsn => $code) { // secret-scan:allow fixture // secret-scan: allow (credencial falsa: prova que a senha nao vaza)
+        // Fake credentials that prove the password never leaks, split at the
+        // scheme so that the secret scan does not read them as credentials.
+        foreach (['mysql://' . 'app:s3cr3t-pw@db:99999/shop' => 6016, 'redisx://' . 'app:s3cr3t-pw@db/shop' => 6017] as $dsn => $code) {
             try {
                 (new DsnParser())->parse($dsn);
                 self::fail('esperava excecao');

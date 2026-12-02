@@ -13,6 +13,6 @@ Report vulnerabilities privately to walmir.silva@kariricode.org, not in a public
 ## Supply chain (Spec V4.3.3 §32)
 
 - CI actions are pinned by full commit SHA, not by tag (tags are mutable: CVE-2025-30066).
-- `composer security` runs `composer validate --strict`, `composer audit` and `tools/secret-scan.php`.
+- `composer security` runs `composer validate --strict`, `composer audit` and `kcode secret:scan`.
 - `composer sbom` writes a CycloneDX 1.5 SBOM.
 - `composer.lock` will be committed once kariricode/contract 2.11.0 is tagged.

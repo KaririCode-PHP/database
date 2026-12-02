@@ -5,35 +5,58 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Conformance;
 
 use KaririCode\Database\Tests\Support\SourceFiles;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 use PHPUnit\Framework\TestCase;
 
-/** Spec V4.3.3 §12, §16, §18 e §31, mais os marcadores de 72 colunas. */
+/** Spec V4.3.3 §12, §16, §18, §28 e §31, mais os marcadores de 72 colunas. */
 final class SpecRulesTest extends TestCase
 {
     public function testTypesFollowTheNamingAndStateRules(): void
     {
         $violations = [];
         foreach ($this->classes() as $class) {
-            $ref = new \ReflectionClass($class);
-            $short = $ref->getShortName();
-            if (preg_match('/(Manager|Helper|Util|Interface)$/', $short)) {
-                $violations[] = "nome: {$short}";
-            }
-            foreach ($ref->getProperties() as $p) {
-                if ($p->isStatic() && $p->getDeclaringClass()->getName() === $class) {
-                    $violations[] = "estatica: {$short}::\${$p->getName()}";
+            $violations = [...$violations, ...self::typeViolations(new \ReflectionClass($class))];
+        }
+        self::assertSame([], $violations);
+    }
+
+    /**
+     * §28: a call with three or more arguments names all of them, whether
+     * it builds an object or calls a method (the check tools/complexity.php
+     * ran before kcode complexity took the §13 budgets).
+     */
+    public function testCallsWithThreeOrMoreArgumentsNameThem(): void
+    {
+        $parser = (new ParserFactory())->createForHostVersion();
+        $finder = new NodeFinder();
+        $positional = [];
+
+        foreach ($this->files() as $file) {
+            $ast = $parser->parse(SourceFiles::read($file)) ?? [];
+            $calls = [
+                ...$finder->findInstanceOf($ast, Node\Expr\New_::class),
+                ...$finder->findInstanceOf($ast, Node\Expr\MethodCall::class),
+                ...$finder->findInstanceOf($ast, Node\Expr\StaticCall::class),
+                ...$finder->findInstanceOf($ast, Node\Expr\NullsafeMethodCall::class),
+            ];
+
+            foreach ($calls as $call) {
+                if ($call->isFirstClassCallable()) {
+                    continue;
                 }
-            }
-            if (!$ref->isInterface() && !$ref->isAbstract() && !$ref->isEnum() && !$ref->isTrait() && !$ref->isFinal()) {
-                $violations[] = "nao final: {$short}";
-            }
-            foreach ($ref->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
-                if ($m->getDeclaringClass()->getName() === $class && $m->getNumberOfParameters() === 0 && preg_match('/^(get|set)[A-Z]/', $m->getName())) {
-                    $violations[] = "acessor: {$short}::{$m->getName()}()";
+
+                $args = array_filter($call->getArgs(), static fn(Node\Arg $arg): bool => !$arg->unpack);
+                $unnamed = array_filter($args, static fn(Node\Arg $arg): bool => $arg->name === null);
+
+                if (count($args) >= 3 && $unnamed !== []) {
+                    $positional[] = basename($file) . ':' . $call->getStartLine();
                 }
             }
         }
-        self::assertSame([], $violations);
+
+        self::assertSame([], $positional);
     }
 
     public function testNoDuckTypingAndMarkersHave72Columns(): void
@@ -97,6 +120,35 @@ final class SpecRulesTest extends TestCase
     private function classes(): array
     {
         return array_values(array_filter(array_map(SourceFiles::typeOf(...), $this->files())));
+    }
+
+    /**
+     * @param \ReflectionClass<object> $ref
+     *
+     * @return list<string>
+     */
+    private static function typeViolations(\ReflectionClass $ref): array
+    {
+        $short = $ref->getShortName();
+        $violations = [];
+        if (preg_match('/(Manager|Helper|Util|Interface)$/', $short)) {
+            $violations[] = "nome: {$short}";
+        }
+        if (!$ref->isInterface() && !$ref->isAbstract() && !$ref->isEnum() && !$ref->isTrait() && !$ref->isFinal()) {
+            $violations[] = "nao final: {$short}";
+        }
+        foreach ($ref->getProperties() as $p) {
+            if ($p->isStatic() && $p->getDeclaringClass()->getName() === $ref->getName()) {
+                $violations[] = "estatica: {$short}::\${$p->getName()}";
+            }
+        }
+        foreach ($ref->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
+            if ($m->getDeclaringClass()->getName() === $ref->getName() && $m->getNumberOfParameters() === 0 && preg_match('/^(get|set)[A-Z]/', $m->getName())) {
+                $violations[] = "acessor: {$short}::{$m->getName()}()";
+            }
+        }
+
+        return $violations;
     }
 
     /** @return list<string> */

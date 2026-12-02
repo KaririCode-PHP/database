@@ -11,7 +11,7 @@ composer check
 ```
 
 Install [kcode](https://github.com/KaririCode-PHP/devkit) once:
-`wget https://github.com/KaririCode-PHP/devkit/releases/latest/download/kcode.phar && chmod +x kcode.phar && sudo mv kcode.phar /usr/local/bin/kcode`.
+`wget https://github.com/KaririCode-PHP/devkit/releases/download/v1.3.1/kcode.phar && chmod +x kcode.phar && sudo mv kcode.phar /usr/local/bin/kcode`.
 
 ## Gates (KaririCode Spec V4.3.3 §29.1)
 

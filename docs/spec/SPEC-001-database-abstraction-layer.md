@@ -134,7 +134,7 @@ SQL-only DBAL foundation layer. Replaces duplicated PDO wrappers in ORM, DataFlo
 **DsnParser** ← **GAP-DB-03**:
 - `parse(string $dsn): ConnectionParams`
 - Supports `mysql://`, `pgsql://`, `sqlite://`, `mariadb://` schemes
-- Follows RFC 3986 URI syntax: `driver://user:password@host:port/database?charset=utf8mb4`
+- Follows RFC 3986 URI syntax: `driver://user@host:port/database?charset=utf8mb4`, the user optionally followed by `:password`
 - Custom scheme mapping: `new DsnParser(['custom' => 'pdo_mysql'])`
 
 ### §2.3 Event VOs ← **GAP-DB-07**
@@ -260,12 +260,12 @@ No separate Platform class per version — one class with conditional checks on 
 use KaririCode\Database\DsnParser;
 
 $parser = new DsnParser();
-$params = $parser->parse('mysql://root:secret@localhost:3306/myapp?charset=utf8mb4');
+$params = $parser->parse('mysql://root:pw@localhost:3306/myapp?charset=utf8mb4');
 // ConnectionParams { driver: 'pdo_mysql', host: 'localhost', port: 3306, database: 'myapp', ... }
 
 // Custom scheme mapping
 $parser = new DsnParser(['mariadb' => 'pdo_mysql', 'cockroach' => 'pdo_pgsql']);
-$params = $parser->parse('cockroach://user:pass@crdb:26257/mydb');
+$params = $parser->parse('cockroach://user:pw@crdb:26257/mydb');
 ```
 
 ## §8 Connection Events ← **GAP-DB-07, GAP-CROSS-02**

@@ -9,7 +9,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
  * Reads a DATABASE_URL into ConnectionParams, so one environment variable
- * configures a connection: mysql://user:pass@host:3306/shop?charset=utf8mb4.
+ * configures a connection: mysql://user:pw@host:3306/shop?charset=utf8mb4.
  * The scheme picks the driver (mysql, mariadb, pgsql, postgres,
  * postgresql, sqlite, or a pdo_* name, plus custom aliases); the user name
  * and password are URL-decoded; the query string gives the charset and

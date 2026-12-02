@@ -72,13 +72,13 @@ No separate class per version — one class with version-aware conditionals. Avo
 
 #### GAP-DB-03: DSN Parser (P1 — Doctrine and Laravel have it)
 
-**What Doctrine offers:** `DsnParser` — parses `mysql://user:pass@host:3306/dbname?charset=utf8mb4` into connection params. Supports custom scheme-to-driver mapping.
+**What Doctrine offers:** `DsnParser` — parses `mysql://user:pw@host:3306/dbname?charset=utf8mb4` into connection params. Supports custom scheme-to-driver mapping.
 
 **What Laravel offers:** `DATABASE_URL` environment variable parsing with the same DSN format.
 
 **What we're missing:** Only `ConnectionParams` VO with explicit properties. No URL-based configuration.
 
-**Fix:** Add `DsnParser::parse(string $dsn): ConnectionParams`. Supports `mysql://`, `pgsql://`, `sqlite://` schemes. Follows the standard `driver://user:password@host:port/database?options` format (RFC 3986).
+**Fix:** Add `DsnParser::parse(string $dsn): ConnectionParams`. Supports `mysql://`, `pgsql://`, `sqlite://` schemes. Follows the standard `driver://user@host:port/database?options` format (RFC 3986), the user optionally followed by `:password`.
 
 **Files:** +1 (DsnParser)
 
