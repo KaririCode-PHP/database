@@ -1,20 +1,46 @@
-# KaririCode\Database
+# KaririCode Database
 
-[![PHP 8.4+](https://img.shields.io/badge/PHP-8.4%2B-blue)](https://www.php.net/releases/8.4/)
-[![ARFA 1.3](https://img.shields.io/badge/ARFA-1.3-green)](https://kariricode.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/KaririCode-PHP/database/actions/workflows/ci.yml/badge.svg)](https://github.com/KaririCode-PHP/database/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/kariricode/database)](https://packagist.org/packages/kariricode/database)
+[![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
 
-Database Abstraction Layer (DBAL) for the KaririCode ecosystem. Provides driver-agnostic database connectivity, middleware pipeline decoration, platform dialect abstraction, extensible type system, and read-only schema introspection.
+Driver-agnostic SQL connections with read/write splitting, transactions, a middleware pipeline and a query builder.
 
-## Why
+A database abstraction layer (DBAL) with platform dialects, an extensible type
+system and read-only schema introspection.
+
+## Contents
+
+- [Overview](#overview)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Connection management](#connection-management)
+- [Read/Write splitting](#readwrite-splitting)
+- [Transactions](#transactions)
+- [Middleware pipeline](#middleware-pipeline)
+- [Query builder](#query-builder)
+- [PSR integration](#psr-integration)
+- [Platform support](#platform-support)
+- [Architecture](#architecture)
+- [Ecosystem](#ecosystem)
+- [Errors](#errors)
+- [Conformance](#conformance)
+- [Development](#development)
+- [Documentation](#documentation)
+- [Security](#security)
+- [Contributing](#contributing)
+- [Changelog](#changelog)
+- [License](#license)
+
+## Overview
 
 Three KaririCode packages (ORM, DataFlow, Tenancy) independently reimplemented PDO wrappers, connection management, and transaction handling. `kariricode/database` consolidates this into a single, well-tested DBAL foundation that all three depend on — eliminating duplication, enabling shared middleware (logging, profiling, tenancy), and providing semantic exception conversion across all database operations.
 
-## Installation
-
-```bash
-composer require kariricode/database
-```
+## Requirements
 
 Requires PHP 8.4+ and at least one database extension:
 
@@ -29,7 +55,13 @@ ext-pdo_pgsql
 ext-pdo_sqlite
 ```
 
-## Quick Start
+## Installation
+
+```bash
+composer require kariricode/database
+```
+
+## Usage
 
 ```php
 use KaririCode\Database\Connection\ConnectionRegistry;
@@ -70,7 +102,7 @@ $conn->transactional(function ($conn) {
 });
 ```
 
-## Connection Management
+## Connection management
 
 Named connections with lazy initialization, from `ConnectionParams` or a DSN:
 
@@ -87,7 +119,7 @@ $analytics = $manager->get('analytics');
 
 With a PSR-14 dispatcher on the factory, each connect is reported as `ConnectionEstablished` (with the registry name) or `ConnectionError`.
 
-## Read/Write Splitting
+## Read/Write splitting
 
 Transparent routing to read replicas:
 
@@ -124,7 +156,7 @@ $conn->beginTransaction();              // BEGIN
 $conn->commit();                        // COMMIT
 ```
 
-## Middleware Pipeline
+## Middleware pipeline
 
 Decorate drivers with cross-cutting concerns:
 
@@ -144,7 +176,7 @@ $factory = new ConnectionFactory([
 
 `RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write.
 
-## Query Builder
+## Query builder
 
 Entity-agnostic, dialect-aware SQL query builder (ref: Doctrine DBAL 4.4 — QueryBuilder is in DBAL, not ORM):
 
@@ -168,21 +200,7 @@ foreach ($result->iterateAssociative() as $row) {
 
 The ORM extends this builder with entity-aware features (hydration, relations). DataFlow uses it directly for ETL queries.
 
-## Error Handling
-
-Every exception implements `KaririCode\Database\Exception\DatabaseException` and exactly one `kariricode/contract` family, so an edge maps it without knowing this package:
-
-| Family | Classes | HTTP |
-|---|---|---|
-| `Runtime` | `ConnectionException`, `TransactionException`, `QueryException`, `TypeConversionException` | 503 or 500 |
-| `Configuration` | `ConfigurationException`, `PlatformException` | 500 |
-| `NotFound` | `SchemaException` | 404 |
-
-Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: SPEC §12.
-
-Driver errors are converted where they happen (ADR-004): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller.
-
-## PSR Integration
+## PSR integration
 
 | Concern | Port | Where |
 |---|---|---|
@@ -191,7 +209,7 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 | Query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs SQL and parameter count, never values |
 | Retry | `Contract\Resilience\RetryPolicy` | `new RetryMiddleware(new TransientFailureRetryPolicy())` |
 
-## Platform Support
+## Platform support
 
 | Database       | Driver          | Platform            |
 |----------------|-----------------|---------------------|
@@ -209,19 +227,6 @@ composer test
 ```
 
 Without them those tests are skipped.
-
-## Ecosystem Position
-
-`kariricode/database` is the DBAL foundation layer:
-
-```
-kariricode/contract  ←  kariricode/database
-                            ↑        ↑        ↑
-                      kariricode/  dataflow  tenancy
-                          orm
-```
-
-It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single, tested implementation featuring middleware support, semantic exceptions, and platform-aware type conversion.
 
 ## Architecture
 
@@ -242,6 +247,46 @@ It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single,
 | Exception  | 8     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
 | **Total**  | **92** |                                          |
+
+## Ecosystem
+
+`kariricode/database` is the DBAL foundation layer:
+
+```
+kariricode/contract  ←  kariricode/database
+                            ↑        ↑        ↑
+                      kariricode/  dataflow  tenancy
+                          orm
+```
+
+It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single, tested implementation featuring middleware support, semantic exceptions, and platform-aware type conversion.
+
+## Errors
+
+Every exception implements `KaririCode\Database\Exception\DatabaseException` and exactly one `kariricode/contract` family, so an edge maps it without knowing this package:
+
+| Family | Classes | HTTP |
+|---|---|---|
+| `Runtime` | `ConnectionException`, `TransactionException`, `QueryException`, `TypeConversionException` | 503 or 500 |
+| `Configuration` | `ConfigurationException`, `PlatformException` | 500 |
+| `NotFound` | `SchemaException` | 404 |
+
+Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: SPEC §12.
+
+Driver errors are converted where they happen (ADR-004): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller.
+
+## Conformance
+
+| Standard | Declared in `composer.json` |
+|---|---|
+| KaririCode Specification | V4.3.3 |
+| ARFA | 1.3, level 1 |
+| OWASP ASVS | 5.0, level 1 |
+| Error codes | 6000–6199 |
+
+The ASVS 5.0 requirements, one by one, with the tests behind them:
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
+latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
 
 ## Development
 
@@ -281,6 +326,22 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 | [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | vs Doctrine DBAL, Laravel DB |
 | [Critical Review](docs/CRITICAL-REVIEW.md) | 14 issues found and resolved |
 
+## Security
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
+please do not open a public issue.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the code rules.
+Questions and bug reports go to
+[GitHub issues](https://github.com/KaririCode-PHP/database/issues); pull
+requests must pass `composer check`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT © 2025-2026 Walmir Silva
+[MIT](LICENSE) © Walmir Silva
