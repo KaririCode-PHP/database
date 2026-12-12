@@ -38,6 +38,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *
  * @see https://www.postgresql.org/docs/current/multibyte.html
+ *
+ * @api
  */
 final class PdoPgSqlDriver implements Driver
 {

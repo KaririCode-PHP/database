@@ -24,6 +24,8 @@ namespace KaririCode\Database\Contract;
  * References: ADR-002 (middleware pipeline and order); SPEC-001 §2.1.
  *
  * @see https://en.wikipedia.org/wiki/Decorator_pattern
+ *
+ * @api
  */
 interface Middleware
 {

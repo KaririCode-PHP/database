@@ -21,6 +21,8 @@ namespace KaririCode\Database\Enum;
  * References: ADR-009; SPEC-001 §5.
  *
  * @see https://www.postgresql.org/docs/current/queries-union.html
+ *
+ * @api
  */
 enum UnionType
 {

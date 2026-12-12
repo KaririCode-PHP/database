@@ -33,6 +33,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-011 (DSN parser); SPEC-001 §7.
  *
  * @see https://www.rfc-editor.org/rfc/rfc3986
+ *
+ * @api
  */
 final class DsnParser
 {

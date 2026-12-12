@@ -29,6 +29,8 @@ use KaririCode\Database\Type\ScalarValue;
  *
  * @see https://www.php.net/manual/en/pdostatement.fetch.php
  * @since 4.3.0
+ *
+ * @api
  */
 final readonly class ResultRow
 {

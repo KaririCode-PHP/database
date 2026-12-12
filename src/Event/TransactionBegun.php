@@ -25,6 +25,8 @@ use KaririCode\Database\Contract\DataStoreEvent;
  * References: ADR-005 (savepoints); ADR-013; SPEC-001 §2.3.
  *
  * @see https://www.php-fig.org/psr/psr-14/
+ *
+ * @api
  */
 final readonly class TransactionBegun implements DataStoreEvent
 {

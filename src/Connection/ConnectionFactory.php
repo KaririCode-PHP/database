@@ -50,6 +50,8 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  * platforms); ADR-013 (events); SPEC-001 §2.3 and §4.
  *
  * @see https://www.php-fig.org/psr/psr-14/
+ *
+ * @api
  */
 final class ConnectionFactory
 {

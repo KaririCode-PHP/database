@@ -39,6 +39,8 @@ use KaririCode\Database\Exception\QueryException;
  * §12 (codes).
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
+ *
+ * @api
  */
 abstract class AbstractExceptionConverter implements ExceptionConverter
 {

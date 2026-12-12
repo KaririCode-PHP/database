@@ -28,6 +28,8 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110
  * @since 4.3.0
+ *
+ * @api
  */
 final class SchemaException extends \RuntimeException implements DatabaseException, NotFound
 {

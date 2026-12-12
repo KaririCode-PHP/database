@@ -29,6 +29,8 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @see https://www.php.net/manual/en/language.types.type-juggling.php
  * @since 4.3.0
+ *
+ * @api
  */
 final class TypeConversionException extends \RuntimeException implements DatabaseException, Runtime
 {

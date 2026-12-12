@@ -32,6 +32,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * SPEC-001 §6.
  *
  * @see https://www.sqlite.org/limits.html#max_variable_number
+ *
+ * @api
  */
 final class SqlitePlatform implements Platform
 {

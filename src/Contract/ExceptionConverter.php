@@ -25,6 +25,8 @@ use KaririCode\Database\Exception\DatabaseException;
  * References: ADR-004 (semantic exception conversion); SPEC-001 §3.1.
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
+ *
+ * @api
  */
 interface ExceptionConverter
 {

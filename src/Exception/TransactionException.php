@@ -30,6 +30,8 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110
  * @since 4.3.0
+ *
+ * @api
  */
 final class TransactionException extends \RuntimeException implements DatabaseException, Runtime
 {

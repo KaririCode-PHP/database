@@ -27,6 +27,8 @@ use KaririCode\Database\Type\ScalarValue;
  * References: ADR-010; SPEC-001 §4.1.
  *
  * @see https://www.php-fig.org/psr/psr-16/
+ *
+ * @api
  */
 final class CachedResult implements Result
 {

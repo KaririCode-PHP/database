@@ -26,6 +26,8 @@ namespace KaririCode\Database\Contract;
  * References: SPEC-001 §2.1 (ISSUE-002, lazy iteration).
  *
  * @see https://www.php.net/manual/en/language.generators.overview.php
+ *
+ * @api
  */
 interface Result
 {

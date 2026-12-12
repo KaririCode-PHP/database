@@ -37,6 +37,8 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * References: ADR-006 (read/write splitting); SPEC-001 §4.3.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/replication-solutions-scaleout.html
+ *
+ * @api
  */
 final class ReadWriteConnection implements Connection
 {

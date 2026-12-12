@@ -26,6 +26,8 @@ use KaririCode\Database\Contract\DataStoreEvent;
  * References: ADR-013 (connection events); SPEC-001 §2.3.
  *
  * @see https://www.php-fig.org/psr/psr-14/
+ *
+ * @api
  */
 final readonly class ConnectionError implements DataStoreEvent
 {

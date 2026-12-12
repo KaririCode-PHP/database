@@ -34,6 +34,8 @@ use KaririCode\Database\ValueObject\ResultRow;
  * References: ADR-008; SPEC-001 §2.1.
  *
  * @see https://www.sqlite.org/pragma.html#pragfunc
+ *
+ * @api
  */
 final class SqliteSchemaInspector implements SchemaInspector
 {

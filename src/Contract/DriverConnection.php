@@ -24,6 +24,8 @@ namespace KaririCode\Database\Contract;
  * References: ADR-001; ADR-004; SPEC-001 §2.1.
  *
  * @see https://www.php.net/manual/en/class.pdo.php
+ *
+ * @api
  */
 interface DriverConnection
 {

@@ -26,6 +26,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007 (type registry); SPEC-001 §2.4.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/char.html
+ *
+ * @internal
  */
 final readonly class AsciiStringType implements TypeConverter
 {

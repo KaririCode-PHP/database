@@ -35,6 +35,8 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
  * @since 4.3.0
+ *
+ * @api
  */
 final class QueryException extends \RuntimeException implements DatabaseException, Runtime
 {

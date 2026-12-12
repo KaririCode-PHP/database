@@ -34,6 +34,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-002; Spec V4.3.3 §31 (Contract\Resilience\RetryPolicy).
  *
  * @see https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
+ *
+ * @api
  */
 final class RetryMiddleware implements Middleware
 {

@@ -27,6 +27,8 @@ namespace KaririCode\Database\Query;
  * References: ADR-009; SPEC-001 §5.
  *
  * @see https://www.php.net/manual/en/pdo.prepared-statements.php
+ *
+ * @api
  */
 final class ExpressionBuilder
 {

@@ -29,6 +29,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * References: ADR-003 (version-aware platforms); SPEC-001 §6.
  *
  * @see https://www.postgresql.org/docs/current/sql-insert.html#SQL-ON-CONFLICT
+ *
+ * @api
  */
 interface Platform
 {

@@ -57,6 +57,8 @@ use Psr\SimpleCache\CacheInterface;
  * cache); ADR-013 (events); SPEC-001 §4.
  *
  * @see https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
+ *
+ * @api
  */
 final class DefaultConnection implements Connection
 {

@@ -26,6 +26,8 @@ namespace KaririCode\Database\Enum;
  * References: SPEC-001 §2.4.
  *
  * @see https://www.php.net/manual/en/language.enumerations.php
+ *
+ * @api
  */
 enum ColumnType
 {

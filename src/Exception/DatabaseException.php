@@ -33,5 +33,7 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110
  * @since 4.3.0 (was an abstract class extending \RuntimeException)
+ *
+ * @api
  */
 interface DatabaseException extends ExceptionInterface {}

@@ -28,6 +28,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.rfc-editor.org/rfc/rfc8259
+ *
+ * @internal
  */
 final readonly class JsonType implements TypeConverter
 {

@@ -36,6 +36,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/ref.pdo-mysql.connection.php
+ *
+ * @api
  */
 final class PdoMySqlDriver implements Driver
 {

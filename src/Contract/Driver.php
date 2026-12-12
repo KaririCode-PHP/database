@@ -25,6 +25,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-001 (two layers); ADR-002 (middleware); SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/book.pdo.php
+ *
+ * @api
  */
 interface Driver
 {

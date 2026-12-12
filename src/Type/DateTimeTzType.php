@@ -29,6 +29,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * References: ADR-007 (type registry); SPEC-001 §2.4.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/datetime.html
+ *
+ * @internal
  */
 final readonly class DateTimeTzType implements TypeConverter
 {

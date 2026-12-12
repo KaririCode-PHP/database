@@ -25,6 +25,8 @@ namespace KaririCode\Database\Contract;
  * References: ADR-007 (type registry); SPEC-001 §2.1.
  *
  * @see https://www.php.net/manual/en/language.types.type-juggling.php
+ *
+ * @api
  */
 interface TypeConverter
 {

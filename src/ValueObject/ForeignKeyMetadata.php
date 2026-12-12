@@ -25,6 +25,8 @@ use KaririCode\Database\Enum\ReferentialAction;
  * References: ADR-008; SPEC-001 §2.1.
  *
  * @see https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK
+ *
+ * @api
  */
 final readonly class ForeignKeyMetadata
 {

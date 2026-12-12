@@ -36,6 +36,8 @@ use KaririCode\Database\ValueObject\ResultRow;
  * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/information-schema-columns-table.html
+ *
+ * @api
  */
 final class MySqlSchemaInspector implements SchemaInspector
 {

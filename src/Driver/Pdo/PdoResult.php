@@ -34,6 +34,8 @@ use KaririCode\Database\Type\ScalarValue;
  * References: ADR-001; ADR-004; SPEC-001 §2.1 (Result, lazy iteration).
  *
  * @see https://www.php.net/manual/en/pdostatement.fetch.php
+ *
+ * @api
  */
 final class PdoResult implements Result
 {

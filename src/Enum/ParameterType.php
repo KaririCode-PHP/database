@@ -24,6 +24,8 @@ namespace KaririCode\Database\Enum;
  * References: SPEC-001 §2.4.
  *
  * @see https://www.php.net/manual/en/pdo.constants.php
+ *
+ * @api
  */
 enum ParameterType: int
 {

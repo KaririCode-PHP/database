@@ -25,6 +25,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.rfc-editor.org/rfc/rfc9562
+ *
+ * @internal
  */
 final readonly class UuidType implements TypeConverter
 {

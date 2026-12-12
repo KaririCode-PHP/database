@@ -32,6 +32,8 @@ use KaririCode\Database\Exception\QueryException;
  * References: ADR-004; SPEC-001 §3.1.
  *
  * @see https://dev.mysql.com/doc/mysql-errors/8.4/en/server-error-reference.html
+ *
+ * @api
  */
 final class MySqlExceptionConverter extends AbstractExceptionConverter
 {

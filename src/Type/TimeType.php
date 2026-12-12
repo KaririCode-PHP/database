@@ -26,6 +26,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.postgresql.org/docs/current/datatype-datetime.html
+ *
+ * @internal
  */
 final readonly class TimeType implements TypeConverter
 {
