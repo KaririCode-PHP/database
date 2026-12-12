@@ -64,6 +64,7 @@ composer require kariricode/database
 ## Usage
 
 ```php
+// illustrative — needs a database or network connection
 use KaririCode\Database\Connection\ConnectionRegistry;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
@@ -107,6 +108,10 @@ $conn->transactional(function ($conn) {
 Named connections with lazy initialization, from `ConnectionParams` or a DSN:
 
 ```php
+// illustrative — a fragment of a larger file
+use KaririCode\Database\ValueObject\ConnectionParams;
+use KaririCode\Database\Connection\ConnectionRegistry;
+
 $manager = new ConnectionRegistry([
     'primary' => new ConnectionParams(driver: 'pdo_pgsql', ...),
     'analytics' => 'mysql://app:pw@analytics:3306/events?charset=utf8mb4',
@@ -124,6 +129,7 @@ With a PSR-14 dispatcher on the factory, each connect is reported as `Connection
 Transparent routing to read replicas:
 
 ```php
+// illustrative — $manager comes from your application or an earlier example
 use KaririCode\Database\Connection\ReadWriteConnection;
 
 $conn = new ReadWriteConnection(
@@ -147,6 +153,7 @@ $conn->executeQuery('SELECT * FROM users WHERE id = ?', [1]);
 Savepoint-based nesting:
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
 $conn->beginTransaction();              // BEGIN
     $conn->executeStatement('INSERT ...');
     $conn->beginTransaction();          // SAVEPOINT kariricode_sp_2
@@ -161,10 +168,12 @@ $conn->commit();                        // COMMIT
 Decorate drivers with cross-cutting concerns:
 
 ```php
+// illustrative — $psrLogger comes from your application or an earlier example
 use KaririCode\Database\Middleware\LoggingMiddleware;
 use KaririCode\Database\Middleware\RetryMiddleware;
 use KaririCode\Database\Middleware\TenancyMiddleware;
 use KaririCode\Database\Resilience\TransientFailureRetryPolicy;
+use KaririCode\Database\Connection\ConnectionFactory;
 
 // Outermost first (ADR-002): Logging, Profiling, Retry, Tenancy.
 $factory = new ConnectionFactory([
@@ -181,6 +190,7 @@ $factory = new ConnectionFactory([
 Entity-agnostic, dialect-aware SQL query builder (ref: Doctrine DBAL 4.4 — QueryBuilder is in DBAL, not ORM):
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
 $qb = $conn->createQueryBuilder();
 $result = $qb
     ->select('u.id', 'u.name', 'u.email')

@@ -126,6 +126,7 @@ The ORM uses advisory locks extensively (XOR-folded UUIDs per ADR-026 GAP-8). Th
 
 Consumer code currently:
 ```php
+// illustrative — $conn comes from your application or an earlier example
 $conn->executeStatement($conn->getPlatform()->getAdvisoryLockSql($key));
 ```
 

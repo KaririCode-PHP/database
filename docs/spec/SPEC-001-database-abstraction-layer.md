@@ -166,6 +166,7 @@ Published via `EventDispatcherBridge` — duck-typed callable `(object $event): 
 Phase 1: PDO-only (3 drivers). PHP 8.4 PDO subclasses used ← **GAP-DB-08**:
 
 ```php
+// illustrative — needs ext-pdo_mysql and a MySQL server
 // PdoMySqlDriver uses Pdo\Mysql (PHP 8.4) instead of generic PDO
 $pdo = new \Pdo\Mysql($dsn, $user, $password, $options);
 // nativeConnection() returns Pdo\Mysql, not PDO
@@ -182,6 +183,10 @@ Version detection: Driver queries `SELECT VERSION()` (MySQL/MariaDB) or `SHOW se
 ### §4.1 Result Cache ← **GAP-DB-01**
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
+use KaririCode\Database\Cache\CacheProfile;
+use KaririCode\Database\Enum\ParameterType;
+
 // Per-query caching
 $result = $conn->executeCacheQuery(
     'SELECT * FROM users WHERE status = ?',
@@ -201,6 +206,9 @@ Ref: Doctrine DBAL 4.4 — "Caching": `executeCacheQuery()` with `QueryCacheProf
 ### §4.2 Transaction Isolation ← **GAP-DB-04**
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
+use KaririCode\Database\Enum\TransactionIsolationLevel;
+
 $conn->setTransactionIsolation(TransactionIsolationLevel::SERIALIZABLE);
 // MySQL: SET TRANSACTION ISOLATION LEVEL SERIALIZABLE
 // PgSQL: SET default_transaction_isolation TO 'serializable'
@@ -216,6 +224,7 @@ Unchanged from v2 — `beginTransaction()` forces primary-only, sticky mode afte
 ### §4.4 Health Check ← **GAP-CROSS-01**
 
 ```php
+// illustrative — a fragment of a larger file
 $conn->ping(): bool  // executes platform-specific ping (SELECT 1)
 $manager->healthCheck(): array<string, bool>  // pings all named connections
 ```
@@ -225,6 +234,9 @@ $manager->healthCheck(): array<string, bool>  // pings all named connections
 ### §5.1 Bulk Insert
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
+use KaririCode\Database\Contract\Platform;
+
 $qb = $conn->createQueryBuilder();
 $affected = $qb
     ->insert('users')
@@ -243,6 +255,7 @@ The Platform determines the maximum placeholder count per statement. `bulkValues
 ## §6 Platform Layer (Updated with Version Awareness) ← **GAP-DB-02**
 
 ```php
+// illustrative — $conn comes from your application or an earlier example
 $platform = $conn->platform;
 $version = $platform->version;
 // PlatformVersion { vendor: 'mariadb', major: 10, minor: 11, patch: 6 }
@@ -271,6 +284,9 @@ $params = $parser->parse('cockroach://user:pw@crdb:26257/mydb');
 ## §8 Connection Events ← **GAP-DB-07, GAP-CROSS-02**
 
 ```php
+// illustrative — needs the setup of your application
+use KaririCode\Database\Connection\ConnectionFactory;
+
 // Bridge to kariricode/event-dispatcher (optional, duck-typed)
 $factory = new ConnectionFactory(
     eventDispatcher: function (object $event): void {
