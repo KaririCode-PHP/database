@@ -27,6 +27,7 @@ system and read-only schema introspection.
 - [Platform support](#platform-support)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
+- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -271,6 +272,13 @@ kariricode/contract  ←  kariricode/database
 ```
 
 It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single, tested implementation featuring middleware support, semantic exceptions, and platform-aware type conversion.
+
+## Limits
+
+- A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
+- `ReadWriteConnection` takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
+- Mutation testing is below the §19.4 threshold: 265 escaped mutants, most in `SqlQueryBuilder`, `DefaultConnection`, the retry policy and `LoggingMiddleware` ([ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md)).
 
 ## Errors
 
