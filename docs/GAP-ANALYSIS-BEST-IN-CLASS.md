@@ -54,6 +54,7 @@
 **Fix:** Add `PlatformVersion` VO holding `(vendor, major, minor, patch)`. Each Platform constructor receives the version. Feature methods check the version:
 
 ```php
+// illustrative — a fragment of a larger file
 public function supportsReturning(): bool
 {
     return match (true) {
