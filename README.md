@@ -278,7 +278,6 @@ It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single,
 - A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
 - `ReadWriteConnection` takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
-- Mutation testing is below the §19.4 threshold: 265 escaped mutants, most in `SqlQueryBuilder`, `DefaultConnection`, the retry policy and `LoggingMiddleware` ([ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md)).
 
 ## Errors
 
@@ -295,6 +294,8 @@ Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or value
 Driver errors are converted where they happen (ADR-004): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller.
 
 ## Conformance
+
+This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
