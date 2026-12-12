@@ -25,6 +25,8 @@ namespace KaririCode\Database\ValueObject;
  * References: ADR-003 (version-aware platforms, GAP-DB-02); SPEC-001 §6.
  *
  * @see https://www.php.net/manual/en/pdo.getattribute.php
+ *
+ * @api
  */
 final readonly class PlatformVersion
 {

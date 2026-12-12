@@ -35,6 +35,8 @@ use KaririCode\Database\ValueObject\ResultRow;
  * References: ADR-008; SPEC-001 §2.1.
  *
  * @see https://www.postgresql.org/docs/current/catalogs.html
+ *
+ * @api
  */
 final class PostgreSqlSchemaInspector implements SchemaInspector
 {

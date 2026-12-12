@@ -24,5 +24,7 @@ namespace KaririCode\Database\Contract;
  * References: ADR-013 (connection events); SPEC-001 §2.3 and §8.
  *
  * @see https://www.php-fig.org/psr/psr-14/
+ *
+ * @api
  */
 interface DataStoreEvent {}

@@ -26,6 +26,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/blob.html
+ *
+ * @internal
  */
 final readonly class BlobType implements TypeConverter
 {

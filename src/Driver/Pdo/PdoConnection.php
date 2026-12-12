@@ -36,6 +36,8 @@ use KaririCode\Database\Exception\QueryException;
  * at the driver boundary); SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/class.pdo.php
+ *
+ * @api
  */
 final class PdoConnection implements DriverConnection
 {

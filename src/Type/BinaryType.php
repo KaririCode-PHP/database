@@ -26,6 +26,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.postgresql.org/docs/current/datatype-binary.html
+ *
+ * @internal
  */
 final readonly class BinaryType implements TypeConverter
 {

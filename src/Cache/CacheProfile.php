@@ -28,6 +28,8 @@ use Psr\SimpleCache\CacheInterface;
  * References: ADR-010 (result cache); SPEC-001 §4.1.
  *
  * @see https://www.php-fig.org/psr/psr-16/
+ *
+ * @api
  */
 final readonly class CacheProfile
 {

@@ -22,6 +22,8 @@ namespace KaririCode\Database\Enum;
  * References: ADR-008; SPEC-001 §2.4.
  *
  * @see https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK
+ *
+ * @api
  */
 enum ReferentialAction: string
 {

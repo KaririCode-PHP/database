@@ -34,6 +34,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *
  * @see https://www.sqlite.org/wal.html
+ *
+ * @api
  */
 final class PdoSqliteDriver implements Driver
 {

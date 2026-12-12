@@ -30,6 +30,8 @@ use KaririCode\Database\Exception\QueryException;
  * References: ADR-004; SPEC-001 §3.1.
  *
  * @see https://www.sqlite.org/rescode.html
+ *
+ * @api
  */
 final class SqliteExceptionConverter extends AbstractExceptionConverter
 {

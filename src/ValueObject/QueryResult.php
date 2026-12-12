@@ -21,6 +21,8 @@ namespace KaririCode\Database\ValueObject;
  * References: ADR-002; SPEC-001 §2.1.
  *
  * @see https://www.php.net/manual/en/function.hrtime.php
+ *
+ * @api
  */
 final readonly class QueryResult
 {

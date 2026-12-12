@@ -31,6 +31,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-002 (innermost, after Retry); SPEC-001 §2.1.
  *
  * @see https://www.postgresql.org/docs/current/ddl-schemas.html#DDL-SCHEMAS-PATH
+ *
+ * @api
  */
 final class TenancyMiddleware implements Middleware
 {

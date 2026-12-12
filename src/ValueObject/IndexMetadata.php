@@ -23,6 +23,8 @@ namespace KaririCode\Database\ValueObject;
  * References: ADR-008; SPEC-001 §2.1.
  *
  * @see https://www.sqlite.org/fileformat2.html#intschema
+ *
+ * @api
  */
 final readonly class IndexMetadata
 {

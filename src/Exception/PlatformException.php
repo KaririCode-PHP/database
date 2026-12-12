@@ -28,6 +28,8 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @see https://www.rfc-editor.org/rfc/rfc9110
  * @since 4.3.0
+ *
+ * @api
  */
 final class PlatformException extends \RuntimeException implements DatabaseException, Configuration
 {

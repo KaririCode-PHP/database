@@ -30,6 +30,8 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
  *
  * @see https://www.postgresql.org/docs/current/information-schema.html
+ *
+ * @api
  */
 interface SchemaInspector
 {

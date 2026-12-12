@@ -30,6 +30,8 @@ use KaririCode\Database\Enum\ParameterType;
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/pdostatement.bindvalue.php
+ *
+ * @api
  */
 final class PdoStatement implements Statement
 {

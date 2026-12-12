@@ -22,6 +22,8 @@ namespace KaririCode\Database\Enum;
  * References: ADR-001; SPEC-001 §2.4.
  *
  * @see https://www.php.net/manual/en/pdo.drivers.php
+ *
+ * @api
  */
 enum DriverType: string
 {

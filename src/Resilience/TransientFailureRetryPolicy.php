@@ -33,6 +33,8 @@ use KaririCode\Database\Exception\QueryException;
  *
  * @see https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/
  * @since 4.3.0
+ *
+ * @api
  */
 final readonly class TransientFailureRetryPolicy implements RetryPolicy
 {

@@ -26,6 +26,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.php.net/manual/en/language.types.integer.php
+ *
+ * @internal
  */
 final readonly class IntegerType implements TypeConverter
 {

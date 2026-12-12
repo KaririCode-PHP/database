@@ -32,6 +32,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * References: ADR-003 (version-aware platforms); SPEC-001 §6.
  *
  * @see https://dev.mysql.com/doc/refman/8.4/en/locking-functions.html
+ *
+ * @api
  */
 final class MySqlPlatform implements Platform
 {

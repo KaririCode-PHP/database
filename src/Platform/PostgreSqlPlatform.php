@@ -30,6 +30,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * References: ADR-003; SPEC-001 §6.
  *
  * @see https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
+ *
+ * @api
  */
 final class PostgreSqlPlatform implements Platform
 {

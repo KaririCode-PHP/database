@@ -39,6 +39,8 @@ use KaririCode\Database\Exception\QueryException;
  * GAP-DB-05); SPEC-001 §5.
  *
  * @see https://www.sqlite.org/limits.html#max_variable_number
+ *
+ * @api
  */
 final class SqlQueryBuilder implements QueryBuilder
 {

@@ -31,6 +31,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * References: ADR-007 (extensible type registry); SPEC-001 §2.4.
  *
  * @see https://www.doctrine-project.org/projects/doctrine-dbal/en/current/reference/types.html
+ *
+ * @api
  */
 final class TypeRegistry
 {

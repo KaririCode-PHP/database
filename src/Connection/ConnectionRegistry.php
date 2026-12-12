@@ -36,6 +36,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * References: ADR-011 (DSN); SPEC-001 §4.4 (health check).
  *
  * @see https://www.rfc-editor.org/rfc/rfc3986
+ *
+ * @api
  */
 final class ConnectionRegistry
 {

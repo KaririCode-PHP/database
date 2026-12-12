@@ -22,6 +22,8 @@ namespace KaririCode\Database\Query;
  * References: ADR-009; SPEC-001 §5.
  *
  * @see https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-PRECEDENCE
+ *
+ * @api
  */
 final class CompositeExpression implements \Stringable
 {

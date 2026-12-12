@@ -36,6 +36,8 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * cache); SPEC-001 §2.1 and §4.
  *
  * @see https://www.php.net/manual/en/book.pdo.php
+ *
+ * @api
  */
 interface Connection
 {

@@ -27,6 +27,8 @@ use KaririCode\Database\Exception\ConfigurationException;
  * References: ADR-011 (DSN parser); SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/class.sensitiveparameter.php
+ *
+ * @api
  */
 final readonly class ConnectionParams
 {

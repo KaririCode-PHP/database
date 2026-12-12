@@ -32,6 +32,8 @@ use KaririCode\Database\Enum\UnionType;
  * SPEC-001 §5.
  *
  * @see https://www.php.net/manual/en/pdo.prepared-statements.php
+ *
+ * @api
  */
 interface QueryBuilder
 {

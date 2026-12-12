@@ -27,6 +27,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  *
  * @see https://www.php.net/manual/en/language.types.type-juggling.php
  * @since 4.3.0
+ *
+ * @internal
  */
 final class ScalarValue
 {

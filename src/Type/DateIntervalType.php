@@ -30,6 +30,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * References: ADR-007 (type registry); SPEC-001 §2.4.
  *
  * @see https://www.php.net/manual/en/dateinterval.construct.php
+ *
+ * @internal
  */
 final readonly class DateIntervalType implements TypeConverter
 {

@@ -25,6 +25,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * References: ADR-007; SPEC-001 §2.4.
  *
  * @see https://www.postgresql.org/docs/current/datatype-numeric.html
+ *
+ * @internal
  */
 final readonly class BigIntType implements TypeConverter
 {

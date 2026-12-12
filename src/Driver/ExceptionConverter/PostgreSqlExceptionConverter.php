@@ -31,6 +31,8 @@ use KaririCode\Database\Exception\DatabaseException;
  * References: ADR-004; SPEC-001 §3.1.
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
+ *
+ * @api
  */
 final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
 {

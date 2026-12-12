@@ -31,6 +31,8 @@ use Psr\Log\LoggerInterface;
  * References: ADR-002 (middleware order: outermost); SPEC-001 §2.1.
  *
  * @see https://www.php-fig.org/psr/psr-3/
+ *
+ * @api
  */
 final class LoggingMiddleware implements Middleware
 {

@@ -22,6 +22,8 @@ namespace KaririCode\Database\Enum;
  * References: SPEC-001 §4.2 (GAP-DB-04).
  *
  * @see https://www.postgresql.org/docs/current/transaction-iso.html
+ *
+ * @api
  */
 enum TransactionIsolationLevel: int
 {
