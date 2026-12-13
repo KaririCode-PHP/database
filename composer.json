@@ -42,6 +42,7 @@
         "cs-check": "kcode cs:fix --check",
         "cs-fix": "kcode cs:fix",
         "complexity": "kcode complexity src tools/complexity-baseline.json",
+        "perf-audit": "kcode perf:audit",
         "infection": "kcode run infection --threads=max",
         "security": [
             "@composer validate --strict",

@@ -25,9 +25,9 @@ system and read-only schema introspection.
 - [Query builder](#query-builder)
 - [PSR integration](#psr-integration)
 - [Platform support](#platform-support)
+- [Limits](#limits)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
-- [Limits](#limits)
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
@@ -240,6 +240,12 @@ composer test
 
 Without them those tests are skipped.
 
+## Limits
+
+- A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
+- `ReadWriteConnection` takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
+
 ## Architecture
 
 | Layer      | Files | Purpose                                   |
@@ -273,12 +279,6 @@ kariricode/contract  ←  kariricode/database
 
 It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single, tested implementation featuring middleware support, semantic exceptions, and platform-aware type conversion.
 
-## Limits
-
-- A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
-- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
-- `ReadWriteConnection` takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
-
 ## Errors
 
 Every exception implements `KaririCode\Database\Exception\DatabaseException` and exactly one `kariricode/contract` family, so an edge maps it without knowing this package:
@@ -299,14 +299,13 @@ This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | V4.3.3 |
+| KaririCode Specification | 4.6.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | 6000–6199 |
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
-[SECURITY.md](SECURITY.md#asvs-50-requirement-map). The quality gates and their
-latest results: [QD-V433-COMPLIANCE](docs/quality/QD-V433-COMPLIANCE.md).
+[SECURITY.md](SECURITY.md#asvs-50-requirement-map).
 
 ## Compatibility
 
@@ -314,7 +313,7 @@ The 73 public types tagged `@api` are covered: within a major version, a release
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.3.1), with
+The quality gates run through KaririCode Devkit (`kcode` 1.8.0), with
 the configs committed at the root; the package has no `require-dev`,
 Docker or Makefile.
 
