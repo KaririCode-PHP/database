@@ -57,6 +57,11 @@ interface Platform
      */
     public function getBulkInsertSql(string $table, array $columns, int $rowCount): string;
 
+    /**
+     * The SQL that sets the isolation level of the next transaction.
+     *
+     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
+     */
     public function setTransactionIsolationSql(TransactionIsolationLevel $level): string;
 
     public function getBooleanLiteral(bool $value): string;
@@ -65,7 +70,7 @@ interface Platform
 
     public function getTryAdvisoryLockSql(int $key): string;
 
-    /** SQL que libera um lock de sessao, ou null quando o lock e de escopo transacional. */
+    /** The SQL that releases a session lock, or null when the lock is transaction-scoped. */
     public function getReleaseAdvisoryLockSql(int $key): ?string;
 
     public function getSetSchemaPathSql(string $schema): string;

@@ -8,12 +8,14 @@ use KaririCode\Database\Tests\Support\SourceFiles;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** Spec V4.3.3 §12, §16, §18, §28 e §31, mais os marcadores de 72 colunas. */
+/** Spec V4.3.3 §12, §16, §18, §28 and §31, and the section markers of 72 columns. */
 final class SpecRulesTest extends TestCase
 {
-    public function testTypesFollowTheNamingAndStateRules(): void
+    #[Test]
+    public function typesFollowTheNamingAndStateRules(): void
     {
         $violations = [];
         foreach ($this->classes() as $class) {
@@ -27,7 +29,8 @@ final class SpecRulesTest extends TestCase
      * it builds an object or calls a method (the check tools/complexity.php
      * ran before kcode complexity took the §13 budgets).
      */
-    public function testCallsWithThreeOrMoreArgumentsNameThem(): void
+    #[Test]
+    public function callsWithThreeOrMoreArgumentsNameThem(): void
     {
         $parser = (new ParserFactory())->createForHostVersion();
         $finder = new NodeFinder();
@@ -59,7 +62,8 @@ final class SpecRulesTest extends TestCase
         self::assertSame([], $positional);
     }
 
-    public function testNoDuckTypingAndMarkersHave72Columns(): void
+    #[Test]
+    public function noDuckTypingAndMarkersHave72Columns(): void
     {
         $bad = [];
         foreach ($this->files() as $file) {
@@ -81,7 +85,8 @@ final class SpecRulesTest extends TestCase
      * thread-safety (C2), side effects (C3), an example (C4) and references
      * with a link (C5), without authorship tags.
      */
-    public function testDocblocksMeetTheFiveCriteria(): void
+    #[Test]
+    public function docblocksMeetTheFiveCriteria(): void
     {
         $markers = [
             'preconditions (C2)' => 'Preconditions',
@@ -135,7 +140,7 @@ final class SpecRulesTest extends TestCase
             $violations[] = "nome: {$short}";
         }
         if (!$ref->isInterface() && !$ref->isAbstract() && !$ref->isEnum() && !$ref->isTrait() && !$ref->isFinal()) {
-            $violations[] = "nao final: {$short}";
+            $violations[] = "not final: {$short}";
         }
         foreach ($ref->getProperties() as $p) {
             if ($p->isStatic() && $p->getDeclaringClass()->getName() === $ref->getName()) {

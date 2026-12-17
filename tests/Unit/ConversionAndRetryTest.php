@@ -16,6 +16,7 @@ use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -61,7 +62,8 @@ final class ConversionAndRetryTest extends TestCase
 
     /** libpq reports every refused connection as 08006; only the message tells them apart. */
     #[DataProvider('postgreSqlConnectMessages')]
-    public function testPostgreSqlConnectFailuresAreReadFromTheMessage(string $message, int $code): void
+    #[Test]
+    public function postgreSqlConnectFailuresAreReadFromTheMessage(string $message, int $code): void
     {
         $exception = self::pdo('08006', 7, "connection to server failed: {$message}");
 
@@ -69,7 +71,8 @@ final class ConversionAndRetryTest extends TestCase
         self::assertSame(6011, (new PostgreSqlExceptionConverter())->convert($exception)->getCode(), 'after connecting, 08006 is a lost connection');
     }
 
-    public function testAtConnectTimeOnlyConfigurationAndConnectionOutcomesRemain(): void
+    #[Test]
+    public function atConnectTimeOnlyConfigurationAndConnectionOutcomesRemain(): void
     {
         $converter = new MySqlExceptionConverter();
 
@@ -92,7 +95,8 @@ final class ConversionAndRetryTest extends TestCase
     }
 
     #[DataProvider('sqliteErrors')]
-    public function testSqliteResultCodesAndConstraintTexts(int $resultCode, string $message, int $code): void
+    #[Test]
+    public function sqliteResultCodesAndConstraintTexts(int $resultCode, string $message, int $code): void
     {
         self::assertSame($code, (new SqliteExceptionConverter())->convert(self::pdo('HY000', $resultCode, $message))->getCode());
     }
@@ -103,7 +107,8 @@ final class ConversionAndRetryTest extends TestCase
      * @param class-string<DatabaseException> $class
      */
     #[DataProvider('mySqlVendorCodes')]
-    public function testMySqlVendorCodeDecidesTheException(int $vendor, string $class, int $code): void
+    #[Test]
+    public function mySqlVendorCodeDecidesTheException(int $vendor, string $class, int $code): void
     {
         $converted = (new MySqlExceptionConverter())->convert(self::pdo('HY000', $vendor));
 
@@ -127,12 +132,14 @@ final class ConversionAndRetryTest extends TestCase
 
     /** A vendor code the table does not know falls back to the SQLSTATE class. */
     #[DataProvider('sqlStates')]
-    public function testSqlStateClassDecidesWhenTheVendorCodeIsUnknown(string $sqlState, int $code): void
+    #[Test]
+    public function sqlStateClassDecidesWhenTheVendorCodeIsUnknown(string $sqlState, int $code): void
     {
         self::assertSame($code, (new MySqlExceptionConverter())->convert(self::pdo($sqlState, 9999))->getCode());
     }
 
-    public function testANonPdoErrorIsAnExecuteFailure(): void
+    #[Test]
+    public function ANonPdoErrorIsAnExecuteFailure(): void
     {
         $converted = (new MySqlExceptionConverter())->convert(new \RuntimeException('boom', 1062));
 
@@ -141,7 +148,8 @@ final class ConversionAndRetryTest extends TestCase
     }
 
     /** Drivers may refine the SQLSTATE step; the base class must call the override. */
-    public function testASubclassCanRefineTheSqlStateStep(): void
+    #[Test]
+    public function ASubclassCanRefineTheSqlStateStep(): void
     {
         $converter = new class extends AbstractExceptionConverter {
             #[\Override]
@@ -181,12 +189,14 @@ final class ConversionAndRetryTest extends TestCase
     }
 
     #[DataProvider('errors')]
-    public function testOnlyConnectionFailuresDeadlocksAndLockTimeoutsAreRetried(\Throwable $error, bool $transient): void
+    #[Test]
+    public function onlyConnectionFailuresDeadlocksAndLockTimeoutsAreRetried(\Throwable $error, bool $transient): void
     {
         self::assertSame($transient, (new TransientFailureRetryPolicy())->shouldRetry($error, 1));
     }
 
-    public function testDefaultPolicyAllowsThreeAttempts(): void
+    #[Test]
+    public function defaultPolicyAllowsThreeAttempts(): void
     {
         $policy = new TransientFailureRetryPolicy();
         $error = ConnectionException::connectionLost();
@@ -206,7 +216,8 @@ final class ConversionAndRetryTest extends TestCase
 
     /** Full jitter: delays spread over the whole [0, ceiling] range and never pass it. */
     #[DataProvider('defaultCeilings')]
-    public function testDefaultBackoffDoublesFromOneHundredUpToTwoSeconds(int $attempt, int $ceiling): void
+    #[Test]
+    public function defaultBackoffDoublesFromOneHundredUpToTwoSeconds(int $attempt, int $ceiling): void
     {
         $delays = self::delays(new TransientFailureRetryPolicy(), $attempt, 300);
 
@@ -215,7 +226,8 @@ final class ConversionAndRetryTest extends TestCase
         self::assertLessThan(intdiv($ceiling, 4), min($delays));
     }
 
-    public function testAttemptZeroUsesTheBaseDelay(): void
+    #[Test]
+    public function attemptZeroUsesTheBaseDelay(): void
     {
         $delays = self::delays(new TransientFailureRetryPolicy(baseDelayMilliseconds: 40, maxDelayMilliseconds: 1000), 0, 200);
 
@@ -223,7 +235,8 @@ final class ConversionAndRetryTest extends TestCase
         self::assertGreaterThan(30, max($delays));
     }
 
-    public function testTheExponentStopsAtTwenty(): void
+    #[Test]
+    public function theExponentStopsAtTwenty(): void
     {
         $ceiling = 1 << 20;
         $delays = self::delays(new TransientFailureRetryPolicy(baseDelayMilliseconds: 1, maxDelayMilliseconds: PHP_INT_MAX), 30, 200);
@@ -232,7 +245,8 @@ final class ConversionAndRetryTest extends TestCase
         self::assertGreaterThan(intdiv($ceiling * 3, 4), max($delays));
     }
 
-    public function testDelaysIncludeZeroAndNeverGoBelowIt(): void
+    #[Test]
+    public function delaysIncludeZeroAndNeverGoBelowIt(): void
     {
         $tiny = self::delays(new TransientFailureRetryPolicy(baseDelayMilliseconds: 1, maxDelayMilliseconds: 1), 1, 200);
         $none = self::delays(new TransientFailureRetryPolicy(baseDelayMilliseconds: 0), 3, 100);
@@ -244,7 +258,8 @@ final class ConversionAndRetryTest extends TestCase
         self::assertSame([0], array_values(array_unique($negative)));
     }
 
-    public function testVersionDefaultsToMinorAndPatchZero(): void
+    #[Test]
+    public function versionDefaultsToMinorAndPatchZero(): void
     {
         $version = new PlatformVersion('mysql', 8);
 
@@ -265,7 +280,8 @@ final class ConversionAndRetryTest extends TestCase
     }
 
     #[DataProvider('comparisons')]
-    public function testVersionComparesMajorThenMinor(int $major, int $minor, int $wantMajor, int $wantMinor, bool $expected): void
+    #[Test]
+    public function versionComparesMajorThenMinor(int $major, int $minor, int $wantMajor, int $wantMinor, bool $expected): void
     {
         $version = new PlatformVersion('postgresql', $major, $minor);
 

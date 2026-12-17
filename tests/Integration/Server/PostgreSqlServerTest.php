@@ -14,18 +14,21 @@ use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Test;
 
 /** Runs when KARIRICODE_DATABASE_PGSQL_URL holds a DSN such as pgsql://user:pw@127.0.0.1:5432/db. */
 final class PostgreSqlServerTest extends ServerTestCase
 {
-    public function testConnectsWithTheDefaultCharset(): void
+    #[Test]
+    public function connectsWithTheDefaultCharset(): void
     {
         self::assertInstanceOf(PostgreSqlPlatform::class, $this->connection->platform);
         self::assertTrue($this->connection->platform->version->isPostgreSql());
         self::assertSame('UTF8', $this->connection->executeQuery('SHOW client_encoding')->fetchOne(), 'utf8mb4 is sent as UTF8');
     }
 
-    public function testTenancySetsTheSearchPathOnConnect(): void
+    #[Test]
+    public function tenancySetsTheSearchPathOnConnect(): void
     {
         $this->connection->executeStatement('DROP SCHEMA IF EXISTS "kc_tenant_a" CASCADE');
         $this->connection->executeStatement('CREATE SCHEMA "kc_tenant_a"');
@@ -40,7 +43,8 @@ final class PostgreSqlServerTest extends ServerTestCase
         $this->connection->executeStatement('DROP SCHEMA "kc_tenant_a" CASCADE');
     }
 
-    public function testTheCharsetIsSentAsAPostgreSqlEncoding(): void
+    #[Test]
+    public function theCharsetIsSentAsAPostgreSqlEncoding(): void
     {
         $base = self::params();
         foreach (['LATIN1' => 'LATIN1', 'UTF8MB4' => 'UTF8', 'utf8' => 'UTF8'] as $charset => $encoding) {

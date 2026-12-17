@@ -31,6 +31,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -49,7 +50,8 @@ final class ConnectionBehaviourTest extends TestCase
 {
     private const float MAX_PLAUSIBLE_MS = 10_000.0;
 
-    public function testQueriesAndStatementsReportAPlausibleDuration(): void
+    #[Test]
+    public function queriesAndStatementsReportAPlausibleDuration(): void
     {
         $events = new RecordingDispatcher();
         $connection = Sqlite::connection(dispatcher: $events);
@@ -67,7 +69,8 @@ final class ConnectionBehaviourTest extends TestCase
         }
     }
 
-    public function testDeclaredParameterTypesReachTheDriver(): void
+    #[Test]
+    public function declaredParameterTypesReachTheDriver(): void
     {
         $connection = Sqlite::connection();
 
@@ -75,7 +78,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame('text', $connection->executeQuery('SELECT typeof(?)', [5])->fetchOne());
     }
 
-    public function testTheLoggerSeesConnectionDetailsButNotValues(): void
+    #[Test]
+    public function theLoggerSeesConnectionDetailsButNotValues(): void
     {
         $logger = new RecordingLogger();
         $connection = Sqlite::connection([new LoggingMiddleware($logger)]);
@@ -96,7 +100,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertLessThan(self::MAX_PLAUSIBLE_MS, $statement['duration_ms']);
     }
 
-    public function testTheLoggedStatementCountsParametersPassedToExecute(): void
+    #[Test]
+    public function theLoggedStatementCountsParametersPassedToExecute(): void
     {
         $logger = new RecordingLogger();
         $driver = (new LoggingMiddleware($logger))->wrap(new PdoSqliteDriver());
@@ -107,7 +112,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(3, self::lastStatementLog($logger, 'SELECT ?, ?, ?')['parameter_count']);
     }
 
-    public function testBindingWithoutATypeBindsAString(): void
+    #[Test]
+    public function bindingWithoutATypeBindsAString(): void
     {
         $logged = (new LoggingMiddleware(new RecordingLogger()))->wrap(new PdoSqliteDriver())
             ->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))
@@ -133,7 +139,8 @@ final class ConnectionBehaviourTest extends TestCase
     }
 
     #[DataProvider('parameterTypes')]
-    public function testEachParameterTypeMapsToItsPdoType(mixed $value, int $type, string $sqliteType): void
+    #[Test]
+    public function eachParameterTypeMapsToItsPdoType(mixed $value, int $type, string $sqliteType): void
     {
         $statement = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))->prepare('SELECT typeof(?)');
         $statement->bindValue(1, $value, $type);
@@ -141,7 +148,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame($sqliteType, $statement->execute()->fetchOne());
     }
 
-    public function testDriverOptionsOverrideTheDefaultsAndForeignKeysAreOn(): void
+    #[Test]
+    public function driverOptionsOverrideTheDefaultsAndForeignKeysAreOn(): void
     {
         $connection = (new PdoSqliteDriver())->connect(new ConnectionParams(
             driver: 'pdo_sqlite',
@@ -155,7 +163,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(1, ScalarValue::asInt(self::pragma($native, 'foreign_keys'), 'integer'));
     }
 
-    public function testAFileDatabaseUsesWriteAheadLogging(): void
+    #[Test]
+    public function AFileDatabaseUsesWriteAheadLogging(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'kcdb');
         self::assertIsString($file);
@@ -173,7 +182,8 @@ final class ConnectionBehaviourTest extends TestCase
         }
     }
 
-    public function testTheProfileCacheWinsOverTheDefaultCache(): void
+    #[Test]
+    public function theProfileCacheWinsOverTheDefaultCache(): void
     {
         $default = new ArrayCache();
         $own = new ArrayCache();
@@ -185,7 +195,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame([], $default->items);
     }
 
-    public function testATtlOfZeroCachesWithoutExpiry(): void
+    #[Test]
+    public function ATtlOfZeroCachesWithoutExpiry(): void
     {
         $cache = new ArrayCache();
         $connection = self::connectionWithCache($cache);
@@ -197,7 +208,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(30, $cache->lastTtl);
     }
 
-    public function testACachedResultIsServedWithoutQuerying(): void
+    #[Test]
+    public function ACachedResultIsServedWithoutQuerying(): void
     {
         $events = new RecordingDispatcher();
         $cache = new ArrayCache();
@@ -212,7 +224,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertCount(1, array_filter($events->events, static fn(object $e): bool => $e instanceof QueryExecuted));
     }
 
-    public function testATamperedCacheEntryCountsAsAMiss(): void
+    #[Test]
+    public function ATamperedCacheEntryCountsAsAMiss(): void
     {
         $cache = new ArrayCache();
         $cache->items['rows'] = [['n' => 1], 'not a row'];
@@ -223,7 +236,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame([['n' => 7]], $rows);
     }
 
-    public function testCommitAndRollBackNeedAnActiveTransaction(): void
+    #[Test]
+    public function commitAndRollBackNeedAnActiveTransaction(): void
     {
         $connection = Sqlite::connection();
 
@@ -237,7 +251,8 @@ final class ConnectionBehaviourTest extends TestCase
         }
     }
 
-    public function testCommitEndsTheDriverTransaction(): void
+    #[Test]
+    public function commitEndsTheDriverTransaction(): void
     {
         $connection = Sqlite::connection();
 
@@ -252,7 +267,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertFalse($native->inTransaction());
     }
 
-    public function testNestedTransactionsUseNumberedSavepoints(): void
+    #[Test]
+    public function nestedTransactionsUseNumberedSavepoints(): void
     {
         $logger = new RecordingLogger();
         $events = new RecordingDispatcher();
@@ -279,7 +295,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertTrue($rollbacks[0]->toSavepoint);
     }
 
-    public function testOnlyANestedBeginNeedsSavepointSupport(): void
+    #[Test]
+    public function onlyANestedBeginNeedsSavepointSupport(): void
     {
         $driver = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'));
         $connection = new DefaultConnection($driver, new SqlitePlatform(new PlatformVersion('sqlite', 3, 5)));
@@ -291,7 +308,8 @@ final class ConnectionBehaviourTest extends TestCase
         $connection->beginTransaction();
     }
 
-    public function testTransactionalCommitsBeforeReturning(): void
+    #[Test]
+    public function transactionalCommitsBeforeReturning(): void
     {
         $connection = Sqlite::connection();
         $connection->executeStatement('CREATE TABLE t (id INTEGER)');
@@ -302,7 +320,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertFalse($connection->isTransactionActive());
     }
 
-    public function testMiddlewareRunsInTheOrderGiven(): void
+    #[Test]
+    public function middlewareRunsInTheOrderGiven(): void
     {
         $calls = new \ArrayObject();
         $recording = static fn(string $label): Middleware => new class ($label, $calls) implements Middleware {
@@ -332,7 +351,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(['first', 'second'], $calls->getArrayCopy());
     }
 
-    public function testThePlatformVersionIsTheServerVersion(): void
+    #[Test]
+    public function thePlatformVersionIsTheServerVersion(): void
     {
         $connection = Sqlite::connection();
         $reported = $connection->executeQuery('SELECT sqlite_version()')->fetchOne();
@@ -343,7 +363,8 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame([$major, $minor, $patch], [$version->major, $version->minor, $version->patch]);
     }
 
-    public function testAMySqlServerThatRefusesTheConnectionIsAConnectionFailure(): void
+    #[Test]
+    public function AMySqlServerThatRefusesTheConnectionIsAConnectionFailure(): void
     {
         try {
             (new ConnectionFactory())->createConnection(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: 'shop'));
@@ -353,7 +374,8 @@ final class ConnectionBehaviourTest extends TestCase
         }
     }
 
-    public function testReadsStickToThePrimaryAfterAWriteByDefault(): void
+    #[Test]
+    public function readsStickToThePrimaryAfterAWriteByDefault(): void
     {
         $primary = Sqlite::connection();
         $replica = Sqlite::connection();

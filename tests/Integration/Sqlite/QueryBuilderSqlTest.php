@@ -14,6 +14,7 @@ use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -34,12 +35,14 @@ final class QueryBuilderSqlTest extends TestCase
         $this->connection = Sqlite::connection([new LoggingMiddleware($this->logger)]);
     }
 
-    public function testSelectWithoutColumnsSelectsEverything(): void
+    #[Test]
+    public function selectWithoutColumnsSelectsEverything(): void
     {
         self::assertSame('SELECT * FROM t', $this->builder()->select()->from('t')->sql());
     }
 
-    public function testAliasesConnectorsAndPagination(): void
+    #[Test]
+    public function aliasesConnectorsAndPagination(): void
     {
         $sql = $this->builder()
             ->select('x.id')
@@ -54,7 +57,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame('SELECT x.id FROM t x WHERE x.a = 1 AND x.b = 2 OR x.c = 3 LIMIT 2 OFFSET 3', $sql);
     }
 
-    public function testUnionKeepsItsFirstQueryAndNamesEachKind(): void
+    #[Test]
+    public function unionKeepsItsFirstQueryAndNamesEachKind(): void
     {
         self::assertSame('SELECT 1', $this->builder()->union('SELECT 1')->sql());
 
@@ -69,7 +73,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame('SELECT 1 UNION ALL SELECT 2 UNION SELECT 3 LIMIT 5 OFFSET 1', $sql);
     }
 
-    public function testCommonTableExpressions(): void
+    #[Test]
+    public function commonTableExpressions(): void
     {
         self::assertSame(
             'WITH c AS (SELECT 1 AS n) SELECT n FROM c',
@@ -81,14 +86,16 @@ final class QueryBuilderSqlTest extends TestCase
         );
     }
 
-    public function testInsertUpdateAndDeleteSql(): void
+    #[Test]
+    public function insertUpdateAndDeleteSql(): void
     {
         self::assertSame('INSERT INTO t (id, name) VALUES (?, ?)', $this->builder()->insert('t')->values(['id' => 1, 'name' => 'a'])->sql());
         self::assertSame('UPDATE t u SET name = :n WHERE u.id = 1', $this->builder()->update('t', 'u')->set('name', ':n')->where('u.id = 1')->sql());
         self::assertSame('DELETE FROM t WHERE id = 1', $this->builder()->delete('t')->where('id = 1')->sql());
     }
 
-    public function testInsertBindsItsValues(): void
+    #[Test]
+    public function insertBindsItsValues(): void
     {
         $this->connection->executeStatement('CREATE TABLE t (id INTEGER, name TEXT)');
 
@@ -98,7 +105,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame([['id' => 9, 'name' => 'z']], $this->connection->executeQuery('SELECT id, name FROM t')->fetchAllAssociative());
     }
 
-    public function testParametersKeepTheirTypesOnlyWhenGiven(): void
+    #[Test]
+    public function parametersKeepTheirTypesOnlyWhenGiven(): void
     {
         $builder = $this->builder();
         $first = $builder->createNamedParameter('a');
@@ -109,7 +117,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame([':dcValue2' => ParameterType::INTEGER->value], $builder->parameterTypes());
     }
 
-    public function testBulkInsertWritesEveryColumnOfEveryRow(): void
+    #[Test]
+    public function bulkInsertWritesEveryColumnOfEveryRow(): void
     {
         $this->connection->executeStatement('CREATE TABLE p (id INTEGER, name TEXT)');
 
@@ -122,7 +131,8 @@ final class QueryBuilderSqlTest extends TestCase
         );
     }
 
-    public function testBulkInsertSplitsByThePlaceholderLimit(): void
+    #[Test]
+    public function bulkInsertSplitsByThePlaceholderLimit(): void
     {
         $limit = $this->connection->platform->maxPlaceholders();
         $this->connection->executeStatement('CREATE TABLE three (a INTEGER, b INTEGER, c INTEGER)');
@@ -147,7 +157,8 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame($limit, $this->rowCount('one'));
     }
 
-    public function testAQueryWithoutAKindIsAnInvalidState(): void
+    #[Test]
+    public function AQueryWithoutAKindIsAnInvalidState(): void
     {
         $builder = $this->builder()->union('SELECT 1');
         (new \ReflectionProperty(SqlQueryBuilder::class, 'type'))->setValue($builder, 'MERGE');

@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Driver-agnostic SQL connections with read/write splitting, transactions, a middleware pipeline and a query builder.
 
@@ -281,13 +282,14 @@ It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single,
 
 ## Errors
 
-Every exception implements `KaririCode\Database\Exception\DatabaseException` and exactly one `kariricode/contract` family, so an edge maps it without knowing this package:
+Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.8.1 §8.4), so an edge maps it without knowing this package:
 
 | Family | Classes | HTTP |
 |---|---|---|
 | `Runtime` | `ConnectionException`, `TransactionException`, `QueryException`, `TypeConversionException` | 503 or 500 |
-| `Configuration` | `ConfigurationException`, `PlatformException` | 500 |
-| `NotFound` | `SchemaException` | 404 |
+| `Configuration` | `ConfigurationException`, `PlatformException`, `SchemaException` (and `NotFound`, its 5.0 family, until 6.0.0) | 500 |
+
+The application's code or its migrations name a table and a column, so a missing one is a fault of the setup, and `Category::of()` of `kariricode/exception` reads `Configuration` first. `PlatformException::$feature` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
 Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: SPEC §12.
 
@@ -295,11 +297,11 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.6.0, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V460-COMPLIANCE](docs/quality/QD-V460-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.6.0 |
+| KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 1 |
 | Error codes | 6000–6199 |
@@ -313,7 +315,7 @@ The 73 public types tagged `@api` are covered: within a major version, a release
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.8.0), with
+The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
 the configs committed at the root; the package has no `require-dev`,
 Docker or Makefile.
 
@@ -322,8 +324,17 @@ composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
 composer security    # validate, audit of both locks, secret scan
+composer perf-cachegrind  # instruction lanes of a query and of the builder (needs Valgrind)
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
+
+An application queries its database while it serves requests, so `composer
+perf-cachegrind` keeps the speed of a query through the connection stack and of
+the query builder: it counts the instructions of the lanes in
+[tools/quality](tools/quality), with OPcache and with the JIT, and fails when
+one grows more than 1% over the baseline committed in
+`tools/quality/devkit-instructions.json` (KaririCode Specification 4.8.1 §13.4;
+[ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
 ## Documentation
 
@@ -346,6 +357,7 @@ composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 | [ADR-014](docs/adr/ADR-014-spec-naming.md) | Spec naming |
 | [ADR-015](docs/adr/ADR-015-spec-v433-migration.md) | Spec V4.3.3 migration |
 | [ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md) | Gates through KaririCode Devkit; mutation floor |
+| [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: typed failure data, families, names, instruction lanes |
 | [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | vs Doctrine DBAL, Laravel DB |
 | [Critical Review](docs/CRITICAL-REVIEW.md) | 14 issues found and resolved |
 

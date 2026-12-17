@@ -122,7 +122,7 @@ final class DefaultConnection implements Connection
 
         $cacheKey = $cacheProfile->generateCacheKey(sql: $sql, params: $params, types: $types);
 
-        // PSR-16: a sentinela distingue "ausente" de um array vazio guardado.
+        // PSR-16: the sentinel tells "absent" from a stored empty array.
         $rows = $this->cachedRows($cache->get($cacheKey, self::CACHE_MISS));
 
         if ($rows !== null) {
@@ -281,6 +281,9 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function setTransactionIsolation(TransactionIsolationLevel $level): void
     {
+        // The contract gets the replacement in 6.0.0: a method added to it in 5.x would
+        // break every platform that implements it outside this package (ADR-017).
+        /** @psalm-suppress DeprecatedMethod */
         $sql = $this->platform->setTransactionIsolationSql($level);
         $this->driverConnection->exec($sql);
         $this->isolationLevel = $level;
@@ -323,7 +326,7 @@ final class DefaultConnection implements Connection
         $sql = $this->platform->getTryAdvisoryLockSql($key);
         $stmt = $this->driverConnection->prepare($sql);
         $result = $stmt->execute();
-        // 't'/'f' do PostgreSQL em texto: (bool) 'f' seria true.
+        // PostgreSQL's 't'/'f' as text: (bool) 'f' would be true.
         $acquired = ScalarValue::asBool($result->fetchOne() ?? false, 'boolean');
         $result->free();
 
@@ -344,13 +347,13 @@ final class DefaultConnection implements Connection
 
         $sql = $this->platform->getReleaseAdvisoryLockSql($key);
 
-        // Lock de escopo transacional (PostgreSQL): o banco libera no fim da transacao.
+        // A transaction-scoped lock (PostgreSQL): the server releases it at the end of the transaction.
         if ($sql === null) {
             return true;
         }
         $stmt = $this->driverConnection->prepare($sql);
         $result = $stmt->execute();
-        // 't'/'f' do PostgreSQL em texto: (bool) 'f' seria true.
+        // PostgreSQL's 't'/'f' as text: (bool) 'f' would be true.
         $acquired = ScalarValue::asBool($result->fetchOne() ?? false, 'boolean');
         $result->free();
 
@@ -386,8 +389,8 @@ final class DefaultConnection implements Connection
     public function ping(): bool
     {
         try {
-            // prepare/execute e free(): exec() com SELECT deixa o resultado pendente
-            // no MySQL e a consulta seguinte falha com o erro 2014.
+            // prepare/execute and free(): exec() with a SELECT leaves the result pending
+            // on MySQL, and the next query fails with error 2014.
             $result = $this->driverConnection->prepare('SELECT 1')->execute();
             $result->free();
 
@@ -489,13 +492,15 @@ final class DefaultConnection implements Connection
         $this->eventDispatcher?->dispatch($event);
     }
 
-    /** @return list<array<string, mixed>>|null entrada adulterada ou de outro formato conta como ausente */
+    /** @return list<array<string, mixed>>|null an entry tampered with or of another shape counts as absent */
     private function cachedRows(mixed $cached): ?array
     {
         if (!is_array($cached) || !array_is_list($cached) || array_filter($cached, static fn(mixed $row): bool => !is_array($row)) !== []) {
             return null;
         }
 
+        // The checks above make every row an array; the analysers do not narrow the
+        // elements of a list through array_filter() (tool limitation, E-077).
         /** @var list<array<string, mixed>> $cached */
         return $cached;
     }
@@ -507,7 +512,7 @@ final class DefaultConnection implements Connection
         return $result;
     }
 
-    /** GET_LOCK devolve 1, 0 (timeout) ou NULL (erro); pg_advisory_xact_lock devolve void. */
+    /** GET_LOCK returns 1, 0 (timeout) or NULL (error); pg_advisory_xact_lock returns void. */
     private static function blockingLockAcquired(mixed $value): bool
     {
         return $value !== null && $value !== false && $value !== 0 && $value !== '0';

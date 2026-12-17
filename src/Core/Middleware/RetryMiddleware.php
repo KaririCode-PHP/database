@@ -53,8 +53,8 @@ final class RetryMiddleware implements Middleware
             ) {}
 
             /**
-             * Retenta so o estabelecimento da conexao: nao ha transacao aberta,
-             * entao repetir nao duplica escrita (licao 14 do handoff do ORM).
+             * Retries the connect only: no transaction is open yet, so a retry
+             * cannot repeat a write.
              */
             #[\Override]
             public function connect(ConnectionParams $params): DriverConnection

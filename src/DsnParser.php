@@ -70,7 +70,7 @@ final class DsnParser
 
     private function parseServer(string $dsn, string $driver): ConnectionParams
     {
-        // parse_url() recusa a autoridade vazia (mysql:///shop): ela e o localhost.
+        // parse_url() rejects an empty authority (mysql:///shop), which means localhost.
         $parts = parse_url((string) preg_replace('#\A([a-zA-Z][a-zA-Z0-9+._-]*:)///#', '$1//localhost/', $dsn));
 
         if ($parts === false) {
@@ -147,14 +147,15 @@ final class DsnParser
     }
 
     /**
-     * Opcoes so com chave textual: parse_str() pode produzir chaves inteiras.
+     * Options keyed by name only: parse_str() can produce integer keys.
      *
      * @param array<array-key, mixed> $query
      * @return array<string, mixed>
      */
     private function options(array $query): array
     {
-        // O filtro garante chaves textuais; o Psalm nao estreita chaves via array_filter.
+        // The filter keeps the string keys only; Psalm and PHPStan do not narrow the keys that
+        // array_filter() keeps with ARRAY_FILTER_USE_KEY (tool limitation, E-077).
         /** @var array<string, mixed> $options */
         $options = array_filter($query, 'is_string', ARRAY_FILTER_USE_KEY);
 

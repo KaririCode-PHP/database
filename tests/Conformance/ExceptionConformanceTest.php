@@ -12,16 +12,18 @@ use KaririCode\Contract\Exception\Runtime;
 use KaririCode\Contract\Exception\Validation;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Tests\Support\SourceFiles;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** Spec V4.3.3 §8.4 e E-047; registro do ecossistema: Database 6000–6199. */
+/** Spec V4.3.3 §8.4 and E-047; the ecosystem registry: Database 6000–6199. */
 final class ExceptionConformanceTest extends TestCase
 {
     private const array FAMILIES = [Validation::class, NotFound::class, Configuration::class, Protocol::class, ContainerFailure::class, Runtime::class];
 
     private const array INTERPOLATION_ALLOWED = ['feature', 'phpType', 'dbType'];
 
-    public function testEveryExceptionHasOneFamilyAPrivateConstructorAndDepthTwo(): void
+    #[Test]
+    public function everyExceptionHasOneFamilyAPrivateConstructorAndDepthTwo(): void
     {
         foreach ($this->files() as $file) {
             $class = SourceFiles::typeOf($file);
@@ -33,8 +35,9 @@ final class ExceptionConformanceTest extends TestCase
             $families = array_filter(self::FAMILIES, fn(string $f): bool => $ref->implementsInterface($f));
             self::assertTrue($ref->isFinal(), $class);
             self::assertTrue($ref->implementsInterface(DatabaseException::class), $class);
-            self::assertCount(1, $families, "{$class}: exatamente uma familia");
-            self::assertTrue($ref->getConstructor()?->isPrivate() ?? false, "{$class}: construtor privado");
+            // Specification 4.8.1 §8.4: the family of who can fix it; a family that 5.1.0 corrected keeps its 5.0 family until 6.0.0 (ADR-017).
+            self::assertCount($class === \KaririCode\Database\Exception\SchemaException::class ? 2 : 1, $families, "{$class}: one family, and the 5.0 family until 6.0.0");
+            self::assertTrue($ref->getConstructor()?->isPrivate() ?? false, "{$class}: a private constructor");
             $depth = 0;
             for ($p = $ref->getParentClass(); $p !== false; $p = $p->getParentClass()) {
                 ++$depth;
@@ -43,7 +46,8 @@ final class ExceptionConformanceTest extends TestCase
         }
     }
 
-    public function testCodesAreUniqueInsideTheRangeAndPrefixed(): void
+    #[Test]
+    public function codesAreUniqueInsideTheRangeAndPrefixed(): void
     {
         $codes = [];
         foreach ($this->files() as $file) {
@@ -61,7 +65,8 @@ final class ExceptionConformanceTest extends TestCase
         }
     }
 
-    public function testMessagesInterpolateOnlyPackageIdentifiers(): void
+    #[Test]
+    public function messagesInterpolateOnlyPackageIdentifiers(): void
     {
         foreach ($this->files() as $file) {
             preg_match_all('/new self\\(\\s*(?:message:\\s*)?"[^"]*"/', SourceFiles::read($file), $msgs);
@@ -74,7 +79,8 @@ final class ExceptionConformanceTest extends TestCase
         }
     }
 
-    public function testNoThrowNewOutsideFactories(): void
+    #[Test]
+    public function noThrowNewOutsideFactories(): void
     {
         $offenders = [];
         foreach (SourceFiles::php('src') as $file) {

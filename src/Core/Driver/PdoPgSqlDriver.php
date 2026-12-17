@@ -57,8 +57,8 @@ final class PdoPgSqlDriver implements Driver
             $params->database,
         );
 
-        // array_replace mantem as chaves inteiras dos atributos PDO: o spread (...)
-        // renumerava as opcoes do usuario, que caiam em outros atributos.
+        // array_replace() keeps the integer keys of the PDO attributes: the spread (...)
+        // renumbered the user's options, which then landed on other attributes.
         $options = array_replace([
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
@@ -81,7 +81,7 @@ final class PdoPgSqlDriver implements Driver
         }
     }
 
-    /** utf8mb4 e o padrao de ConnectionParams; o PostgreSQL recusa esse nome. */
+    /** utf8mb4 is the default of ConnectionParams; PostgreSQL rejects that name. */
     private static function clientEncoding(string $charset): string
     {
         return in_array(strtolower($charset), ['utf8mb4', 'utf8'], true) ? 'UTF8' : $charset;

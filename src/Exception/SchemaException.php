@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Exception;
 
+use KaririCode\Contract\Exception\Configuration;
 use KaririCode\Contract\Exception\NotFound;
 
 /**
@@ -17,8 +18,13 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * Side effects: none.
  *
- * Family: Contract\Exception\NotFound. Messages carry the [DB_nnnn] code
- * and never echo the requested name (E-047).
+ * Family: Contract\Exception\Configuration. The application's code or its
+ * migrations name the table and the column, so only a change of that setup
+ * fixes the failure (Specification 4.8.1 §8.4, E-076); the class keeps
+ * Contract\Exception\NotFound, its family in 5.0, until 6.0.0, and
+ * `Category::of()` of kariricode/exception reads Configuration first
+ * (ADR-017). Messages carry the [DB_nnnn] code and never echo the requested
+ * name (E-047).
  *
  * Example:
  *
@@ -31,7 +37,7 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * @api
  */
-final class SchemaException extends \RuntimeException implements DatabaseException, NotFound
+final class SchemaException extends \RuntimeException implements DatabaseException, Configuration, NotFound
 {
     private function __construct(string $message, int $code, ?\Throwable $previous = null)
     {

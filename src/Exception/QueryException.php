@@ -109,7 +109,7 @@ final class QueryException extends \RuntimeException implements DatabaseExceptio
         return new self(message: '[DB_6102] Schema introspection failed.', code: 6102, previous: $previous);
     }
 
-    /** A linha nao tem uma coluna que a leitura exige: forma inesperada da consulta. */
+    /** The row lacks a column the reading needs: the query has an unexpected shape. */
     public static function missingColumn(): self
     {
         return new self(message: '[DB_6041] The result row lacks an expected column.', code: 6041);

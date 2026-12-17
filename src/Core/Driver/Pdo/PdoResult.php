@@ -67,6 +67,8 @@ final class PdoResult implements Result
     #[\Override]
     public function fetchAllAssociative(): array
     {
+        // PDO's stubs type fetchAll() and fetch() without the shape that the fetch
+        // mode fixes, which the analysers do not model (tool limitation, E-077).
         /** @var list<array<string, mixed>> $rows PDO::FETCH_ASSOC */
         $rows = $this->guarded(fn(): array => $this->stmt->fetchAll(\PDO::FETCH_ASSOC));
 
@@ -76,6 +78,8 @@ final class PdoResult implements Result
     #[\Override]
     public function fetchAllNumeric(): array
     {
+        // PDO's stubs type fetchAll() and fetch() without the shape that the fetch
+        // mode fixes, which the analysers do not model (tool limitation, E-077).
         /** @var list<list<mixed>> $rows PDO::FETCH_NUM */
         $rows = $this->guarded(fn(): array => $this->stmt->fetchAll(\PDO::FETCH_NUM));
 
@@ -85,6 +89,8 @@ final class PdoResult implements Result
     #[\Override]
     public function fetchFirstColumn(): array
     {
+        // PDO's stubs type fetchAll() and fetch() without the shape that the fetch
+        // mode fixes, which the analysers do not model (tool limitation, E-077).
         /** @var list<mixed> $values PDO::FETCH_COLUMN */
         $values = $this->guarded(fn(): array => $this->stmt->fetchAll(\PDO::FETCH_COLUMN));
 
@@ -175,11 +181,13 @@ final class PdoResult implements Result
         $this->stmt->closeCursor();
     }
 
-    // ── Leitura tipada ───────────────────────────────────────────────────
+    // ── Typed reading ────────────────────────────────────────────────────
 
     /** @return array<string, mixed>|null */
     private function nextAssociative(): ?array
     {
+        // PDO's stubs type fetchAll() and fetch() without the shape that the fetch
+        // mode fixes, which the analysers do not model (tool limitation, E-077).
         /** @var array<string, mixed>|false $row PDO::FETCH_ASSOC */
         $row = $this->guarded(fn(): mixed => $this->stmt->fetch(\PDO::FETCH_ASSOC));
 
@@ -189,6 +197,8 @@ final class PdoResult implements Result
     /** @return list<mixed>|null */
     private function nextNumeric(): ?array
     {
+        // PDO's stubs type fetchAll() and fetch() without the shape that the fetch
+        // mode fixes, which the analysers do not model (tool limitation, E-077).
         /** @var list<mixed>|false $row PDO::FETCH_NUM */
         $row = $this->guarded(fn(): mixed => $this->stmt->fetch(\PDO::FETCH_NUM));
 
@@ -208,8 +218,8 @@ final class PdoResult implements Result
             throw $this->converter->convert($e, $this->stmt->queryString);
         }
 
-        // fetchAll() do pdo_sqlite devolve as linhas lidas ate o erro sem lancar:
-        // o erro so fica em errorInfo(), e o resultado parcial passaria por completo.
+        // pdo_sqlite's fetchAll() returns the rows read up to an error without throwing:
+        // the error is only in errorInfo(), and the partial result would pass as complete.
         $info = $this->stmt->errorInfo();
         $state = $info[0] ?? null;
         if (is_string($state) && $state !== '00000') {

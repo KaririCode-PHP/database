@@ -83,7 +83,7 @@ final class PostgreSqlPlatform implements Platform
             array_diff($columns, $conflictColumns),
         );
 
-        // Sem colunas fora da chave nao ha o que atualizar: a linha existente fica.
+        // With no column outside the key there is nothing to update: the existing row stays.
         $action = $updates === [] ? 'DO NOTHING' : 'DO UPDATE SET ' . implode(', ', $updates);
 
         return sprintf(
@@ -114,6 +114,9 @@ final class PostgreSqlPlatform implements Platform
         );
     }
 
+    /**
+     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
+     */
     #[\Override]
     public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
     {
@@ -190,7 +193,7 @@ final class PostgreSqlPlatform implements Platform
         return 65535;
     }
 
-    /** pg_advisory_xact_lock e liberado pelo banco no fim da transacao; SQLite nao tem locks consultivos. */
+    /** pg_advisory_xact_lock is released by the server at the end of the transaction; SQLite has no advisory locks. */
     #[\Override]
     public function getReleaseAdvisoryLockSql(int $key): ?string
     {

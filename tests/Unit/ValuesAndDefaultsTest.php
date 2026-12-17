@@ -17,6 +17,7 @@ use KaririCode\Database\ValueObject\IndexMetadata;
 use KaririCode\Database\ValueObject\ResultRow;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -64,19 +65,22 @@ final class ValuesAndDefaultsTest extends TestCase
     }
 
     #[DataProvider('conversions')]
-    public function testConvertsScalarsTheWayDriversReturnThem(\Closure $convert, mixed $expected): void
+    #[Test]
+    public function convertsScalarsTheWayDriversReturnThem(\Closure $convert, mixed $expected): void
     {
         self::assertSame($expected, $convert());
     }
 
-    public function testAFractionalFloatIsNotAnInt(): void
+    #[Test]
+    public function AFractionalFloatIsNotAnInt(): void
     {
         $this->expectException(TypeConversionException::class);
 
         ScalarValue::asInt(2.5, 'integer');
     }
 
-    public function testRowsReadNullColumnsAsTheTypeDefault(): void
+    #[Test]
+    public function rowsReadNullColumnsAsTheTypeDefault(): void
     {
         $row = new ResultRow(['n' => null, 'v' => '7', 'flag' => null]);
 
@@ -86,7 +90,8 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertFalse($row->bool('flag'));
     }
 
-    public function testCacheProfileDefaultsAndKeyCoverTheSql(): void
+    #[Test]
+    public function cacheProfileDefaultsAndKeyCoverTheSql(): void
     {
         $profile = new CacheProfile();
 
@@ -98,7 +103,8 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertSame('fixed', (new CacheProfile(key: 'fixed'))->generateCacheKey('SELECT 1', [], []));
     }
 
-    public function testCachedResultReturnsOnlyTheRowsNotYetFetched(): void
+    #[Test]
+    public function cachedResultReturnsOnlyTheRowsNotYetFetched(): void
     {
         $result = new CachedResult([['id' => 1], ['id' => 2], ['id' => 3]]);
 
@@ -107,7 +113,8 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertSame([], $result->fetchAllAssociative());
     }
 
-    public function testValueObjectsDefaultToFalseFlagsAndTheMySqlPort(): void
+    #[Test]
+    public function valueObjectsDefaultToFalseFlagsAndTheMySqlPort(): void
     {
         $column = new ColumnMetadata('id', 'INTEGER');
         $index = new IndexMetadata('idx', ['id']);
@@ -129,7 +136,8 @@ final class ValuesAndDefaultsTest extends TestCase
 
     /** @param \Closure(\Throwable): \Throwable $factory */
     #[DataProvider('factories')]
-    public function testExceptionsCarryTheirCodeTagAndCause(\Closure $factory, int $code): void
+    #[Test]
+    public function exceptionsCarryTheirCodeTagAndCause(\Closure $factory, int $code): void
     {
         $cause = new \RuntimeException('driver detail');
         $exception = $factory($cause);
@@ -139,7 +147,8 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertSame($cause, $exception->getPrevious());
     }
 
-    public function testADsnWithoutSchemeIsInvalid(): void
+    #[Test]
+    public function ADsnWithoutSchemeIsInvalid(): void
     {
         try {
             (new DsnParser())->parse('//db.example/shop');
@@ -149,7 +158,8 @@ final class ValuesAndDefaultsTest extends TestCase
         }
     }
 
-    public function testTheSchemeIsCaseInsensitive(): void
+    #[Test]
+    public function theSchemeIsCaseInsensitive(): void
     {
         self::assertSame('pdo_mysql', (new DsnParser())->parse('MySQL://app@db.example/shop')->driver);
     }

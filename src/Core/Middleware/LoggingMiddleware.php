@@ -79,7 +79,7 @@ final class LoggingMiddleware implements Middleware
                             #[\Override]
                             public function bindValue(int|string $param, mixed $value, int $type = 2): void
                             {
-                                $this->boundParams[$param] = true; // so a contagem: valores nao vao para o log
+                                $this->boundParams[$param] = true; // the count only: values never reach the log
                                 $this->inner->bindValue(param: $param, value: $value, type: $type);
                             }
 

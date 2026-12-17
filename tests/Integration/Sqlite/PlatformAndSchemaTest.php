@@ -14,6 +14,7 @@ use KaririCode\Database\ValueObject\IndexMetadata;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -26,12 +27,14 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(SqliteSchemaInspector::class)]
 final class PlatformAndSchemaTest extends TestCase
 {
-    public function testIdentifiersDoubleTheirQuotes(): void
+    #[Test]
+    public function identifiersDoubleTheirQuotes(): void
     {
         self::assertSame('"a""b"', self::platform(3, 45)->quoteIdentifier('a"b'));
     }
 
-    public function testBulkInsertQuotesTableAndColumnsAndRepeatsTheRowPlaceholder(): void
+    #[Test]
+    public function bulkInsertQuotesTableAndColumnsAndRepeatsTheRowPlaceholder(): void
     {
         self::assertSame(
             'INSERT INTO "t" ("id", "na""me") VALUES (?, ?), (?, ?), (?, ?)',
@@ -49,7 +52,8 @@ final class PlatformAndSchemaTest extends TestCase
     }
 
     #[DataProvider('savepointVersions')]
-    public function testSavepointsNeedSqliteThreeSix(int $major, int $minor, bool $supported): void
+    #[Test]
+    public function savepointsNeedSqliteThreeSix(int $major, int $minor, bool $supported): void
     {
         self::assertSame($supported, self::platform($major, $minor)->supportsSavepoints());
     }
@@ -64,12 +68,14 @@ final class PlatformAndSchemaTest extends TestCase
     }
 
     #[DataProvider('placeholderVersions')]
-    public function testThePlaceholderLimitRisesInSqliteThreeThirtyTwo(int $major, int $minor, int $limit): void
+    #[Test]
+    public function thePlaceholderLimitRisesInSqliteThreeThirtyTwo(int $major, int $minor, int $limit): void
     {
         self::assertSame($limit, self::platform($major, $minor)->maxPlaceholders());
     }
 
-    public function testTheInspectorReadsColumnsIndexesAndForeignKeys(): void
+    #[Test]
+    public function theInspectorReadsColumnsIndexesAndForeignKeys(): void
     {
         $connection = Sqlite::connection();
         foreach ([
@@ -116,7 +122,8 @@ final class PlatformAndSchemaTest extends TestCase
         self::assertSame(ReferentialAction::SetNull, $composite->onDelete);
     }
 
-    public function testDefaultsComeBackAsTheirValues(): void
+    #[Test]
+    public function defaultsComeBackAsTheirValues(): void
     {
         $connection = Sqlite::connection();
         $connection->executeStatement("CREATE TABLE d (a TEXT DEFAULT 'open', b TEXT DEFAULT NULL, c INT DEFAULT 5, e TEXT DEFAULT 'it''s', f TEXT DEFAULT CURRENT_TIMESTAMP, g TEXT, h TEXT DEFAULT 'null')");

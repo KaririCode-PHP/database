@@ -1,0 +1,22 @@
+{
+    "schema_version": "1.0",
+    "php_version": "8.4.28",
+    "lanes": {
+        "database-builder/jit": {
+            "instructions": 9850907,
+            "ratio": null
+        },
+        "database-builder/opcache": {
+            "instructions": 12513592,
+            "ratio": null
+        },
+        "database-query/jit": {
+            "instructions": 7730766,
+            "ratio": null
+        },
+        "database-query/opcache": {
+            "instructions": 8465010,
+            "ratio": null
+        }
+    }
+}

@@ -12,6 +12,7 @@ use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /** SPEC-001 §2.3: ConnectionFactory reports each connect, named by the registry. */
@@ -19,7 +20,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ConnectionRegistry::class)]
 final class ConnectEventsTest extends TestCase
 {
-    public function testAConnectIsReportedWithTheRegistryName(): void
+    #[Test]
+    public function AConnectIsReportedWithTheRegistryName(): void
     {
         $dispatcher = new RecordingDispatcher();
         $registry = new ConnectionRegistry(['reporting' => 'sqlite:///:memory:'], new ConnectionFactory(eventDispatcher: $dispatcher));
@@ -34,7 +36,8 @@ final class ConnectEventsTest extends TestCase
         self::assertLessThan(60_000.0, $event->durationMs, 'milliseconds, not nanoseconds');
     }
 
-    public function testTheFactoryNamesItsConnectionDefault(): void
+    #[Test]
+    public function theFactoryNamesItsConnectionDefault(): void
     {
         $dispatcher = new RecordingDispatcher();
 
@@ -45,7 +48,8 @@ final class ConnectEventsTest extends TestCase
         self::assertSame('default', $event->connectionName);
     }
 
-    public function testAFailedConnectIsReportedAndRethrown(): void
+    #[Test]
+    public function AFailedConnectIsReportedAndRethrown(): void
     {
         $dispatcher = new RecordingDispatcher();
 

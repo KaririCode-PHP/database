@@ -43,7 +43,7 @@ final readonly class DateIntervalType implements TypeConverter
         }
 
         if ($value instanceof \DateInterval) {
-            // invert: sem o sinal, um intervalo negativo voltava positivo.
+            // invert: without the sign, a negative interval came back positive.
             return ($value->invert === 1 ? '-' : '') . 'P' . $value->y . 'Y' . $value->m . 'M' . $value->d . 'DT'
                 . $value->h . 'H' . $value->i . 'M' . $value->s . 'S';
         }

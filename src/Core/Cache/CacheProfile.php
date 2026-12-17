@@ -54,9 +54,9 @@ final readonly class CacheProfile
             return $this->key;
         }
 
-        // serialize() so alimenta o hash e nunca e desserializado (o risco do CWE-502
-        // e do unserialize). json_encode() devolvia false com bytes binarios
-        // invalidos, e consultas com parametros diferentes dividiam a mesma chave.
+        // serialize() only feeds the hash and is never unserialized (CWE-502 is the risk
+        // of unserialize()). json_encode() returned false for invalid binary bytes, and
+        // queries with different parameters shared one key.
         return hash('sha256', serialize([$sql, $params, $types]));
     }
 }

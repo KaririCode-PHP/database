@@ -8,13 +8,15 @@ use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /** Every part of a DATABASE_URL lands in its field of ConnectionParams. */
 #[CoversClass(DsnParser::class)]
 final class DsnParserTest extends TestCase
 {
-    public function testAFullServerDsn(): void
+    #[Test]
+    public function AFullServerDsn(): void
     {
         // Split at the scheme: the secret scan reads a URL with a password as a credential.
         $params = (new DsnParser())->parse('pgsql://' . 'app%40ops:p%3Ass%2Fw@db.internal:6432/shop?charset=LATIN1&sslmode=require&application_name=api');
@@ -36,19 +38,22 @@ final class DsnParserTest extends TestCase
     }
 
     #[DataProvider('defaults')]
-    public function testHostPortAndCredentialsDefault(string $dsn, string $driver, int $port): void
+    #[Test]
+    public function hostPortAndCredentialsDefault(string $dsn, string $driver, int $port): void
     {
         $params = (new DsnParser(['warehouse' => 'pdo_pgsql']))->parse($dsn);
 
         self::assertSame([$driver, 'localhost', $port, '', '', 'utf8mb4', []], [$params->driver, $params->host, $params->port, $params->username, $params->password, $params->charset, $params->options]);
     }
 
-    public function testAnUnknownDriverAliasHasNoDefaultPort(): void
+    #[Test]
+    public function anUnknownDriverAliasHasNoDefaultPort(): void
     {
         self::assertSame(0, (new DsnParser(['oracle' => 'pdo_oci']))->parse('oracle://u@db/x')->port);
     }
 
-    public function testSqliteReadsItsQueryString(): void
+    #[Test]
+    public function sqliteReadsItsQueryString(): void
     {
         $params = (new DsnParser())->parse('sqlite:////var/lib/app/app.db?charset=utf8&mode=ro&1=numeric-key');
 
@@ -56,12 +61,14 @@ final class DsnParserTest extends TestCase
         self::assertSame(['charset' => 'utf8', 'mode' => 'ro'], $params->options, 'only named options are kept');
     }
 
-    public function testAPercentEncodedSqlitePathIsDecoded(): void
+    #[Test]
+    public function APercentEncodedSqlitePathIsDecoded(): void
     {
         self::assertSame('/srv/my data/app.db', (new DsnParser())->parse('sqlite:////srv/my%20data/app.db')->database);
     }
 
-    public function testACharsetThatIsNotTextFallsBackToTheDefault(): void
+    #[Test]
+    public function ACharsetThatIsNotTextFallsBackToTheDefault(): void
     {
         self::assertSame('utf8mb4', (new DsnParser())->parse('mysql://db/shop?charset[]=x')->charset);
     }
@@ -75,7 +82,8 @@ final class DsnParserTest extends TestCase
     }
 
     #[DataProvider('invalid')]
-    public function testInvalidDsns(string $dsn, int $code): void
+    #[Test]
+    public function invalidDsns(string $dsn, int $code): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode($code);

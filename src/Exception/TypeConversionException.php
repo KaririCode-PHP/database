@@ -34,6 +34,12 @@ use KaririCode\Contract\Exception\Runtime;
  */
 final class TypeConversionException extends \RuntimeException implements DatabaseException, Runtime
 {
+    /** The PHP type of the value, as get_debug_type() names it. */
+    public private(set) string $phpType = '';
+
+    /** The name of the converter's database type. */
+    public private(set) string $dbType = '';
+
     private function __construct(string $message, int $code, ?\Throwable $previous = null)
     {
         parent::__construct(message: $message, code: $code, previous: $previous);
@@ -42,6 +48,10 @@ final class TypeConversionException extends \RuntimeException implements Databas
     /** $phpType comes from get_debug_type() and $dbType is a converter name: type names, never the value. */
     public static function conversionFailed(string $phpType, string $dbType): self
     {
-        return new self("[DB_6120] Cannot convert a {$phpType} value to the {$dbType} type.", 6120);
+        $failed = new self(message: "[DB_6120] Cannot convert a {$phpType} value to the {$dbType} type.", code: 6120);
+        $failed->phpType = $phpType;
+        $failed->dbType = $dbType;
+
+        return $failed;
     }
 }
