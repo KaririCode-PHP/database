@@ -6,12 +6,14 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** BUG-006: begin e commit/rollback precisam usar o mesmo nome de savepoint. */
+/** begin and commit/rollback must use the same savepoint name. */
 final class TransactionNestingTest extends TestCase
 {
-    public function testThreeLevelsCommit(): void
+    #[Test]
+    public function threeLevelsCommit(): void
     {
         $c = Sqlite::connection();
         $c->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');
@@ -26,7 +28,8 @@ final class TransactionNestingTest extends TestCase
         self::assertFalse($c->isTransactionActive());
     }
 
-    public function testInnerRollbackKeepsOuterWork(): void
+    #[Test]
+    public function innerRollbackKeepsOuterWork(): void
     {
         $c = Sqlite::connection();
         $c->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');
@@ -39,7 +42,8 @@ final class TransactionNestingTest extends TestCase
         self::assertSame('1', ScalarValue::asString($c->executeQuery('SELECT GROUP_CONCAT(id) FROM t')->fetchOne(), 'string'));
     }
 
-    public function testNestedTransactional(): void
+    #[Test]
+    public function nestedTransactional(): void
     {
         $c = Sqlite::connection();
         $c->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');

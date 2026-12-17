@@ -8,25 +8,27 @@ use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Tests\Support\Sqlite;
 use PHPUnit\Framework\Attributes\DataProvider;
 use KaririCode\Database\Core\Type\ScalarValue;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** ADR-006: sticky=true segue o Doctrine DBAL 4.2; sticky=false segue a opcao sticky do Laravel 12. */
+/** ADR-006: sticky=true follows Doctrine DBAL 4.2; sticky=false follows Laravel 12's sticky option. */
 final class ReadWriteConnectionTest extends TestCase
 {
     /** @return iterable<string, array{bool, string, string}> */
     public static function cases(): iterable
     {
         foreach ([true, false] as $sticky) {
-            $s = $sticky ? 'sticky' : 'nao-sticky';
-            yield "{$s}: leitura inicial" => [$sticky, 'none', 'replica'];
-            yield "{$s}: dentro de transacao" => [$sticky, 'inside', 'primary'];
-            yield "{$s}: apos commit" => [$sticky, 'commit', $sticky ? 'primary' : 'replica'];
-            yield "{$s}: apos escrita" => [$sticky, 'write', $sticky ? 'primary' : 'replica'];
+            $s = $sticky ? 'sticky' : 'not sticky';
+            yield "{$s}: first read" => [$sticky, 'none', 'replica'];
+            yield "{$s}: inside a transaction" => [$sticky, 'inside', 'primary'];
+            yield "{$s}: after a commit" => [$sticky, 'commit', $sticky ? 'primary' : 'replica'];
+            yield "{$s}: after a write" => [$sticky, 'write', $sticky ? 'primary' : 'replica'];
         }
     }
 
     #[DataProvider('cases')]
-    public function testRouting(bool $sticky, string $step, string $expected): void
+    #[Test]
+    public function routesEachStepToThePrimaryOrTheReplica(bool $sticky, string $step, string $expected): void
     {
         $p = Sqlite::connection();
         $r = Sqlite::connection();

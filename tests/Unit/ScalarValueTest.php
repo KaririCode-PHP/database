@@ -7,9 +7,10 @@ namespace KaririCode\Database\Tests\Unit;
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** Conversao estrita: o que o driver pode devolver passa; o resto falha sem ecoar o valor. */
+/** Strict conversion: what a driver can return passes; anything else fails without echoing the value. */
 final class ScalarValueTest extends TestCase
 {
     /** @return iterable<string, array{\Closure(): mixed, mixed}> */
@@ -43,13 +44,15 @@ final class ScalarValueTest extends TestCase
     }
 
     #[DataProvider('accepted')]
-    public function testAcceptsWhatDriversReturn(\Closure $convert, mixed $expected): void
+    #[Test]
+    public function acceptsWhatDriversReturn(\Closure $convert, mixed $expected): void
     {
         self::assertSame($expected, $convert());
     }
 
     #[DataProvider('rejected')]
-    public function testRejectsWithoutEchoingTheValue(\Closure $convert): void
+    #[Test]
+    public function rejectsWithoutEchoingTheValue(\Closure $convert): void
     {
         try {
             $convert();

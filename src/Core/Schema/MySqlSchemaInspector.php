@@ -102,7 +102,7 @@ final class MySqlSchemaInspector implements SchemaInspector
         foreach ($result->iterateAssociative() as $values) {
             $row = new ResultRow($values);
             $name = $row->string('INDEX_NAME');
-            // NON_UNIQUE chega como int com prepares nativos: comparar com '0' dava sempre falso.
+            // NON_UNIQUE arrives as an int with native prepares: comparing with '0' was always false.
             $grouped[$name] ??= ['name' => $name, 'columns' => [], 'unique' => $row->int('NON_UNIQUE') === 0, 'primary' => $name === 'PRIMARY'];
             $grouped[$name]['columns'][] = $row->string('COLUMN_NAME');
         }
@@ -177,7 +177,7 @@ final class MySqlSchemaInspector implements SchemaInspector
         return $value === '' ? null : $value;
     }
 
-    /** DATABASE() devolve NULL quando a conexao nao tem banco selecionado. */
+    /** DATABASE() returns NULL when the connection has no database selected. */
     private static function databaseName(mixed $name): string
     {
         return $name === false || $name === null ? throw QueryException::introspectionFailed() : ScalarValue::asString($name, 'string');
@@ -201,7 +201,7 @@ final class MySqlSchemaInspector implements SchemaInspector
         return preg_match("/\\A'(.*)'\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
     }
 
-    /** Todas as versoes suportadas do MariaDB (10.4+) citam os defaults; o MySQL nunca. */
+    /** Every supported MariaDB version (10.4+) quotes the defaults; MySQL never does. */
     private function quotesDefaults(): bool
     {
         return $this->connection->platform->version->isMariaDb();

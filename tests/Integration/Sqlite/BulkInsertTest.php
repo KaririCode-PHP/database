@@ -6,11 +6,13 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class BulkInsertTest extends TestCase
 {
-    public function testChunksRowsByPlaceholderLimit(): void
+    #[Test]
+    public function chunksRowsByPlaceholderLimit(): void
     {
         $c = Sqlite::connection();
         $cols = array_map(fn(int $i): string => "c{$i}", range(1, 10));
@@ -20,8 +22,9 @@ final class BulkInsertTest extends TestCase
         self::assertSame(250, ScalarValue::asInt($c->executeQuery('SELECT COUNT(*) FROM wide')->fetchOne(), 'integer'));
     }
 
-    /** BUG-001: mais colunas que o limite por bloco nao pode gerar array_chunk(…, 0). */
-    public function testMoreColumnsThanTheChunkBudget(): void
+    /** More columns than the limit per chunk must not produce array_chunk(…, 0). */
+    #[Test]
+    public function moreColumnsThanTheChunkBudget(): void
     {
         $c = Sqlite::connection();
         $cols = array_map(fn(int $i): string => "k{$i}", range(1, 1000));

@@ -124,7 +124,7 @@ final class PdoConnection implements DriverConnection
         return $this->pdo;
     }
 
-    /** PDO::lastInsertId() devolve false quando o driver nao informa o id. */
+    /** PDO::lastInsertId() returns false when the driver does not report the id. */
     private static function insertId(mixed $id): string
     {
         return is_string($id) ? $id : throw QueryException::executeFailed();

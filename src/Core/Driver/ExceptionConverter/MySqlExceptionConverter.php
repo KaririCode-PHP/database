@@ -47,8 +47,8 @@ final class MySqlExceptionConverter extends AbstractExceptionConverter
     }
 
     /**
-     * Codigo de erro do MySQL => fabrica. Tabela em vez de match: cada codigo
-     * novo e uma linha, sem somar ramos a complexidade (Spec V4.3.3 §13).
+     * MySQL error code => named constructor. A table instead of a match: each new
+     * code is one line, with no branch added to the complexity (Spec V4.3.3 §13).
      *
      * @return array<int, \Closure(\Throwable): DatabaseException>
      */

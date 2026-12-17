@@ -13,12 +13,14 @@ use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** PSR-16 (cache), PSR-14 (eventos) e PSR-3 (log) no lugar das pontes duck-typed. */
+/** PSR-16 (cache), PSR-14 (events) and PSR-3 (log) in place of the duck-typed bridges. */
 final class PsrPortsTest extends TestCase
 {
-    public function testResultCacheHitsAfterMissAndKeepsEmptyResults(): void
+    #[Test]
+    public function resultCacheHitsAfterMissAndKeepsEmptyResults(): void
     {
         $events = new RecordingDispatcher();
         $c = Sqlite::connection([], $events);
@@ -30,11 +32,12 @@ final class PsrPortsTest extends TestCase
         $second = $c->executeCacheQuery('SELECT id FROM t', [], [], $profile)->fetchAllAssociative();
         self::assertCount(0, $first);
         self::assertCount(0, $second);
-        self::assertSame(1, $this->queries($events) - $before, 'um array vazio guardado e um acerto, nao uma nova consulta');
+        self::assertSame(1, $this->queries($events) - $before, 'a stored empty array is a hit, not a new query');
         self::assertSame(60, $cache->lastTtl);
     }
 
-    public function testEventsGoThroughPsr14(): void
+    #[Test]
+    public function eventsGoThroughPsr14(): void
     {
         $events = new RecordingDispatcher();
         $c = Sqlite::connection([], $events);
@@ -47,7 +50,8 @@ final class PsrPortsTest extends TestCase
         self::assertLessThan(array_search(TransactionCommitted::class, $classes, true), array_search(TransactionBegun::class, $classes, true));
     }
 
-    public function testLoggingMiddlewareNeverLogsParameterValues(): void
+    #[Test]
+    public function loggingMiddlewareNeverLogsParameterValues(): void
     {
         $logger = new RecordingLogger();
         $c = Sqlite::connection([new LoggingMiddleware($logger)]);

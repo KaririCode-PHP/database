@@ -15,11 +15,13 @@ use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Test;
 
 /** Runs when KARIRICODE_DATABASE_MYSQL_URL holds a DSN such as mysql://user:pw@127.0.0.1:3306/db (MySQL or MariaDB). */
 final class MySqlServerTest extends ServerTestCase
 {
-    public function testConnectsAndDetectsTheVendor(): void
+    #[Test]
+    public function connectsAndDetectsTheVendor(): void
     {
         self::assertInstanceOf(MySqlPlatform::class, $this->connection->platform);
         $version = $this->connection->platform->version;
@@ -28,7 +30,8 @@ final class MySqlServerTest extends ServerTestCase
     }
 
     /** The test user may not create databases, so the switch targets the configured one. */
-    public function testTenancyRunsUseOnConnect(): void
+    #[Test]
+    public function tenancyRunsUseOnConnect(): void
     {
         $params = self::params();
         $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $params->database)]))->createConnection($params);
@@ -36,7 +39,8 @@ final class MySqlServerTest extends ServerTestCase
         self::assertSame($params->database, $tenant->executeQuery('SELECT DATABASE()')->fetchOne());
     }
 
-    public function testColumnCommentsAndTheNativeHandle(): void
+    #[Test]
+    public function columnCommentsAndTheNativeHandle(): void
     {
         $this->connection->executeStatement("CREATE TABLE kc_types (v INT NULL COMMENT 'reading in kelvin', w INT NULL)");
 
@@ -50,7 +54,8 @@ final class MySqlServerTest extends ServerTestCase
     }
 
     /** Without a selected database DATABASE() is NULL: the inspector cannot guess one. */
-    public function testTheInspectorNeedsADatabase(): void
+    #[Test]
+    public function theInspectorNeedsADatabase(): void
     {
         $base = self::params();
         $connection = self::connect(new ConnectionParams(driver: $base->driver, host: $base->host, port: $base->port, database: '', username: $base->username, password: $base->password, charset: $base->charset));

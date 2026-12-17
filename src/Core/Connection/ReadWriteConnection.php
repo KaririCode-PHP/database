@@ -56,7 +56,7 @@ final class ReadWriteConnection implements Connection
         private readonly array $reads,
         private readonly bool $sticky = true,
     ) {
-        // A plataforma e a do primario e nao muda: valor fixo, exposto como propriedade.
+        // The platform is the primary's and does not change: a fixed value, exposed as a property.
         $this->platform = $write->platform;
     }
 
@@ -263,16 +263,16 @@ final class ReadWriteConnection implements Connection
     // ── Private ──────────────────────────────────────────────────────────
 
     /**
-     * Registra que houve escrita ou abertura de transacao.
+     * Records that a write ran or a transaction opened.
      *
-     * sticky=true (padrao, ADR-006): o primario passa a atender todas as
-     * leituras pelo resto do ciclo da requisicao, evitando leitura defasada
-     * por lag de replicacao (Doctrine DBAL 4.2 PrimaryReadReplicaConnection;
-     * Laravel 12.x, opcao "sticky").
+     * sticky=true (the default, ADR-006): the primary serves every read for
+     * the rest of the request, so no read is stale through replication lag
+     * (Doctrine DBAL 4.2 PrimaryReadReplicaConnection; Laravel 12.x, the
+     * "sticky" option).
      *
-     * sticky=false: so a transacao ativa forca o primario; fora dela as
-     * leituras voltam para a replica. Use apenas se a aplicacao tolera
-     * leitura defasada logo apos uma escrita.
+     * sticky=false: only an open transaction keeps the reads on the primary;
+     * outside one they go back to a replica. Use it only when the application
+     * tolerates a stale read right after a write.
      */
     private function markWrite(): void
     {
@@ -283,7 +283,7 @@ final class ReadWriteConnection implements Connection
 
     private function getReadConnection(): Connection
     {
-        // Invariante do ADR-006: dentro de transacao, tudo vai para o primario.
+        // The invariant of ADR-006: inside a transaction, everything goes to the primary.
         if ($this->primaryOnly || empty($this->reads) || $this->write->isTransactionActive()) {
             return $this->write;
         }

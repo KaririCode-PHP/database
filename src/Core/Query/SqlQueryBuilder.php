@@ -143,8 +143,8 @@ final class SqlQueryBuilder implements QueryBuilder
     public function values(array $values): static
     {
         $this->insertValues = $values;
-        // Os valores sao os parametros posicionais dos "?" que buildInsert() gera;
-        // antes eles eram descartados e o INSERT gravava NULL.
+        // The values are the positional parameters of the "?" that buildInsert() writes;
+        // they were once dropped, and the INSERT stored NULL.
         $this->parameters = array_values($values);
         $this->parameterTypes = [];
         $this->boundCounter = count($values);
@@ -376,9 +376,9 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function createPositionalParameter(mixed $value, ?int $type = null): string
     {
-        // Chave 0-based (pos-incremento), igual ao Doctrine DBAL 4.2: o PDO
-        // associa a chave inteira N ao (N+1)-esimo "?" do SQL. Pre-incrementar
-        // desloca todos os parametros em uma posicao.
+        // A 0-based key (post-increment), as Doctrine DBAL 4.2 does: PDO binds the
+        // integer key N to the (N+1)-th "?" of the SQL. A pre-increment shifts every
+        // parameter by one position.
         $this->setParameter(key: $this->boundCounter, value: $value, type: $type);
         $this->boundCounter++;
 
@@ -644,8 +644,8 @@ final class SqlQueryBuilder implements QueryBuilder
     }
 
     /**
-     * Uniao das chaves de todas as linhas, na ordem em que aparecem: so as da
-     * primeira linha descartavam em silencio o que so as seguintes traziam.
+     * The union of the keys of every row, in the order they appear: the keys of
+     * the first row alone silently dropped what only the later rows carried.
      *
      * @return list<string>
      */

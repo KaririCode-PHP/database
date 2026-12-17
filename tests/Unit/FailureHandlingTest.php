@@ -16,11 +16,13 @@ use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\Tests\Support\FlakyDriver;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class FailureHandlingTest extends TestCase
 {
-    public function testDsnErrorsNeverEchoTheDsn(): void
+    #[Test]
+    public function dsnErrorsNeverEchoTheDsn(): void
     {
         // Fake credentials that prove the password never leaks, split at the
         // scheme so that the secret scan does not read them as credentials.
@@ -35,7 +37,8 @@ final class FailureHandlingTest extends TestCase
         }
     }
 
-    public function testMySqlUnknownDatabaseIsConfigurationWithoutSql(): void
+    #[Test]
+    public function mySqlUnknownDatabaseIsConfigurationWithoutSql(): void
     {
         $e = (new MySqlExceptionConverter())->convert($this->pdo('HY000', 1049, "Unknown database 'shop'"), 'SELECT secret FROM t');
         self::assertInstanceOf(ConfigurationException::class, $e);
@@ -43,7 +46,8 @@ final class FailureHandlingTest extends TestCase
         self::assertStringNotContainsString('SELECT', $e->getMessage());
     }
 
-    public function testMySqlDuplicateIsUniqueViolationWithoutTheValue(): void
+    #[Test]
+    public function mySqlDuplicateIsUniqueViolationWithoutTheValue(): void
     {
         $e = (new MySqlExceptionConverter())->convert($this->pdo('23000', 1062, "Duplicate entry 'joao@x.com' for key 'users.email'"));
         self::assertInstanceOf(QueryException::class, $e);
@@ -52,12 +56,14 @@ final class FailureHandlingTest extends TestCase
         self::assertStringNotContainsString('joao@x.com', $e->getMessage());
     }
 
-    public function testUnknownDriverErrorIsExecuteFailedNotSyntaxError(): void
+    #[Test]
+    public function unknownDriverErrorIsExecuteFailedNotSyntaxError(): void
     {
         self::assertSame(6039, (new MySqlExceptionConverter())->convert(new \PDOException('boom'))->getCode());
     }
 
-    public function testRetryRecoversFromTransientConnectionFailures(): void
+    #[Test]
+    public function retryRecoversFromTransientConnectionFailures(): void
     {
         $driver = new FlakyDriver(2, ConnectionException::connectionFailed());
         $retry = new RetryMiddleware(new TransientFailureRetryPolicy(maxAttempts: 3, baseDelayMilliseconds: 1, maxDelayMilliseconds: 2));
@@ -65,7 +71,8 @@ final class FailureHandlingTest extends TestCase
         self::assertSame(3, $driver->calls);
     }
 
-    public function testRetryNeverRepeatsConfigurationErrors(): void
+    #[Test]
+    public function retryNeverRepeatsConfigurationErrors(): void
     {
         $driver = new FlakyDriver(5, ConfigurationException::authenticationFailed());
         try {
@@ -76,7 +83,8 @@ final class FailureHandlingTest extends TestCase
         }
     }
 
-    public function testRetryGivesUpAfterMaxAttempts(): void
+    #[Test]
+    public function retryGivesUpAfterMaxAttempts(): void
     {
         $driver = new FlakyDriver(9, ConnectionException::connectionLost());
         try {
@@ -87,7 +95,8 @@ final class FailureHandlingTest extends TestCase
         }
     }
 
-    public function testFullJitterStaysUnderTheCeiling(): void
+    #[Test]
+    public function fullJitterStaysUnderTheCeiling(): void
     {
         $policy = new TransientFailureRetryPolicy(5, 100, 400);
         foreach (range(1, 60) as $i) {
@@ -98,7 +107,8 @@ final class FailureHandlingTest extends TestCase
         }
     }
 
-    public function testAdvisoryLockReleaseSqlComesFromThePlatformContract(): void
+    #[Test]
+    public function advisoryLockReleaseSqlComesFromThePlatformContract(): void
     {
         $version = Sqlite::connection()->platform->version;
         self::assertStringContainsString('RELEASE_LOCK', (string) (new MySqlPlatform($version))->getReleaseAdvisoryLockSql(42));
@@ -106,8 +116,9 @@ final class FailureHandlingTest extends TestCase
         self::assertNull(Sqlite::connection()->platform->getReleaseAdvisoryLockSql(42));
     }
 
-    /** Licao 10 do handoff do ORM: a senha nao aparece em stack traces. */
-    public function testPasswordParameterIsSensitive(): void
+    /** The password never appears in a stack trace. */
+    #[Test]
+    public function passwordParameterIsSensitive(): void
     {
         $param = new \ReflectionParameter([ConnectionParams::class, '__construct'], 'password');
         self::assertCount(1, $param->getAttributes(\SensitiveParameter::class));

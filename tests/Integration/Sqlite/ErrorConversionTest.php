@@ -17,6 +17,7 @@ use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -33,7 +34,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(AbstractExceptionConverter::class)]
 final class ErrorConversionTest extends TestCase
 {
-    public function testStatementErrorsArriveAsPackageExceptions(): void
+    #[Test]
+    public function statementErrorsArriveAsPackageExceptions(): void
     {
         $connection = Sqlite::connection();
         $connection->executeStatement('CREATE TABLE parent (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE)');
@@ -49,7 +51,8 @@ final class ErrorConversionTest extends TestCase
     }
 
     /** SQLite evaluates rows lazily: the second row fails on the second fetch, after execute() succeeded. */
-    public function testAnErrorWhileFetchingIsConverted(): void
+    #[Test]
+    public function anErrorWhileFetchingIsConverted(): void
     {
         $connection = Sqlite::connection();
         $connection->executeStatement('CREATE TABLE docs (v TEXT)');
@@ -72,7 +75,8 @@ final class ErrorConversionTest extends TestCase
         self::assertConverted(6039, static fn(): mixed => $result->fetchOne());
     }
 
-    public function testABusyDatabaseIsALockTimeout(): void
+    #[Test]
+    public function ABusyDatabaseIsALockTimeout(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'kcdb');
         self::assertIsString($file);
@@ -95,7 +99,8 @@ final class ErrorConversionTest extends TestCase
         }
     }
 
-    public function testTransactionCallsOnTheDriverAreConverted(): void
+    #[Test]
+    public function transactionCallsOnTheDriverAreConverted(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
 
@@ -106,7 +111,8 @@ final class ErrorConversionTest extends TestCase
         $driverConnection->rollBack();
     }
 
-    public function testAFileThatCannotBeOpenedIsAConnectionFailure(): void
+    #[Test]
+    public function AFileThatCannotBeOpenedIsAConnectionFailure(): void
     {
         try {
             (new ConnectionFactory())->createConnection(new ConnectionParams(driver: 'pdo_sqlite', database: '/kc-missing-directory/app.db'));
@@ -117,7 +123,8 @@ final class ErrorConversionTest extends TestCase
         }
     }
 
-    public function testPdoErrorModeSilentStillFails(): void
+    #[Test]
+    public function pdoErrorModeSilentStillFails(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
 

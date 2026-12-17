@@ -33,6 +33,9 @@ use KaririCode\Contract\Exception\Configuration;
  */
 final class PlatformException extends \RuntimeException implements DatabaseException, Configuration
 {
+    /** The feature the platform lacks (6080), a name this package chooses, such as RETURNING. */
+    public private(set) ?string $feature = null;
+
     private function __construct(string $message, int $code, ?\Throwable $previous = null)
     {
         parent::__construct(message: $message, code: $code, previous: $previous);
@@ -41,7 +44,10 @@ final class PlatformException extends \RuntimeException implements DatabaseExcep
     /** $feature is a name chosen by this package (for example "RETURNING"), never caller input. */
     public static function unsupportedFeature(string $feature): self
     {
-        return new self("[DB_6080] This platform does not support the feature: {$feature}.", 6080);
+        $unsupported = new self(message: "[DB_6080] This platform does not support the feature: {$feature}.", code: 6080);
+        $unsupported->feature = $feature;
+
+        return $unsupported;
     }
 
     public static function savepointsNotSupported(): self

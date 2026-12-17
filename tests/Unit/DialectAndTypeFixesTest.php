@@ -18,6 +18,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,7 +36,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PdoPgSqlDriver::class)]
 final class DialectAndTypeFixesTest extends TestCase
 {
-    public function testAnUpsertWithOnlyKeyColumnsKeepsTheExistingRow(): void
+    #[Test]
+    public function anUpsertWithOnlyKeyColumnsKeepsTheExistingRow(): void
     {
         self::assertSame(
             'INSERT INTO `tags` (`name`) VALUES (?) ON DUPLICATE KEY UPDATE `name` = `name`',
@@ -56,19 +58,22 @@ final class DialectAndTypeFixesTest extends TestCase
     }
 
     /** Without SESSION the level lasted one transaction while transactionIsolation() kept reporting it. */
-    public function testMySqlIsolationAppliesToTheSession(): void
+    #[Test]
+    public function mySqlIsolationAppliesToTheSession(): void
     {
         self::assertSame('SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE', self::mySql()->setTransactionIsolationSql(TransactionIsolationLevel::Serializable));
     }
 
     /** MariaDB answers NULL to GET_LOCK with a negative timeout. */
-    public function testTheBlockingLockWaitsWithAPositiveTimeout(): void
+    #[Test]
+    public function theBlockingLockWaitsWithAPositiveTimeout(): void
     {
         self::assertSame("SELECT GET_LOCK('42', 31536000)", self::mySql()->getAdvisoryLockSql(42));
         self::assertSame("SELECT GET_LOCK('42', 0)", self::mySql()->getTryAdvisoryLockSql(42));
     }
 
-    public function testANegativeIntervalKeepsItsSign(): void
+    #[Test]
+    public function ANegativeIntervalKeepsItsSign(): void
     {
         $type = new DateIntervalType();
         $interval = new \DateInterval('P1DT2H');
@@ -83,7 +88,8 @@ final class DialectAndTypeFixesTest extends TestCase
         self::assertSame('VARCHAR(255)', $type->getSqlDeclaration([], new PostgreSqlPlatform(new PlatformVersion('postgresql', 16))));
     }
 
-    public function testMySqlStoresTheInstantInUtc(): void
+    #[Test]
+    public function mySqlStoresTheInstantInUtc(): void
     {
         $type = new DateTimeTzType();
         $mariaDb = new MySqlPlatform(new PlatformVersion('mariadb', 10, 11));
@@ -108,12 +114,14 @@ final class DialectAndTypeFixesTest extends TestCase
     }
 
     #[DataProvider('sqlitePaths')]
-    public function testOnlyTheFirstSlashSeparatesThePath(string $dsn, string $database): void
+    #[Test]
+    public function onlyTheFirstSlashSeparatesThePath(string $dsn, string $database): void
     {
         self::assertSame($database, (new DsnParser())->parse($dsn)->database);
     }
 
-    public function testAnUnknownDriverIsAConfigurationError(): void
+    #[Test]
+    public function anUnknownDriverIsAConfigurationError(): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(6020);
@@ -122,7 +130,8 @@ final class DialectAndTypeFixesTest extends TestCase
     }
 
     /** The charset is part of the DSN (MySQL) or of SET NAMES (PostgreSQL): it is checked before connecting. */
-    public function testACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting(): void
+    #[Test]
+    public function ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting(): void
     {
         foreach ([new PdoMySqlDriver(), new PdoPgSqlDriver()] as $driver) {
             try {

@@ -6,7 +6,7 @@ namespace KaririCode\Database\Tests\Support;
 
 use Psr\SimpleCache\CacheInterface;
 
-/** Cache PSR-16 em memoria para testes; registra o TTL recebido. */
+/** An in-memory PSR-16 cache for the tests; it records the TTL it receives. */
 final class ArrayCache implements CacheInterface
 {
     /** @var array<string, mixed> */

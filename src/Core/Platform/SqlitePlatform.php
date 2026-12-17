@@ -85,7 +85,7 @@ final class SqlitePlatform implements Platform
             array_diff($columns, $conflictColumns),
         );
 
-        // Sem colunas fora da chave nao ha o que atualizar: a linha existente fica.
+        // With no column outside the key there is nothing to update: the existing row stays.
         $action = $updates === [] ? 'DO NOTHING' : 'DO UPDATE SET ' . implode(', ', $updates);
 
         return sprintf(
@@ -116,6 +116,9 @@ final class SqlitePlatform implements Platform
         );
     }
 
+    /**
+     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
+     */
     #[\Override]
     public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
     {
@@ -189,12 +192,12 @@ final class SqlitePlatform implements Platform
     #[\Override]
     public function maxPlaceholders(): int
     {
-        // SQLITE_MAX_VARIABLE_NUMBER: 999 antes do 3.32.0; 32766 a partir dele.
+        // SQLITE_MAX_VARIABLE_NUMBER: 999 before 3.32.0; 32766 from it on.
         // Medido no SQLite 3.45.2: 32766 aceito, 32767 rejeitado.
         return $this->version->gte(3, 32) ? 32766 : 999;
     }
 
-    /** pg_advisory_xact_lock e liberado pelo banco no fim da transacao; SQLite nao tem locks consultivos. */
+    /** pg_advisory_xact_lock is released by the server at the end of the transaction; SQLite has no advisory locks. */
     #[\Override]
     public function getReleaseAdvisoryLockSql(int $key): ?string
     {

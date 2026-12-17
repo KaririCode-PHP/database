@@ -50,8 +50,8 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
         if ($exception instanceof \PDOException) {
             $sqlState = $exception->getCode();
 
-            // Codigo do fabricante primeiro: no MySQL o SQLSTATE 23000 e generico
-            // e esconderia o 1062 (unique) atras de "constraint violation".
+            // The vendor code first: on MySQL, SQLSTATE 23000 is generic and would
+            // hide 1062 (unique) behind "constraint violation".
             return $this->convertFromVendorCode($exception, $sql)
                 ?? $this->convertFromSqlState(sqlState: (string) $sqlState, previous: $exception, sql: $sql)
                 ?? QueryException::executeFailed($exception);

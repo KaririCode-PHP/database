@@ -9,6 +9,7 @@ use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /** Every built-in type through a real SQLite column and back. */
@@ -18,7 +19,8 @@ final class TypeRoundTripTest extends TestCase
     use TypeRoundTrip;
 
     #[DataProvider('builtInTypeSamples')]
-    public function testBuiltInTypeRoundTrips(string $type, mixed $value): void
+    #[Test]
+    public function builtInTypeRoundTrips(string $type, mixed $value): void
     {
         $connection = Sqlite::connection();
 

@@ -90,7 +90,7 @@ final class MySqlPlatform implements Platform
             array_diff($columns, $conflictColumns),
         );
 
-        // Sem colunas fora da chave, "col = col" e a atualizacao nula: a linha existente fica.
+        // With no column outside the key, "col = col" is the empty update: the existing row stays.
         if ($updates === []) {
             $first = $this->quoteIdentifier((string) reset($conflictColumns));
             $updates = ["{$first} = {$first}"];
@@ -123,11 +123,14 @@ final class MySqlPlatform implements Platform
         );
     }
 
+    /**
+     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
+     */
     #[\Override]
     public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
     {
-        // SESSION: sem ele o nivel vale so para a proxima transacao, e
-        // transactionIsolation() passaria a mentir depois dela.
+        // SESSION: without it the level holds for the next transaction only, and
+        // transactionIsolation() would report a wrong level after it.
         return 'SET SESSION TRANSACTION ISOLATION LEVEL ' . $level->toSql();
     }
 
@@ -140,8 +143,8 @@ final class MySqlPlatform implements Platform
     #[\Override]
     public function getAdvisoryLockSql(int $key): string
     {
-        // MariaDB devolve NULL para timeout negativo (o MySQL le como infinito):
-        // um ano funciona nos dois.
+        // MariaDB returns NULL for a negative timeout (MySQL reads it as infinite):
+        // one year works on both.
         return "SELECT GET_LOCK('{$key}', " . self::BLOCKING_LOCK_TIMEOUT_SECONDS . ')';
     }
 

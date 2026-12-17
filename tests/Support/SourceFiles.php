@@ -6,7 +6,7 @@ namespace KaririCode\Database\Tests\Support;
 
 use PHPUnit\Framework\Assert;
 
-/** Lista e le arquivos do pacote com tipos concretos (o iterador SPL devolve mixed). */
+/** Lists and reads the package's files with concrete types (the SPL iterator returns mixed). */
 final class SourceFiles
 {
     public const string ROOT = __DIR__ . '/../..';
@@ -29,7 +29,7 @@ final class SourceFiles
     public static function read(string $path): string
     {
         $content = file_get_contents($path);
-        Assert::assertIsString($content, "nao foi possivel ler {$path}");
+        Assert::assertIsString($content, "could not read {$path}");
 
         return $content;
     }

@@ -7,9 +7,10 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
 use KaririCode\Database\Tests\Support\Sqlite;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** Exercita ResultRow estrito sobre a saida real dos pragma_*() do SQLite. */
+/** Runs the strict ResultRow over the real output of SQLite's pragma_*() functions. */
 final class SchemaInspectorTest extends TestCase
 {
     private SqliteSchemaInspector $inspector;
@@ -23,7 +24,8 @@ final class SchemaInspectorTest extends TestCase
         $this->inspector = new SqliteSchemaInspector($c);
     }
 
-    public function testTablesAndColumns(): void
+    #[Test]
+    public function tablesAndColumns(): void
     {
         self::assertSame(['child', 'parent'], $this->inspector->listTableNames());
         self::assertTrue($this->inspector->tableExists('child'));
@@ -34,7 +36,8 @@ final class SchemaInspectorTest extends TestCase
         self::assertStringContainsString('x', (string) $columns[2]->default);
     }
 
-    public function testIndexesAndForeignKeys(): void
+    #[Test]
+    public function indexesAndForeignKeys(): void
     {
         $unique = array_values(array_filter($this->inspector->listTableIndexes('child'), fn($i) => $i->columns === ['name']));
         self::assertCount(1, $unique);
@@ -47,7 +50,8 @@ final class SchemaInspectorTest extends TestCase
         self::assertSame(ReferentialAction::Cascade, $fks[0]->onDelete);
     }
 
-    public function testInjectionAttemptIsJustAnUnknownTable(): void
+    #[Test]
+    public function injectionAttemptIsJustAnUnknownTable(): void
     {
         self::assertSame([], $this->inspector->listTableColumns("child); DROP TABLE parent; --"));
         self::assertTrue($this->inspector->tableExists('parent'));

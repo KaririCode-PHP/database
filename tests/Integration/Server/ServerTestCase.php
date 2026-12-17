@@ -17,6 +17,7 @@ use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -62,23 +63,26 @@ abstract class ServerTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        // Sem servidor o setUp() pula o teste antes de abrir a conexao.
+        // Without a server, setUp() skips the test before it opens the connection.
         if (isset($this->connection)) {
             $this->dropTables();
         }
     }
 
-    public function testWrongCredentialsAreAConfigurationError(): void
+    #[Test]
+    public function wrongCredentialsAreAConfigurationError(): void
     {
         $this->expectRefusal(self::params(password: 'wrong-' . bin2hex(random_bytes(4))), 6012); // a wrong password on purpose
     }
 
-    public function testAnUnknownDatabaseIsAConfigurationError(): void
+    #[Test]
+    public function anUnknownDatabaseIsAConfigurationError(): void
     {
         $this->expectRefusal(self::params(database: 'kc_missing_' . bin2hex(random_bytes(3))), $this->unknownDatabaseCode());
     }
 
-    public function testIntegrityViolationsKeepTheirMeaning(): void
+    #[Test]
+    public function integrityViolationsKeepTheirMeaning(): void
     {
         $this->createTables();
         $this->connection->insert('kc_parent', ['code' => 'a']);
@@ -89,13 +93,15 @@ abstract class ServerTestCase extends TestCase
         self::assertQueryError(6033, fn(): int => $this->connection->insert('kc_child', ['parent_id' => 999]));
     }
 
-    public function testSyntaxErrorsAndUnknownTablesAreQueryErrors(): void
+    #[Test]
+    public function syntaxErrorsAndUnknownTablesAreQueryErrors(): void
     {
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELEC 1')->fetchOne());
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELECT * FROM kc_missing_table')->fetchOne());
     }
 
-    public function testBuilderInsertsBindTheirValues(): void
+    #[Test]
+    public function builderInsertsBindTheirValues(): void
     {
         $this->createTables();
 
@@ -109,7 +115,8 @@ abstract class ServerTestCase extends TestCase
         );
     }
 
-    public function testANestedRollbackUndoesOnlyItsSavepoint(): void
+    #[Test]
+    public function ANestedRollbackUndoesOnlyItsSavepoint(): void
     {
         $this->createTables();
 
@@ -123,7 +130,8 @@ abstract class ServerTestCase extends TestCase
         self::assertSame(['outer'], $this->connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
     }
 
-    public function testTheIsolationLevelHoldsForTheSession(): void
+    #[Test]
+    public function theIsolationLevelHoldsForTheSession(): void
     {
         $this->connection->setTransactionIsolation(TransactionIsolationLevel::Serializable);
         $this->connection->transactional(static fn(): bool => true);
@@ -132,7 +140,8 @@ abstract class ServerTestCase extends TestCase
         self::assertSame(TransactionIsolationLevel::Serializable, $this->connection->transactionIsolation());
     }
 
-    public function testAnAdvisoryLockExcludesOtherSessions(): void
+    #[Test]
+    public function anAdvisoryLockExcludesOtherSessions(): void
     {
         $other = self::connect(self::params());
 
@@ -148,7 +157,8 @@ abstract class ServerTestCase extends TestCase
         $other->commit();
     }
 
-    public function testUpsertUpdatesTheRowOrKeepsItWhenOnlyKeysAreGiven(): void
+    #[Test]
+    public function upsertUpdatesTheRowOrKeepsItWhenOnlyKeysAreGiven(): void
     {
         $this->createTables();
         $platform = $this->connection->platform;
@@ -164,7 +174,8 @@ abstract class ServerTestCase extends TestCase
         );
     }
 
-    public function testLimitBooleanAndTimestampSql(): void
+    #[Test]
+    public function limitBooleanAndTimestampSql(): void
     {
         $this->createTables();
         foreach (['a', 'b', 'c', 'd'] as $code) {
@@ -177,7 +188,8 @@ abstract class ServerTestCase extends TestCase
         self::assertNotFalse(strtotime(ScalarValue::asString($this->connection->executeQuery('SELECT ' . $platform->currentTimestampSql())->fetchOne(), 'string')));
     }
 
-    public function testDriverOptionsReplaceTheDefaultsAndPreparesAreNative(): void
+    #[Test]
+    public function driverOptionsReplaceTheDefaultsAndPreparesAreNative(): void
     {
         $base = self::params();
         $numeric = self::connect(new ConnectionParams(
@@ -199,13 +211,15 @@ abstract class ServerTestCase extends TestCase
     }
 
     /** exec('SELECT 1') left a result pending on MySQL and broke the next query (error 2014). */
-    public function testPingLeavesTheSessionUsable(): void
+    #[Test]
+    public function pingLeavesTheSessionUsable(): void
     {
         self::assertTrue($this->connection->ping());
         self::assertSame(2, $this->connection->executeQuery('SELECT 2')->fetchOne());
     }
 
-    public function testTheInspectorReadsTablesColumnsIndexesAndForeignKeys(): void
+    #[Test]
+    public function theInspectorReadsTablesColumnsIndexesAndForeignKeys(): void
     {
         $this->createTables();
         $this->connection->executeStatement('CREATE INDEX kc_child_parent ON kc_child (parent_id)');
@@ -255,7 +269,8 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[DataProvider('builtInTypeSamples')]
-    public function testBuiltInTypeRoundTrips(string $type, mixed $value): void
+    #[Test]
+    public function builtInTypeRoundTrips(string $type, mixed $value): void
     {
         self::assertTypeRoundTrips($this->connection, $this->connection->platform, $type, $value);
     }

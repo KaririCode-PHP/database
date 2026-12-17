@@ -126,9 +126,9 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     {
         $schemaName = $schema ?? $this->currentSchema();
         $result = $this->connection->executeQuery(
-            // constraint_column_usage nao tem posicao: juntar por ela cruzava as colunas
-            // de uma chave composta (x, x, y, y). position_in_unique_constraint liga
-            // cada coluna local a coluna da chave referenciada na mesma posicao.
+            // constraint_column_usage has no position: joining through it crossed the columns
+            // of a composite key (x, x, y, y). position_in_unique_constraint links each local
+            // column to the column of the referenced key at the same position.
             'SELECT kcu.constraint_name, kcu.column_name, fk.table_name AS foreign_table,
                     fk.column_name AS foreign_column, rc.update_rule, rc.delete_rule
              FROM information_schema.referential_constraints rc
@@ -193,7 +193,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
         return preg_match("/\\A'(.*)'::[a-z ]+(?:\\[\\])?\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
     }
 
-    /** O primeiro schema do search_path: com TenancyMiddleware e o do tenant, nao 'public'. */
+    /** The first schema of the search_path: with TenancyMiddleware it is the tenant's, not 'public'. */
     private function currentSchema(): string
     {
         return ScalarValue::asString($this->connection->executeQuery('SELECT current_schema()')->fetchOne(), 'string');

@@ -45,8 +45,8 @@ final class PdoSqliteDriver implements Driver
         $path = $params->database ?: ':memory:';
         $dsn = "sqlite:{$path}";
 
-        // array_replace mantem as chaves inteiras dos atributos PDO: o spread (...)
-        // renumerava as opcoes do usuario, que caiam em outros atributos.
+        // array_replace() keeps the integer keys of the PDO attributes: the spread (...)
+        // renumbered the user's options, which then landed on other attributes.
         $options = array_replace([
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,

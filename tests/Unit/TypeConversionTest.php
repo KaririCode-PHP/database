@@ -9,12 +9,14 @@ use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\BooleanType;
 use KaririCode\Database\Core\Type\FloatType;
 use KaririCode\Database\Core\Type\IntegerType;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** 4.4.0: os tipos deixam de coagir lixo para 0 ((int) 'abc'); falham com 6120. */
+/** Since 4.4.0 the types no longer coerce garbage to 0 ((int) 'abc'); they fail with 6120. */
 final class TypeConversionTest extends TestCase
 {
-    public function testValidValuesConvert(): void
+    #[Test]
+    public function validValuesConvert(): void
     {
         $platform = Sqlite::connection()->platform;
         self::assertSame(42, (new IntegerType())->convertToPhpValue('42', $platform));
@@ -23,7 +25,8 @@ final class TypeConversionTest extends TestCase
         self::assertNull((new IntegerType())->convertToPhpValue(null, $platform));
     }
 
-    public function testGarbageNoLongerBecomesZero(): void
+    #[Test]
+    public function garbageNoLongerBecomesZero(): void
     {
         $platform = Sqlite::connection()->platform;
         foreach ([new IntegerType(), new FloatType()] as $type) {

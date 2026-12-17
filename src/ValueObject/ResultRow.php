@@ -67,7 +67,7 @@ final readonly class ResultRow
         return $this->value($column) === null;
     }
 
-    /** Coluna ausente e erro na forma da consulta, nunca um valor vazio. */
+    /** A missing column is an error in the shape of the query, never an empty value. */
     private function value(string $column): mixed
     {
         if (!array_key_exists($column, $this->values)) {

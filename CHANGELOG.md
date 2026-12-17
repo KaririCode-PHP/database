@@ -2,6 +2,48 @@
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-17
+
+The package declares KaririCode Specification 4.8.1. Its failures keep their
+data typed and a missing schema object reads as a fault of the setup, two
+names stop contradicting their declarations, and two instruction lanes keep
+the speed of a query and of the query builder
+([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
+
+### Added
+
+- `PlatformException::$feature`, `TypeConversionException::$phpType` and
+  `$dbType`, set by their named constructors.
+- `ExpressionBuilder::nullCondition()` and `notNullCondition()`.
+- Instruction lanes `database-query` and `database-builder`, counted with
+  OPcache with and without the JIT, their baseline in
+  `tools/quality/devkit-instructions.json` and `composer perf-cachegrind`
+  (§13.4, E-078).
+- `tests/Conformance/ExceptionShapeTest.php` (§8.4 and the names of §18, with
+  what 6.0.0 completes listed) and `TestNamesTest.php` (§19.8); ADR-017;
+  QD-V480.
+
+### Changed
+
+- `SchemaException` implements `Configuration`: the application's code or its
+  migrations name the table and the column (Specification 4.8.1 §8.4, E-076).
+  It keeps `NotFound` until 6.0.0; `Category::of()` reads `Configuration`
+  first, so an edge answers a missing table as a fault of the server.
+- Each inline `@var` names the tool limitation it works around (E-077).
+- The comments of `src/` and `tests/` are in English (§17.5).
+- The 156 tests carry `#[Test]` and are named by behaviour, without the
+  `test` prefix (§19.8).
+- `extra.kariricode.spec` is 4.8.1; the README carries the Spec badge; CI
+  installs the kcode 1.9.0 PHAR pinned by its SHA-256.
+
+### Deprecated
+
+- `ExpressionBuilder::isNull()` and `isNotNull()`, replaced by
+  `nullCondition()` and `notNullCondition()`; `Platform::setTransactionIsolationSql()`,
+  renamed `transactionIsolationSql()` in 6.0.0, when each failure also gets a
+  class of its own and the family of who can fix it. **Upgrade note:** catch
+  `Configuration` where you caught `NotFound` for a missing table or column.
+
 ## [5.0.0] — 2026-12-16
 
 The folders of `src/` follow the project structure of the KaririCode

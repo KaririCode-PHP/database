@@ -101,7 +101,7 @@ SQL-only DBAL foundation layer. Replaces duplicated PDO wrappers in ORM, DataFlo
 - `supportsJsonOperations(): bool` ← **GAP-DB-02**
 - `getAdvisoryLockSql(int $key): string`
 - `getSetSchemaPathSql(string $schema): string`
-- `setTransactionIsolationSql(TransactionIsolationLevel $level): string` ← **GAP-DB-04**
+- `setTransactionIsolationSql(TransactionIsolationLevel $level): string` ← **GAP-DB-04**; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
 - `getBooleanLiteral(bool $value): string`
 - `version: PlatformVersion` ← **GAP-DB-02**
 
@@ -418,7 +418,7 @@ All 12 errata pass. 25 semantic exception factories. 4 backed enums with E-003 j
 
 ## §12 Error Codes and Ecosystem Registry
 
-Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest` enforces uniqueness, range, prefix and family.
+Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest` enforces uniqueness, range, prefix and family, and `ExceptionShapeTest` the shape of Specification 4.8.1 §8.4 with what 6.0.0 completes listed: a class per code, and the family of who can fix each failure, which separates the misuses of `QueryException` (6030, 6037, 6040) and `TransactionException` (6060) from the faults of the server (ADR-017).
 
 | Code | Exception | Factory | Family | Message |
 |---|---|---|---|---|
@@ -449,15 +449,15 @@ Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest
 | 6061 | `TransactionException` | `savepointFailed()` | Runtime | A savepoint operation failed. |
 | 6062 | `TransactionException` | `commitFailed()` | Runtime | The transaction could not be committed. |
 | 6063 | `TransactionException` | `advisoryLockNotAcquired()` | Runtime | The advisory lock was not acquired; another session holds it. |
-| 6080 | `PlatformException` | `unsupportedFeature()` | Configuration | This platform does not support the feature: {$feature}. |
+| 6080 | `PlatformException` | `unsupportedFeature()` (`$feature`) | Configuration | This platform does not support the feature: {$feature}. |
 | 6081 | `PlatformException` | `savepointsNotSupported()` | Configuration | This platform does not support savepoints. |
 | 6082 | `PlatformException` | `schemasNotSupported()` | Configuration | This platform does not support schemas. |
 | 6083 | `PlatformException` | `advisoryLocksNotSupported()` | Configuration | This platform does not support advisory locks. |
 | 6084 | `PlatformException` | `unknownColumnType()` | Configuration | Unknown column type. |
-| 6100 | `SchemaException` | `tableNotFound()` | NotFound | The requested table does not exist. |
-| 6101 | `SchemaException` | `columnNotFound()` | NotFound | The requested column does not exist. |
+| 6100 | `SchemaException` | `tableNotFound()` | Configuration, and NotFound until 6.0.0 | The requested table does not exist. |
+| 6101 | `SchemaException` | `columnNotFound()` | Configuration, and NotFound until 6.0.0 | The requested column does not exist. |
 | 6102 | `QueryException` | `introspectionFailed()` | Runtime | Schema introspection failed. |
-| 6120 | `TypeConversionException` | `conversionFailed()` | Runtime | Cannot convert a {$phpType} value to the {$dbType} type. |
+| 6120 | `TypeConversionException` | `conversionFailed()` (`$phpType`, `$dbType`) | Runtime | Cannot convert a {$phpType} value to the {$dbType} type. |
 | 6121 | `ConfigurationException` | `unknownType()` | Configuration | No type converter is registered under the requested name. |
 
 ### Ecosystem registry (as recorded on 2026-10-04)
