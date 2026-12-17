@@ -1,6 +1,6 @@
 # Security Policy
 
-Report vulnerabilities privately to walmir.silva@kariricode.org, not in a public issue. Supported line: 4.3.x.
+Report vulnerabilities privately to walmir.silva@kariricode.org, not in a public issue. Supported line: 5.x.
 
 ## Properties this package guarantees
 
