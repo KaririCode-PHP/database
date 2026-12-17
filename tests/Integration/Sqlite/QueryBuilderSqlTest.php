@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Connection\DefaultConnection;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Middleware\LoggingMiddleware;
-use KaririCode\Database\Query\SqlQueryBuilder;
+use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Query\SqlQueryBuilder;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 

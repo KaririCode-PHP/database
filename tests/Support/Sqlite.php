@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Support;
 
-use KaririCode\Database\Connection\ConnectionFactory;
-use KaririCode\Database\Connection\DefaultConnection;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use Psr\EventDispatcher\EventDispatcherInterface;
 

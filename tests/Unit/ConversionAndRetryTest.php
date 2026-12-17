@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
-use KaririCode\Database\Driver\ExceptionConverter\AbstractExceptionConverter;
-use KaririCode\Database\Driver\ExceptionConverter\MySqlExceptionConverter;
-use KaririCode\Database\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
-use KaririCode\Database\Driver\ExceptionConverter\SqliteExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Resilience\TransientFailureRetryPolicy;
+use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;

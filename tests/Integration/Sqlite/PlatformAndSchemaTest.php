@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Platform\SqlitePlatform;
-use KaririCode\Database\Schema\SqliteSchemaInspector;
+use KaririCode\Database\Core\Platform\SqlitePlatform;
+use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ForeignKeyMetadata;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Connection\ConnectionFactory;
-use KaririCode\Database\Connection\ConnectionRegistry;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\ConnectionEstablished;
 use KaririCode\Database\Exception\ConnectionException;

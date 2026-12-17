@@ -6,9 +6,9 @@ namespace KaririCode\Database\Tests\Unit;
 
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Type\BooleanType;
-use KaririCode\Database\Type\FloatType;
-use KaririCode\Database\Type\IntegerType;
+use KaririCode\Database\Core\Type\BooleanType;
+use KaririCode\Database\Core\Type\FloatType;
+use KaririCode\Database\Core\Type\IntegerType;
 use PHPUnit\Framework\TestCase;
 
 /** 4.4.0: os tipos deixam de coagir lixo para 0 ((int) 'abc'); falham com 6120. */

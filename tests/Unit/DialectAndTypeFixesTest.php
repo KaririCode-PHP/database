@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
-use KaririCode\Database\Driver\PdoMySqlDriver;
-use KaririCode\Database\Driver\PdoPgSqlDriver;
+use KaririCode\Database\Core\Driver\PdoMySqlDriver;
+use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Platform\MySqlPlatform;
-use KaririCode\Database\Platform\PostgreSqlPlatform;
-use KaririCode\Database\Platform\SqlitePlatform;
-use KaririCode\Database\Type\DateIntervalType;
-use KaririCode\Database\Type\DateTimeTzType;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+use KaririCode\Database\Core\Platform\SqlitePlatform;
+use KaririCode\Database\Core\Type\DateIntervalType;
+use KaririCode\Database\Core\Type\DateTimeTzType;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;

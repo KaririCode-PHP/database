@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
-use KaririCode\Database\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Driver\PdoMySqlDriver;
-use KaririCode\Database\Middleware\TenancyMiddleware;
-use KaririCode\Database\Platform\MySqlPlatform;
-use KaririCode\Database\Schema\MySqlSchemaInspector;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Driver\PdoMySqlDriver;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 

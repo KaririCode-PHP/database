@@ -7,7 +7,7 @@ namespace KaririCode\Database\Tests\Support;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ParameterType;
-use KaririCode\Database\Type\TypeRegistry;
+use KaririCode\Database\Core\Type\TypeRegistry;
 use PHPUnit\Framework\Assert;
 
 /**

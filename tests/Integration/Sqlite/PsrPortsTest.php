@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Cache\CacheProfile;
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Event\QueryExecuted;
 use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
-use KaririCode\Database\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Middleware\LoggingMiddleware;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\RecordingLogger;

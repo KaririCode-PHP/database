@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\TestCase;
 
 final class BulkInsertTest extends TestCase

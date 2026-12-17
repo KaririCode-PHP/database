@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\ValueObject;
 
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 
 /**
  * Typed read access to one fetched row (catalog queries, introspection),

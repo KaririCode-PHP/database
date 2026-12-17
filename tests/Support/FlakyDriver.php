@@ -6,7 +6,7 @@ namespace KaririCode\Database\Tests\Support;
 
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
-use KaririCode\Database\Driver\PdoSqliteDriver;
+use KaririCode\Database\Core\Driver\PdoSqliteDriver;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /** Driver que falha N vezes antes de conectar; conta as tentativas. */
