@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Connection\ConnectionFactory;
-use KaririCode\Database\Driver\ExceptionConverter\AbstractExceptionConverter;
-use KaririCode\Database\Driver\ExceptionConverter\SqliteExceptionConverter;
-use KaririCode\Database\Driver\Pdo\PdoConnection;
-use KaririCode\Database\Driver\Pdo\PdoResult;
-use KaririCode\Database\Driver\Pdo\PdoStatement;
-use KaririCode\Database\Driver\PdoSqliteDriver;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
+use KaririCode\Database\Core\Driver\Pdo\PdoResult;
+use KaririCode\Database\Core\Driver\Pdo\PdoStatement;
+use KaririCode\Database\Core\Driver\PdoSqliteDriver;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;

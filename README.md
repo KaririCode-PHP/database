@@ -67,7 +67,7 @@ composer require kariricode/database
 
 ```php
 // illustrative — needs a database or network connection
-use KaririCode\Database\Connection\ConnectionRegistry;
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 // Configure connections
@@ -111,8 +111,8 @@ Named connections with lazy initialization, from `ConnectionParams` or a DSN:
 
 ```php
 // illustrative — a fragment of a larger file
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\ValueObject\ConnectionParams;
-use KaririCode\Database\Connection\ConnectionRegistry;
 
 $manager = new ConnectionRegistry([
     'primary' => new ConnectionParams(driver: 'pdo_pgsql', ...),
@@ -132,7 +132,7 @@ Transparent routing to read replicas:
 
 ```php
 // illustrative — $manager comes from your application or an earlier example
-use KaririCode\Database\Connection\ReadWriteConnection;
+use KaririCode\Database\Core\Connection\ReadWriteConnection;
 
 $conn = new ReadWriteConnection(
     write: $manager->get('primary'),
@@ -171,11 +171,11 @@ Decorate drivers with cross-cutting concerns:
 
 ```php
 // illustrative — $psrLogger comes from your application or an earlier example
-use KaririCode\Database\Middleware\LoggingMiddleware;
-use KaririCode\Database\Middleware\RetryMiddleware;
-use KaririCode\Database\Middleware\TenancyMiddleware;
-use KaririCode\Database\Resilience\TransientFailureRetryPolicy;
-use KaririCode\Database\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Middleware\RetryMiddleware;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 
 // Outermost first (ADR-002): Logging, Profiling, Retry, Tenancy.
 $factory = new ConnectionFactory([
@@ -252,10 +252,10 @@ Without them those tests are skipped.
 |------------|------:|-------------------------------------------|
 | Contract   | 12    | Interfaces (promoted to kariricode/contract in Phase 2) |
 | Driver     | 10    | PDO drivers, wrappers and exception converters |
-| Connection | 4     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
+| Core\Connection | 4     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
 | Query      | 3     | Entity-agnostic SQL query builder         |
-| Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
+| Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
 | Platform   | 3     | SQL dialect abstraction                   |
 | Type       | 20    | PHP↔DB type conversion registry           |
 | Schema     | 3     | Read-only metadata introspection          |

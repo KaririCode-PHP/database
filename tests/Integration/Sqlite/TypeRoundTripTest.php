@@ -6,7 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
-use KaririCode\Database\Type\TypeRegistry;
+use KaririCode\Database\Core\Type\TypeRegistry;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

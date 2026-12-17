@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Contract;
 
-use KaririCode\Database\Cache\CacheProfile;
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 
 /**

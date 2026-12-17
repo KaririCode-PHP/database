@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
-use KaririCode\Database\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Driver\PdoPgSqlDriver;
-use KaririCode\Database\Middleware\TenancyMiddleware;
-use KaririCode\Database\Platform\PostgreSqlPlatform;
-use KaririCode\Database\Schema\PostgreSqlSchemaInspector;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 

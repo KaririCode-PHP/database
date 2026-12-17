@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Connection\ReadWriteConnection;
+use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Tests\Support\Sqlite;
 use PHPUnit\Framework\Attributes\DataProvider;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\TestCase;
 
 /** ADR-006: sticky=true segue o Doctrine DBAL 4.2; sticky=false segue a opcao sticky do Laravel 12. */

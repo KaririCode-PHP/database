@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
-use KaririCode\Database\Driver\ExceptionConverter\MySqlExceptionConverter;
+use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Middleware\RetryMiddleware;
-use KaririCode\Database\Platform\MySqlPlatform;
-use KaririCode\Database\Platform\PostgreSqlPlatform;
-use KaririCode\Database\Resilience\TransientFailureRetryPolicy;
+use KaririCode\Database\Core\Middleware\RetryMiddleware;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\Tests\Support\FlakyDriver;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Schema\SqliteSchemaInspector;
+use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
 use KaririCode\Database\Tests\Support\Sqlite;
 use PHPUnit\Framework\TestCase;
 

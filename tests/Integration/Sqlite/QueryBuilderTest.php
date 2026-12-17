@@ -6,12 +6,12 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\TestCase;
 
 final class QueryBuilderTest extends TestCase
 {
-    private \KaririCode\Database\Connection\DefaultConnection $c;
+    private \KaririCode\Database\Core\Connection\DefaultConnection $c;
 
     protected function setUp(): void
     {

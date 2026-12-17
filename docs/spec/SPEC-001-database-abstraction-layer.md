@@ -184,7 +184,7 @@ Version detection: Driver queries `SELECT VERSION()` (MySQL/MariaDB) or `SHOW se
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
-use KaririCode\Database\Cache\CacheProfile;
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Enum\ParameterType;
 
 // Per-query caching
@@ -285,7 +285,7 @@ $params = $parser->parse('cockroach://user:pw@crdb:26257/mydb');
 
 ```php
 // illustrative — needs the setup of your application
-use KaririCode\Database\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
 
 // Bridge to kariricode/event-dispatcher (optional, duck-typed)
 $factory = new ConnectionFactory(
@@ -315,48 +315,49 @@ src/
 │   ├── Middleware.php
 │   ├── ExceptionConverter.php
 │   └── DataStoreEvent.php           # shared marker with NoSQL
-├── Driver/                          # 6 files
-│   ├── PdoMySqlDriver.php           # uses Pdo\Mysql (PHP 8.4)
-│   ├── PdoPgSqlDriver.php           # uses Pdo\Pgsql (PHP 8.4)
-│   ├── PdoSqliteDriver.php          # uses Pdo\Sqlite (PHP 8.4)
-│   └── Pdo/
-│       ├── PdoConnection.php
-│       ├── PdoStatement.php
-│       └── PdoResult.php
+├── Core/
+│   ├── Driver/                      # 6 files
+│   │   ├── PdoMySqlDriver.php       # uses Pdo\Mysql (PHP 8.4)
+│   │   ├── PdoPgSqlDriver.php       # uses Pdo\Pgsql (PHP 8.4)
+│   │   ├── PdoSqliteDriver.php      # uses Pdo\Sqlite (PHP 8.4)
+│   │   └── Pdo/
+│   │       ├── PdoConnection.php
+│   │       ├── PdoStatement.php
+│   │       └── PdoResult.php
+│   ├── Connection/                  # 5 files
+│   │   ├── DefaultConnection.php
+│   │   ├── ReadWriteConnection.php
+│   │   ├── ConnectionRegistry.php
+│   │   ├── ConnectionFactory.php
+│   │   └── Configuration.php
+│   ├── Cache/                       # 2 files  ← GAP-DB-01
+│   │   ├── CacheProfile.php
+│   │   └── CachedResult.php
+│   ├── Query/                       # 3 files
+│   │   ├── SqlQueryBuilder.php      # includes bulkValues() ← GAP-DB-05
+│   │   ├── ExpressionBuilder.php
+│   │   └── CompositeExpression.php
+│   ├── Middleware/                   # 4 files
+│   │   ├── LoggingMiddleware.php
+│   │   ├── ProfilingMiddleware.php
+│   │   ├── TenancyMiddleware.php
+│   │   └── RetryMiddleware.php
+│   ├── Platform/                    # 3 files  (version-aware) ← GAP-DB-02
+│   │   ├── MySqlPlatform.php
+│   │   ├── PostgreSqlPlatform.php
+│   │   └── SqlitePlatform.php
+│   ├── Type/                        # 14 files
+│   │   ├── TypeRegistry.php
+│   │   └── ...  (13 type converters)
+│   └── Schema/                      # 3 files
+│       ├── MySqlSchemaInspector.php
+│       ├── PostgreSqlSchemaInspector.php
+│       └── SqliteSchemaInspector.php
 ├── Driver/ExceptionConverter/       # 4 files
 │   ├── AbstractExceptionConverter.php
 │   ├── MySqlExceptionConverter.php
 │   ├── PostgreSqlExceptionConverter.php
 │   └── SqliteExceptionConverter.php
-├── Connection/                      # 5 files
-│   ├── DefaultConnection.php
-│   ├── ReadWriteConnection.php
-│   ├── ConnectionRegistry.php
-│   ├── ConnectionFactory.php
-│   └── Configuration.php
-├── Cache/                           # 2 files  ← GAP-DB-01
-│   ├── CacheProfile.php
-│   └── CachedResult.php
-├── Query/                           # 3 files
-│   ├── SqlQueryBuilder.php          # includes bulkValues() ← GAP-DB-05
-│   ├── ExpressionBuilder.php
-│   └── CompositeExpression.php
-├── Middleware/                       # 4 files
-│   ├── LoggingMiddleware.php
-│   ├── ProfilingMiddleware.php
-│   ├── TenancyMiddleware.php
-│   └── RetryMiddleware.php
-├── Platform/                        # 3 files  (version-aware) ← GAP-DB-02
-│   ├── MySqlPlatform.php
-│   ├── PostgreSqlPlatform.php
-│   └── SqlitePlatform.php
-├── Type/                            # 14 files
-│   ├── TypeRegistry.php
-│   └── ... (13 type converters)
-├── Schema/                          # 3 files
-│   ├── MySqlSchemaInspector.php
-│   ├── PostgreSqlSchemaInspector.php
-│   └── SqliteSchemaInspector.php
 ├── ValueObject/                     # 9 files  (+3 new)
 │   ├── ConnectionParams.php
 │   ├── PlatformVersion.php          # ← GAP-DB-02

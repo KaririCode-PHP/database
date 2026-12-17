@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
-use KaririCode\Database\Connection\ConnectionFactory;
-use KaririCode\Database\Connection\DefaultConnection;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
@@ -14,7 +14,7 @@ use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

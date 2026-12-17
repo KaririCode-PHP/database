@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
-use KaririCode\Database\Cache\CachedResult;
-use KaririCode\Database\Cache\CacheProfile;
+use KaririCode\Database\Core\Cache\CachedResult;
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\TypeConversionException;
-use KaririCode\Database\Type\ScalarValue;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\IndexMetadata;
