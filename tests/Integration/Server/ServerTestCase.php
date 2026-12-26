@@ -9,6 +9,8 @@ use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
+use KaririCode\Database\Event\TransactionBegun;
+use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
@@ -19,6 +21,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
  * The behaviour a SQLite file cannot show: credentials and unknown
@@ -128,6 +131,96 @@ abstract class ServerTestCase extends TestCase
         $this->connection->commit();
 
         self::assertSame(['outer'], $this->connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+    }
+
+    #[Test]
+    public function aRejectedBeginNotificationClosesTheServerTransaction(): void
+    {
+        $failure = new \LogicException('Synthetic begin listener failure.');
+        $connection = $this->connectionFailingOn(TransactionBegun::class, 1, $failure);
+
+        try {
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(): never => throw new \LogicException('Callback must not run.'),
+            ));
+
+            self::assertSame(0, $connection->transactionNestingLevel());
+            $native = $connection->nativeConnection();
+            self::assertInstanceOf(\PDO::class, $native);
+            self::assertFalse($native->inTransaction());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    public function aRejectedNestedBeginNotificationPreservesTheCallerBoundary(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic nested begin listener failure.');
+        $connection = $this->connectionFailingOn(TransactionBegun::class, 2, $failure);
+        $other = self::connect(self::params());
+
+        $connection->beginTransaction();
+        try {
+            $connection->insert('kc_parent', ['code' => 'outer']);
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(): never => throw new \LogicException('Callback must not run.'),
+            ));
+
+            self::assertSame(1, $connection->transactionNestingLevel());
+            self::assertSame(['outer'], $connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            self::assertSame([], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            $connection->commit();
+            self::assertSame(['outer'], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    public function aRejectedCommitNotificationDoesNotUndoAVisibleServerWrite(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic commit listener failure.');
+        $connection = $this->connectionFailingOn(TransactionCommitted::class, 0, $failure);
+        $other = self::connect(self::params());
+
+        try {
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'committed']),
+            ));
+
+            self::assertSame(0, $connection->transactionNestingLevel());
+            self::assertSame(['committed'], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    public function aRejectedSavepointReleaseNotificationDoesNotRollBackTheCaller(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic savepoint release listener failure.');
+        $connection = $this->connectionFailingOn(TransactionCommitted::class, 1, $failure);
+        $other = self::connect(self::params());
+
+        $connection->beginTransaction();
+        try {
+            $connection->insert('kc_parent', ['code' => 'outer']);
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'inner']),
+            ));
+
+            self::assertSame(1, $connection->transactionNestingLevel());
+            self::assertSame(['inner', 'outer'], $connection->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn());
+            self::assertSame([], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            $connection->commit();
+            self::assertSame(['inner', 'outer'], $other->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
     }
 
     #[Test]
@@ -307,6 +400,38 @@ abstract class ServerTestCase extends TestCase
     protected static function connect(ConnectionParams $params): DefaultConnection
     {
         return (new ConnectionFactory())->createConnection($params);
+    }
+
+    /** @param class-string<TransactionBegun|TransactionCommitted> $eventType */
+    private function connectionFailingOn(string $eventType, int $level, \LogicException $failure): DefaultConnection
+    {
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willReturnCallback(static function (object $event) use ($eventType, $level, $failure): object {
+            if ($event instanceof $eventType && $event->nestingLevel === $level) {
+                throw $failure;
+            }
+
+            return $event;
+        });
+
+        return (new ConnectionFactory(eventDispatcher: $dispatcher))->createConnection(self::params());
+    }
+
+    private function assertListenerFailure(\LogicException $failure, \Closure $operation): void
+    {
+        try {
+            $operation();
+            self::fail('The listener failure must propagate.');
+        } catch (\LogicException $caught) {
+            self::assertSame($failure, $caught);
+        }
+    }
+
+    private function closeOpenTransactions(DefaultConnection $connection): void
+    {
+        while ($connection->transactionNestingLevel() > 0) {
+            $connection->rollBack();
+        }
     }
 
     private function dropTables(): void
