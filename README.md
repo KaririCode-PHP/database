@@ -297,7 +297,7 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+The package manifest still declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) records an earlier measured revision; it is not admission evidence for a new candidate. The current development target is [Specification 4.10.0](https://github.com/KaririCode-PHP/specification/tree/2e04f0f1a913da6c5cb54253953eaa80fae3eb3e). Section 22 requires ASVS level 2 for Database, so the present declaration fails that admission requirement. The level and Specification declaration are not advanced until the corresponding evidence is approved.
 
 | Standard | Declared in `composer.json` |
 |---|---|
@@ -315,9 +315,13 @@ The 73 public types tagged `@api` are covered: within a major version, a release
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
+The quality gates run through the [admitted KaririCode DevKit 1.13.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.13.0), with
 the configs committed at the root; the package has no `require-dev`,
-Docker or Makefile.
+Docker or Makefile. CI verifies the signed tag, exact source, PHAR and bundle
+digests, and the attested official build before using the tool. The
+mandatory `spec:check` is evaluated after the independent development
+checks so the known declaration gap does not mask their evidence; it
+still fails the job if the Specification is not met.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock

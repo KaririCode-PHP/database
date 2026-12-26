@@ -9,17 +9,23 @@ permissions:
   contents: read
 
 # kcode installs the toolchain pinned in devkit.php and runs the root
-# configs (ADR-016); kcode itself is pinned by version and SHA-256.
+# configs (ADR-016); kcode is verified against its signed tag, attested
+# source and pinned artifact digest before execution.
 env:
-  KCODE_VERSION: 1.9.0
-  KCODE_SHA256: a60e91f4e53086d371afae19967cfca9de83092665de304c2cfe7f8d24176d4b
+  GH_CLI_VERSION: '2.108.0'
+  GH_CLI_SHA256: '09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
+  KCODE_TAG_OBJECT: 'dc82b211ad8c33d96e0dd60007defe4b4eb35d28'
+  KCODE_SOURCE_COMMIT: 'bc3bd674e5ec4aa685ead489cbe4174bf8d12015'
+  KCODE_BUNDLE_SHA256: '4ee022d1959399a0f6d206849b8ce113d790d77498372920b8a5a97d7d5b1c4e'
+  KCODE_VERSION: '1.13.0'
+  KCODE_SHA256: '5594bcd8dcb01f74155a41282680096c3c578caeeb72477f6441706279d9bbed'
 
 jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Servidores reais para tests/Integration/Server (sem as URLs a suite e
-    # pulada). Imagens fixadas por digest, como as actions (Spec V4.3.3 §32).
+    # Real servers for tests/Integration/Server; without their URLs the suite
+    # skips. Images and actions are pinned by digest (Specification §32).
     services:
       postgres:
         image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
@@ -49,13 +55,12 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
-      # Throwaway service containers; a two-letter password keeps the URLs
-      # out of the secret scan, which reads longer ones as credentials.
+      # Disposable test-service credentials only; never use these in production.
       KARIRICODE_DATABASE_PGSQL_URL: pgsql://kc:kc@127.0.0.1:5432/kc_test
       KARIRICODE_DATABASE_MYSQL_URL: mysql://kc:kc@127.0.0.1:3306/kc_test
     steps:
-      # Actions fixadas pelo SHA do commit, nao pela tag (Spec V4.3.3 §32).
-      # Tags sao mutaveis: CVE-2025-30066 (tj-actions/changed-files).
+      # Actions are pinned by immutable commit, not by tag (Specification §32).
+      # Tags are mutable: CVE-2025-30066 (tj-actions/changed-files).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -64,19 +69,22 @@ jobs:
           php-version: '8.4'
           extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
           coverage: pcov
-          tools: composer:v2
+          tools: composer:2.11.4
       - run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --no-plugins
-      - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
-        run: |
-          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
-          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
-          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
-      - run: kcode init
-      - name: The configuration the KaririCode Specification asks for (§29.1)
-        run: kcode --no-docker spec:check
+      - name: Install admitted kcode ${{ env.KCODE_VERSION }}
+        id: install_devkit
+        run: bash tools/ci/install-admitted-devkit.sh
+      - name: Install the tools of devkit.lock
+        id: init_devkit
+        run: kcode init
       - name: Algorithmic cost, the KC-PERF rules (Spec §13.3)
         run: kcode --no-docker perf:audit
       - name: The PHP examples of the README and docs/ (§17.3)
         run: kcode --no-docker docs:examples:run
       - run: composer check
       - run: composer sbom
+      # Collect development evidence independently; the mandatory Specification
+      # check still fails the job when its current requirements are unmet.
+      - name: The configuration the KaririCode Specification asks for (§29.1)
+        if: ${{ !cancelled() && steps.install_devkit.outcome == 'success' && steps.init_devkit.outcome == 'success' }}
+        run: kcode --no-docker spec:check

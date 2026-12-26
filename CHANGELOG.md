@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Verify and pin the signed, attested DevKit 1.13.0 for development CI,
+  retaining all quality thresholds and the required Specification 4.10.0
+  check, including its ASVS level-2 minimum for Database.
+
 ### Fixed
 
 - Preserve the transaction nesting level when a driver rejects a begin or
