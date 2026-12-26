@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Confine the existing read-only CI token to fixed DevKit tag-metadata
+  requests and test failed, redirected and forged metadata with offline controls.
 - Verify and pin the signed, attested DevKit 1.13.0 for development CI,
   retaining all quality thresholds and the required Specification 4.10.0
   check, including its ASVS level-2 minimum for Database.

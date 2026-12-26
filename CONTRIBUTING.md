@@ -17,6 +17,11 @@ Verify its signed tag, PHAR and attestation bundle SHA-256, and exact source
 provenance before installation, following the [official consumer verification
 procedure](https://github.com/KaririCode-PHP/devkit/blob/bc3bd674e5ec4aa685ead489cbe4174bf8d12015/docs/RELEASES.md).
 The hosted CI uses `tools/ci/install-admitted-devkit.sh` with reviewed pins.
+Only the tag metadata requests use the existing stage-local read-only GitHub
+token, without redirects or unauthenticated fallback; artifact downloads and
+attestation verification do not receive it. The offline fixture
+`tools/ci/test-install-admitted-devkit.sh` checks confinement and fail-closed
+behavior; it does not certify a live release.
 
 ## Gates (KaririCode Specification 4.10.0 §29.1)
 
