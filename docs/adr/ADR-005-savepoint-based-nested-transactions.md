@@ -31,3 +31,13 @@ If the platform does not support savepoints (`$platform->supportsSavepoints() ==
 **Negative:**
 - Savepoint naming must be unique per connection (solved: counter-based naming)
 - Performance overhead: ~0.1ms per savepoint operation (negligible)
+
+## Failure-boundary clarification
+
+A driver that rejects `BEGIN` or `SAVEPOINT` must not advance the tracked
+depth. The transaction wrapper owns only the boundary it opens: an exception
+from the begin notification must clean up that boundary, but a notification
+failure after a successful commit or savepoint release must not roll back
+the caller's transaction. Lifecycle listener failures still propagate.
+An error from a post-commit listener does not imply that the write was
+rolled back; callers must not retry the effect blindly. See ADR-013.
