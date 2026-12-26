@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve the transaction nesting level when a driver rejects a begin or
+  savepoint. Clean up the wrapper's own transaction when its begin notification
+  fails, and never roll back the caller's transaction after a successful
+  savepoint release. Preserve a post-commit listener's exception rather than
+  replacing it with an inactive-transaction error.
+
 ## [5.1.0] — 2026-12-17
 
 The package declares KaririCode Specification 4.8.1. Its failures keep their

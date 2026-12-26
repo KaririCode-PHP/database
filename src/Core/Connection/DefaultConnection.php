@@ -178,19 +178,16 @@ final class DefaultConnection implements Connection
             throw PlatformException::savepointsNotSupported();
         }
 
-        ++$this->transactionNestingLevel;
+        $nextLevel = $this->transactionNestingLevel + 1;
 
-        if ($this->transactionNestingLevel === 1) {
+        if ($nextLevel === 1) {
             $this->driverConnection->beginTransaction();
         } else {
-            // Savepoint name uses the post-increment level so commit() and
-            // rollBack() — which read the level before decrement — reference
-            // the same name. Without this, begin creates sp_{n-1} but commit
-            // releases sp_{n}, causing "savepoint does not exist" on nested
-            // transactions of depth >= 2. (BUG-006)
-            $this->createSavepoint($this->getSavepointName());
+            $this->createSavepoint($this->getSavepointName($nextLevel));
         }
 
+        // Publish the new depth only after the driver has opened the boundary.
+        $this->transactionNestingLevel = $nextLevel;
         $this->emit(new TransactionBegun($this->transactionNestingLevel));
     }
 
@@ -204,7 +201,7 @@ final class DefaultConnection implements Connection
         if ($this->transactionNestingLevel === 1) {
             $this->driverConnection->commit();
         } else {
-            $this->releaseSavepoint($this->getSavepointName());
+            $this->releaseSavepoint($this->getSavepointName($this->transactionNestingLevel));
         }
 
         --$this->transactionNestingLevel;
@@ -222,7 +219,7 @@ final class DefaultConnection implements Connection
             $this->driverConnection->rollBack();
             $toSavepoint = false;
         } else {
-            $this->rollBackSavepoint($this->getSavepointName());
+            $this->rollBackSavepoint($this->getSavepointName($this->transactionNestingLevel));
             $toSavepoint = true;
         }
 
@@ -233,12 +230,18 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function transactional(callable $callback): mixed
     {
-        $this->beginTransaction();
+        $entryLevel = $this->transactionNestingLevel;
 
         try {
+            $this->beginTransaction();
+
             return $this->commitAfter($callback($this));
         } catch (\Throwable $e) {
-            $this->rollBack();
+            // A listener may throw after a successful commit or savepoint
+            // release. Never roll back the caller's transaction in that case.
+            if ($this->transactionNestingLevel > $entryLevel) {
+                $this->rollBack();
+            }
 
             throw $e;
         }
@@ -481,9 +484,9 @@ final class DefaultConnection implements Connection
         }
     }
 
-    private function getSavepointName(): string
+    private function getSavepointName(int $level): string
     {
-        return 'kariricode_sp_' . $this->transactionNestingLevel;
+        return 'kariricode_sp_' . $level;
     }
 
 
