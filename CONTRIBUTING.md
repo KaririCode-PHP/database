@@ -12,7 +12,7 @@ kcode init        # the toolchain pinned in devkit.php (KaririCode Devkit, ADR-0
 composer check
 ```
 
-Use the admitted [DevKit 1.13.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.13.0).
+Use the admitted [DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0).
 Verify its signed tag, PHAR and attestation bundle SHA-256, and exact source
 provenance before installation, following the [official consumer verification
 procedure](https://github.com/KaririCode-PHP/devkit/blob/bc3bd674e5ec4aa685ead489cbe4174bf8d12015/docs/RELEASES.md).
@@ -23,7 +23,7 @@ attestation verification do not receive it. The offline fixture
 `tools/ci/test-install-admitted-devkit.sh` checks confinement and fail-closed
 behavior; it does not certify a live release.
 
-## Gates (KaririCode Specification 4.10.0 §29.1)
+## Gates (KaririCode Specification 4.10.1 §29.1)
 
 | Script | Passes when |
 |---|---|

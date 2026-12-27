@@ -29,6 +29,5 @@ return [
         'infection/infection' => '0.35.5',
         // §13 cognitive complexity, a PHPStan rule since kcode complexity
         // took over the other budgets from tools/complexity.php.
-        'tomasvotruba/cognitive-complexity' => '1.2.0',
     ],
 ];
