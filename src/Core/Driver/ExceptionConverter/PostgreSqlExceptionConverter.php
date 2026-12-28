@@ -27,8 +27,16 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $converter = new PostgreSqlExceptionConverter();
- *     $converter->convertConnectFailure($e);   // "password authentication failed" => 6012
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
+ * use KaririCode\Database\Exception\ConfigurationException;
+ *
+ * $refused = new PDOException('FATAL: password authentication failed for user "app"');
+ *
+ * $converted = (new PostgreSqlExceptionConverter())->convertConnectFailure($refused);
+ *
+ * assert($converted instanceof ConfigurationException && $converted->getCode() === 6012);
+ * ```
  *
  * References: ADR-004; SPEC-001 §3.1.
  *

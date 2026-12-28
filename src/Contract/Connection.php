@@ -40,10 +40,24 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  *
  * Example:
  *
- *     $connection->transactional(static function (Connection $c): void {
- *         $c->insert('orders', ['customer_id' => 7, 'total' => '99.90']);
- *         $c->update('stock', ['reserved' => 1], ['sku' => 'A-1']);
+ * ```php
+ * use KaririCode\Database\Contract\Connection;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE orders (customer_id INTEGER, total TEXT)');
+ *
+ * $place = static function (Connection $c, int $customerId, string $total): void {
+ *     $c->transactional(static function () use ($c, $customerId, $total): void {
+ *         $c->insert('orders', ['customer_id' => $customerId, 'total' => $total]);
  *     });
+ * };
+ * $place($connection, 7, '99.90');
+ *
+ * assert($connection->executeQuery('SELECT total FROM orders')->fetchOne() === '99.90');
+ * ```
  *
  * References: ADR-001 (two layers); ADR-005 (savepoints); ADR-010 (result
  * cache); SPEC-001 §2.1 and §4.

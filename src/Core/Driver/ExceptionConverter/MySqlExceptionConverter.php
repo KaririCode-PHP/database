@@ -26,8 +26,18 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $converter = new MySqlExceptionConverter();
- *     $converter->convert($pdoException);   // errorInfo[1] 1062 => QueryException 6032
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $error = new PDOException("Duplicate entry 'ana@example.com' for key 'users.email'");
+ * $error->errorInfo = ['23000', 1062, 'Duplicate entry'];
+ *
+ * $converted = (new MySqlExceptionConverter())->convert($error);
+ *
+ * assert($converted instanceof QueryException && $converted->getCode() === 6032);
+ * assert($converted->getPrevious() === $error);
+ * ```
  *
  * References: ADR-004; SPEC-001 §3.1.
  *

@@ -31,9 +31,26 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  *
  * Example:
  *
- *     $connection = new ReadWriteConnection($primary, [$replicaA, $replicaB]);
- *     $connection->executeQuery('SELECT * FROM products');       // a replica
- *     $connection->insert('orders', ['product_id' => 1]);        // primary, from now on for reads too
+ * ```php
+ * use KaririCode\Database\Contract\Connection;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Connection\ReadWriteConnection;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $open = static function (string $server): Connection {
+ *     $c = (new ConnectionFactory())->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ *     $c->executeStatement('CREATE TABLE nodes (name TEXT)');
+ *     $c->insert('nodes', ['name' => $server]);
+ *
+ *     return $c;
+ * };
+ * $connection = new ReadWriteConnection($open('primary'), [$open('replica')]);
+ * $read = static fn(): mixed => $connection->executeQuery('SELECT name FROM nodes')->fetchOne();
+ *
+ * assert($read() === 'replica');
+ * $connection->update('nodes', ['name' => 'primary'], ['name' => 'primary']);
+ * assert($read() === 'primary');   // sticky: after a write, reads stay on the primary
+ * ```
  *
  * References: ADR-006 (read/write splitting); SPEC-001 §4.3.
  *

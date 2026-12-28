@@ -35,7 +35,25 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new RetryMiddleware(), new TenancyMiddleware(static fn(): ?string => $tenantContext->schema())]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $tenant = 'tenant_42';   // in an application, read from the request
+ * $tenancy = new TenancyMiddleware(static function () use (&$tenant): ?string {
+ *     return $tenant;
+ * });
+ *
+ * assert($tenancy->schema() === 'tenant_42');
+ * $tenant = '';
+ * assert($tenancy->schema() === null);   // no tenant: the session stays where configured
+ *
+ * // PostgreSQL and MySQL sessions are switched on connect; SQLite has no schemas.
+ * $connection = (new ConnectionFactory([$tenancy]))
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * assert($connection->ping());
+ * ```
  *
  * References: ADR-002 (innermost, after Retry); SPEC-001 §2.1.
  *

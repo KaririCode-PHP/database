@@ -19,7 +19,27 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new LoggingMiddleware($logger), new TenancyMiddleware($resolveSchema)]);
+ * ```php
+ * use KaririCode\Database\Contract\Driver;
+ * use KaririCode\Database\Contract\Middleware;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $audit = new class implements Middleware {
+ *     public int $wrapped = 0;
+ *
+ *     public function wrap(Driver $driver): Driver
+ *     {
+ *         ++$this->wrapped;
+ *
+ *         return $driver;   // a real one returns a Driver that delegates to $driver
+ *     }
+ * };
+ *
+ * (new ConnectionFactory([$audit]))->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ *
+ * assert($audit->wrapped === 1);
+ * ```
  *
  * References: ADR-002 (middleware pipeline and order); SPEC-001 §2.1.
  *

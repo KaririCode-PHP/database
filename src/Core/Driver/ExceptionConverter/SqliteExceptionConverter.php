@@ -25,8 +25,22 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $converter = new SqliteExceptionConverter();
- *     $converter->convert($e);   // "UNIQUE constraint failed: users.email" => QueryException 6032
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $pdo = new PDO('sqlite::memory:');
+ * $pdo->exec('CREATE TABLE users (email TEXT NOT NULL)');
+ *
+ * try {
+ *     $pdo->exec('INSERT INTO users VALUES (NULL)');
+ * } catch (PDOException $e) {
+ *     $refused = (new SqliteExceptionConverter())->convert($e);
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused instanceof QueryException && $refused->getCode() === 6034);
+ * ```
  *
  * References: ADR-004; SPEC-001 §3.1.
  *

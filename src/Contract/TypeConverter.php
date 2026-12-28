@@ -19,8 +19,20 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     $json = (new TypeRegistry())->get('json');
- *     $connection->insert('events', ['payload' => $json->convertToDatabaseValue($payload, $connection->platform)]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Type\TypeRegistry;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $json = (new TypeRegistry())->get('json');
+ *
+ * $stored = $json->convertToDatabaseValue(['order' => 42], $connection->platform);
+ *
+ * assert($stored === '{"order":42}');
+ * assert($json->convertToPhpValue($stored, $connection->platform) === ['order' => 42]);
+ * ```
  *
  * References: ADR-007 (type registry); SPEC-001 §2.1.
  *

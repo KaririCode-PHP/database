@@ -24,11 +24,24 @@ use KaririCode\Database\Enum\UnionType;
  *
  * Example:
  *
- *     $qb = $connection->createQueryBuilder();
- *     $rows = $qb->select('id', 'name')->from('users')
- *         ->where('status = ' . $qb->createNamedParameter('active'))
- *         ->setMaxResults(20)
- *         ->executeQuery()->fetchAllAssociative();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (name TEXT, status TEXT)');
+ * $connection->insert('users', ['name' => 'Ana', 'status' => 'active']);
+ * $connection->insert('users', ['name' => 'Bruno', 'status' => 'blocked']);
+ *
+ * $qb = $connection->createQueryBuilder();
+ * $names = $qb->select('name')->from('users')
+ *     ->where('status = ' . $qb->createNamedParameter('active'))
+ *     ->setMaxResults(20)
+ *     ->executeQuery()->fetchFirstColumn();
+ *
+ * assert($names === ['Ana']);
+ * ```
  *
  * References: ADR-009 (builder in the DBAL); ADR-012 (bulk insert);
  * SPEC-001 §5.

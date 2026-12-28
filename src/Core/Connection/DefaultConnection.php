@@ -52,10 +52,27 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Example:
  *
- *     $total = $connection->transactional(static function (DefaultConnection $c): mixed {
- *         $c->executeStatement('UPDATE accounts SET balance = balance - ? WHERE id = ?', ['10.00', 7]);
- *         return $c->executeQuery('SELECT balance FROM accounts WHERE id = ?', [7])->fetchOne();
- *     });
+ * ```php
+ * use KaririCode\Database\Core\Connection\DefaultConnection;
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\Core\Platform\SqlitePlatform;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $session = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $sqlite = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
+ * $connection = new DefaultConnection($session, $sqlite);
+ * $connection->executeStatement('CREATE TABLE accounts (id INTEGER, cents INTEGER)');
+ * $connection->insert('accounts', ['id' => 7, 'cents' => 5000]);
+ *
+ * $balance = $connection->transactional(static function () use ($connection): mixed {
+ *     $connection->executeStatement('UPDATE accounts SET cents = cents - ? WHERE id = ?', [1000, 7]);
+ *
+ *     return $connection->executeQuery('SELECT cents FROM accounts WHERE id = ?', [7])->fetchOne();
+ * });
+ *
+ * assert($balance === 4000);
+ * ```
  *
  * References: ADR-001; ADR-005 (savepoints, BUG-006); ADR-010 (result
  * cache); ADR-013 (events); SPEC-001 §4.

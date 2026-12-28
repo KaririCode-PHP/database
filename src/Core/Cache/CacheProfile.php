@@ -28,8 +28,22 @@ use Psr\SimpleCache\CacheInterface;
  *
  * Example:
  *
- *     $profile = new CacheProfile(ttl: 300, cache: $psr16Cache);
- *     $countries = $connection->executeCacheQuery('SELECT code, name FROM countries', [], [], $profile)->fetchAllKeyValue();
+ * ```php
+ * use KaririCode\Database\Core\Cache\CacheProfile;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $profile = new CacheProfile(ttl: 300);   // add cache: $psr16Cache to keep the rows
+ * $sql = 'SELECT name FROM countries WHERE code = ?';
+ *
+ * $brazil = $connection->resultCacheKey($sql, ['BR'], [], $profile);
+ * $chile = $connection->resultCacheKey($sql, ['CL'], [], $profile);
+ *
+ * assert($brazil !== $chile);
+ * assert((new CacheProfile(key: 'countries'))->generateCacheKey($sql, ['BR'], []) === 'countries');
+ * ```
  *
  * References: ADR-010 (result cache); SPEC-001 §4.1.
  *

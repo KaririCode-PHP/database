@@ -23,9 +23,22 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  *
  * Example:
  *
- *     if (!$inspector->tableExists('migrations')) {
- *         $connection->executeStatement('CREATE TABLE migrations (version VARCHAR(32) PRIMARY KEY)');
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $inspector = new SqliteSchemaInspector($connection);
+ *
+ * if (!$inspector->tableExists('migrations')) {
+ *     $connection->executeStatement('CREATE TABLE migrations (version VARCHAR(32) PRIMARY KEY)');
+ * }
+ *
+ * assert($inspector->listTableNames() === ['migrations']);
+ * assert($inspector->listTableColumns('migrations')[0]->name === 'version');
+ * ```
  *
  * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
  *

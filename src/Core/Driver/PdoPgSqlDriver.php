@@ -39,9 +39,22 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $connection = (new PdoPgSqlDriver())->connect(new ConnectionParams(
- *         driver: 'pdo_pgsql', host: 'db', port: 5432, database: 'shop', username: 'app', password: $secret,
- *     ));
+ * ```php
+ * // illustrative: needs a running PostgreSQL server and the pdo_pgsql extension
+ * use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $session = (new PdoPgSqlDriver())->connect(new ConnectionParams(
+ *     driver: 'pdo_pgsql',
+ *     host: 'db',
+ *     port: 5432,
+ *     database: 'shop',
+ *     username: 'app',
+ *     password: (string) getenv('DB_PASSWORD'),
+ * ));
+ *
+ * assert($session->prepare('SELECT 1')->execute()->fetchOne() === 1);
+ * ```
  *
  * References: ADR-001; ADR-004; ADR-018 (verified TLS); SPEC-001 §3.
  *

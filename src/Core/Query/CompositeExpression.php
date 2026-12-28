@@ -16,8 +16,16 @@ namespace KaririCode\Database\Core\Query;
  *
  * Example:
  *
- *     (string) CompositeExpression::and('a = 1', CompositeExpression::or('b = 2', 'c = 3'));
- *     // (a = 1 AND (b = 2 OR c = 3))
+ * ```php
+ * use KaririCode\Database\Core\Query\CompositeExpression;
+ *
+ * $visible = CompositeExpression::and(
+ *     'deleted_at IS NULL',
+ *     CompositeExpression::or('owner_id = :user', 'is_public = 1'),
+ * );
+ *
+ * assert((string) $visible === '(deleted_at IS NULL AND (owner_id = :user OR is_public = 1))');
+ * ```
  *
  * References: ADR-009; SPEC-001 §5.
  *

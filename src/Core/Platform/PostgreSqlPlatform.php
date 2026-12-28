@@ -24,8 +24,16 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $platform = new PostgreSqlPlatform(new PlatformVersion('postgresql', 16));
- *     $platform->getSetSchemaPathSql('tenant_42');   // SET search_path TO "tenant_42", public
+ * ```php
+ * use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $platform = new PostgreSqlPlatform(new PlatformVersion('postgresql', 16));
+ *
+ * assert($platform->getSetSchemaPathSql('tenant_42') === 'SET search_path TO "tenant_42", public');
+ * assert($platform->getLimitSql('SELECT * FROM orders', 20, 40)
+ *     === 'SELECT * FROM orders LIMIT 20 OFFSET 40');
+ * ```
  *
  * References: ADR-003; SPEC-001 §6.
  *

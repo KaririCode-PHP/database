@@ -31,7 +31,21 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $connection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: '/var/lib/app/app.db'));
+ * ```php
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $file = sys_get_temp_dir() . '/shop-' . bin2hex(random_bytes(4)) . '.db';
+ *
+ * $session = (new PdoSqliteDriver())
+ *     ->connect(new ConnectionParams(driver: 'pdo_sqlite', database: $file));
+ *
+ * assert($session->prepare('PRAGMA journal_mode')->execute()->fetchOne() === 'wal');
+ * assert($session->prepare('PRAGMA foreign_keys')->execute()->fetchOne() === 1);
+ *
+ * unset($session);
+ * array_map(unlink(...), glob($file . '*') ?: []);
+ * ```
  *
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *

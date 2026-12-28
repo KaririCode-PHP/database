@@ -22,7 +22,19 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $session = (new PdoPgSqlDriver())->connect($params);
+ * ```php
+ * use KaririCode\Database\Contract\Driver;
+ * use KaririCode\Database\Contract\DriverConnection;
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $open = static fn(Driver $driver): DriverConnection
+ *     => $driver->connect(new ConnectionParams(driver: 'pdo_sqlite'));
+ *
+ * $session = $open(new PdoSqliteDriver());
+ *
+ * assert($session->prepare('SELECT 40 + 2')->execute()->fetchOne() === 42);
+ * ```
  *
  * References: ADR-001 (two layers); ADR-002 (middleware); SPEC-001 §3.
  *

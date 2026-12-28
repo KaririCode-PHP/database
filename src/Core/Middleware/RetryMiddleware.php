@@ -29,7 +29,33 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new RetryMiddleware(new TransientFailureRetryPolicy(maxAttempts: 5))]);
+ * ```php
+ * use KaririCode\Database\Contract\Driver;
+ * use KaririCode\Database\Contract\DriverConnection;
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\Core\Middleware\RetryMiddleware;
+ * use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
+ * use KaririCode\Database\Exception\ConnectionException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $flaky = new class implements Driver {
+ *     public int $attempts = 0;
+ *
+ *     public function connect(ConnectionParams $params): DriverConnection
+ *     {
+ *         if (++$this->attempts === 1) {
+ *             throw ConnectionException::connectionFailed();
+ *         }
+ *
+ *         return (new PdoSqliteDriver())->connect($params);
+ *     }
+ * };
+ * $policy = new TransientFailureRetryPolicy(maxAttempts: 5, baseDelayMilliseconds: 1);
+ *
+ * (new RetryMiddleware($policy))->wrap($flaky)->connect(new ConnectionParams(driver: 'pdo_sqlite'));
+ *
+ * assert($flaky->attempts === 2);
+ * ```
  *
  * References: ADR-002; Spec V4.3.3 §31 (Contract\Resilience\RetryPolicy).
  *

@@ -20,7 +20,24 @@ use KaririCode\Database\Exception\DatabaseException;
  *
  * Example:
  *
- *     throw $converter->convert($pdoException, $sql);
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $converter = new SqliteExceptionConverter();
+ * $pdo = new PDO('sqlite::memory:');
+ * $pdo->exec('CREATE TABLE users (email TEXT UNIQUE)');
+ * $pdo->exec("INSERT INTO users VALUES ('ana@example.com')");
+ *
+ * try {
+ *     $pdo->exec("INSERT INTO users VALUES ('ana@example.com')");
+ * } catch (PDOException $e) {
+ *     $refused = $converter->convert($e);
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused instanceof QueryException && $refused->getCode() === 6032);
+ * ```
  *
  * References: ADR-004 (semantic exception conversion); SPEC-001 §3.1.
  *

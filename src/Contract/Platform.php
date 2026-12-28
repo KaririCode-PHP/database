@@ -23,8 +23,20 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $sql = $connection->platform->getUpsertSql('stock', ['sku', 'qty'], ['sku']);
- *     $connection->executeStatement($sql, ['A-1', 5]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE stock (sku TEXT PRIMARY KEY, qty INTEGER)');
+ *
+ * $sql = $connection->platform->getUpsertSql('stock', ['sku', 'qty'], ['sku']);
+ * $connection->executeStatement($sql, ['A-1', 5]);
+ * $connection->executeStatement($sql, ['A-1', 8]);
+ *
+ * assert($connection->executeQuery('SELECT qty FROM stock')->fetchAllNumeric() === [[8]]);
+ * ```
  *
  * References: ADR-003 (version-aware platforms); SPEC-001 §6.
  *

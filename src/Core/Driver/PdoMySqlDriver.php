@@ -33,9 +33,21 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $connection = (new PdoMySqlDriver())->connect(new ConnectionParams(
- *         driver: 'pdo_mysql', host: 'db', database: 'shop', username: 'app', password: $secret,
- *     ));
+ * ```php
+ * // illustrative: needs a running MySQL or MariaDB server
+ * use KaririCode\Database\Core\Driver\PdoMySqlDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $session = (new PdoMySqlDriver())->connect(new ConnectionParams(
+ *     driver: 'pdo_mysql',
+ *     host: 'db',
+ *     database: 'shop',
+ *     username: 'app',
+ *     password: (string) getenv('DB_PASSWORD'),
+ * ));
+ *
+ * assert($session->prepare('SELECT 1')->execute()->fetchOne() === 1);
+ * ```
  *
  * References: ADR-001; ADR-004; ADR-018 (verified TLS); SPEC-001 §3.
  *

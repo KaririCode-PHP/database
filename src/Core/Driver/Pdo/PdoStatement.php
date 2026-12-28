@@ -24,9 +24,18 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $statement = $connection->prepare('SELECT name FROM users WHERE id = ?');
- *     $statement->bindValue(1, 42, ParameterType::INTEGER->value);
- *     $name = $statement->execute()->fetchOne();
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+ * use KaririCode\Database\Core\Driver\Pdo\PdoStatement;
+ * use KaririCode\Database\Enum\ParameterType;
+ *
+ * $pdo = new PDO('sqlite::memory:');
+ * $statement = new PdoStatement($pdo->prepare('SELECT ? * 990'), new SqliteExceptionConverter());
+ *
+ * $statement->bindValue(1, 3, ParameterType::INTEGER->value);
+ *
+ * assert($statement->execute()->fetchOne() === 2970);
+ * ```
  *
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *

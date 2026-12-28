@@ -17,9 +17,19 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     $statement = $session->prepare('DELETE FROM sessions WHERE expires_at < ?');
- *     $statement->bindValue(1, $now->format('Y-m-d H:i:s'));
- *     $removed = $statement->execute()->rowCount();
+ * ```php
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $session = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $session->exec('CREATE TABLE sessions (expires_at TEXT)');
+ * $session->exec("INSERT INTO sessions VALUES ('2026-01-01'), ('2027-01-01')");
+ *
+ * $statement = $session->prepare('DELETE FROM sessions WHERE expires_at < ?');
+ * $statement->bindValue(1, '2026-06-01');
+ *
+ * assert($statement->execute()->rowCount() === 1);
+ * ```
  *
  * References: ADR-001; SPEC-001 §2.1.
  *

@@ -30,11 +30,23 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     try {
- *         $statement->execute();
- *     } catch (\PDOException $e) {
- *         throw $converter->convert($e);   // e.g. QueryException 6032
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
+ * use KaririCode\Database\Exception\DatabaseException;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $converter = new class extends AbstractExceptionConverter {
+ *     protected function convertFromVendorCode(Throwable $exception, ?string $sql): ?DatabaseException
+ *     {
+ *         return str_contains($exception->getMessage(), 'throttled')
+ *             ? QueryException::lockTimeout($exception)
+ *             : null;   // the SQLSTATE class decides
  *     }
+ * };
+ *
+ * assert($converter->convert(new PDOException('write throttled'))->getCode() === 6036);
+ * assert($converter->convert(new RuntimeException('boom'))->getCode() === 6039);
+ * ```
  *
  * References: ADR-004 (semantic exception conversion); SPEC-001 §3.1 and
  * §12 (codes).

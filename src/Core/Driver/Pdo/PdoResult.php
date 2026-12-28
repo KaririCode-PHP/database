@@ -27,9 +27,21 @@ use KaririCode\Database\Core\Type\ScalarValue;
  *
  * Example:
  *
- *     foreach ($connection->executeQuery('SELECT id, name FROM users')->iterateKeyValue() as $id => $name) {
- *         $names[$id] = $name;
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+ * use KaririCode\Database\Core\Driver\Pdo\PdoResult;
+ *
+ * $statement = (new PDO('sqlite::memory:'))->query("SELECT 1, 'Ana' UNION ALL SELECT 2, 'Bruno'");
+ * assert($statement !== false);
+ * $result = new PdoResult($statement, new SqliteExceptionConverter());
+ *
+ * $names = [];
+ * foreach ($result->iterateKeyValue() as $id => $name) {
+ *     $names[$id] = $name;
+ * }
+ *
+ * assert($names === [1 => 'Ana', 2 => 'Bruno']);
+ * ```
  *
  * References: ADR-001; ADR-004; SPEC-001 §2.1 (Result, lazy iteration).
  *

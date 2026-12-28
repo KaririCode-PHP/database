@@ -28,9 +28,17 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $connection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
- *     $connection->exec('CREATE TABLE t (id INTEGER)');
- *     $connection->prepare('INSERT INTO t VALUES (?)')->execute([1]);
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+ * use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
+ *
+ * $session = new PdoConnection(new PDO('sqlite::memory:'), new SqliteExceptionConverter());
+ * $session->exec('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)');
+ * $session->prepare('INSERT INTO products (name) VALUES (?)')->execute(['Keyboard']);
+ *
+ * assert($session->lastInsertId() === '1');
+ * assert($session->nativeConnection() instanceof PDO);
+ * ```
  *
  * References: ADR-001 (two-layer driver/connection); ADR-004 (conversion
  * at the driver boundary); SPEC-001 §3.

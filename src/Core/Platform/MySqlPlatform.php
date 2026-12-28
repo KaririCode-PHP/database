@@ -25,9 +25,17 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $platform = new MySqlPlatform(new PlatformVersion('mariadb', 10, 11));
- *     $platform->getUpsertSql('stock', ['sku', 'qty'], ['sku']);
- *     // INSERT INTO `stock` (`sku`, `qty`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `qty` = VALUES(`qty`)
+ * ```php
+ * use KaririCode\Database\Core\Platform\MySqlPlatform;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $platform = new MySqlPlatform(new PlatformVersion('mariadb', 10, 11));
+ *
+ * assert($platform->getUpsertSql('stock', ['sku', 'qty'], ['sku'])
+ *     === 'INSERT INTO `stock` (`sku`, `qty`) VALUES (?, ?) '
+ *     . 'ON DUPLICATE KEY UPDATE `qty` = VALUES(`qty`)');
+ * assert($platform->supportsReturning());
+ * ```
  *
  * References: ADR-003 (version-aware platforms); SPEC-001 §6.
  *

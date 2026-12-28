@@ -28,11 +28,21 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $registry = new ConnectionRegistry([
- *         'default' => (string) getenv('DATABASE_URL'),
- *         'reporting' => new ConnectionParams(driver: 'pdo_pgsql', host: 'replica', database: 'shop'),
- *     ]);
- *     $rows = $registry->get('reporting')->executeQuery('SELECT 1')->fetchAllNumeric();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionRegistry;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $registry = new ConnectionRegistry([
+ *     'default' => 'sqlite::memory:',
+ *     'reporting' => new ConnectionParams(driver: 'pdo_sqlite'),
+ * ]);
+ *
+ * $orders = $registry->defaultConnection();
+ *
+ * assert($orders === $registry->get('default'));   // opened once, on first use
+ * assert($registry->names() === ['default', 'reporting']);
+ * assert($registry->healthCheck() === ['default' => true, 'reporting' => true]);
+ * ```
  *
  * References: ADR-011 (DSN); SPEC-001 §4.4 (health check).
  *

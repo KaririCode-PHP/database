@@ -46,8 +46,19 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new LoggingMiddleware($logger), new RetryMiddleware()], $dispatcher);
- *     $connection = $factory->createConnection((new DsnParser())->parse($url), 'default');
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Middleware\RetryMiddleware;
+ * use KaririCode\Database\DsnParser;
+ *
+ * $factory = new ConnectionFactory([new RetryMiddleware()]);
+ * $params = (new DsnParser())->parse('sqlite::memory:');
+ *
+ * $connection = $factory->createConnection($params, 'default');
+ *
+ * assert($connection->platform->version->isSqlite());
+ * assert($connection->ping());
+ * ```
  *
  * References: ADR-002 (middleware order); ADR-003 (version-aware
  * platforms); ADR-013 (events); SPEC-001 §2.3 and §4.

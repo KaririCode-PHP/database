@@ -27,7 +27,29 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new LoggingMiddleware($logger)]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\Log\AbstractLogger;
+ *
+ * $logger = new class extends AbstractLogger {
+ *     public array $messages = [];
+ *
+ *     public function log($level, string|Stringable $message, array $context = []): void
+ *     {
+ *         $this->messages[] = "{$level}: {$message}";
+ *     }
+ * };
+ *
+ * $factory = new ConnectionFactory([new LoggingMiddleware($logger)]);
+ * $factory->createConnection(new ConnectionParams(driver: 'pdo_sqlite'))->executeQuery('SELECT 1');
+ *
+ * assert($logger->messages === [
+ *     'info: Database connection established.',
+ *     'debug: Statement executed.',
+ * ]);
+ * ```
  *
  * References: ADR-002 (middleware order: outermost); SPEC-001 §2.1.
  *

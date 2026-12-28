@@ -25,8 +25,16 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $platform = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
- *     $platform->maxPlaceholders();   // 32766
+ * ```php
+ * use KaririCode\Database\Core\Platform\SqlitePlatform;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $platform = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
+ *
+ * assert($platform->maxPlaceholders() === 32766);
+ * assert($platform->supportsReturning());
+ * assert(!$platform->supportsAdvisoryLocks());
+ * ```
  *
  * References: ADR-003; ADR-012 (placeholder limit for bulk inserts);
  * SPEC-001 §6.

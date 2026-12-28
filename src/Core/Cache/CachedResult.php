@@ -21,8 +21,17 @@ use KaririCode\Database\Core\Type\ScalarValue;
  *
  * Example:
  *
- *     $result = new CachedResult([['id' => 1, 'name' => 'a']]);
- *     $result->fetchAllKeyValue();   // [1 => 'a']
+ * ```php
+ * use KaririCode\Database\Core\Cache\CachedResult;
+ *
+ * $result = new CachedResult([
+ *     ['code' => 'BR', 'name' => 'Brazil'],
+ *     ['code' => 'CL', 'name' => 'Chile'],
+ * ]);
+ *
+ * assert($result->rowCount() === 2);
+ * assert($result->fetchAllKeyValue() === ['BR' => 'Brazil', 'CL' => 'Chile']);
+ * ```
  *
  * References: ADR-010; SPEC-001 §4.1.
  *
