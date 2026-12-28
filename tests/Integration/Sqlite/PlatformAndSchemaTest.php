@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
+use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
 use KaririCode\Database\Tests\Support\Sqlite;
@@ -18,19 +21,31 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Pins SQLite identifier quoting, bulk-insert SQL, the version thresholds
- * of savepoints and bound parameters, and what the schema inspector reads
- * from PRAGMA output: nullability, auto-increment, index kinds and
- * composite foreign keys with their actions.
+ * Pins the identifier quoting of each dialect and, for SQLite, bulk-insert
+ * SQL, the version thresholds of savepoints and bound parameters, and what
+ * the schema inspector reads from PRAGMA output: nullability,
+ * auto-increment, index kinds and composite foreign keys with their actions.
  */
+#[CoversClass(MySqlPlatform::class)]
+#[CoversClass(PostgreSqlPlatform::class)]
 #[CoversClass(SqlitePlatform::class)]
 #[CoversClass(SqliteSchemaInspector::class)]
 final class PlatformAndSchemaTest extends TestCase
 {
-    #[Test]
-    public function identifiersDoubleTheirQuotes(): void
+    /** @return iterable<string, array{Platform, string, string}> */
+    public static function namesWithAQuote(): iterable
     {
-        self::assertSame('"a""b"', self::platform(3, 45)->quoteIdentifier('a"b'));
+        yield 'SQLite' => [self::platform(3, 45), 'a"b', '"a""b"'];
+        yield 'PostgreSQL' => [new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)), 'a"b', '"a""b"'];
+        yield 'MySQL and MariaDB' => [new MySqlPlatform(new PlatformVersion('mysql', 8, 4)), 'a`b', '`a``b`'];
+    }
+
+    /** A name cannot end its own quotes, in the dialect of any server. */
+    #[DataProvider('namesWithAQuote')]
+    #[Test]
+    public function identifiersDoubleTheirQuotes(Platform $platform, string $name, string $quoted): void
+    {
+        self::assertSame($quoted, $platform->quoteIdentifier($name));
     }
 
     #[Test]
