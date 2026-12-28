@@ -314,6 +314,22 @@ abstract class ServerTestCase extends TestCase
         self::assertSame(TransactionIsolationLevel::Serializable, $this->connection->transactionIsolation());
     }
 
+    /** The second write breaks a unique key, and the first one goes with it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aFailedWriteUndoesTheWholeTransaction(): void
+    {
+        $this->createTables();
+
+        self::assertQueryError(6032, fn(): mixed => $this->connection->transactional(static function (DefaultConnection $c): void {
+            $c->insert('kc_parent', ['code' => 'a']);
+            $c->insert('kc_parent', ['code' => 'a']);
+        }));
+
+        self::assertFalse($this->connection->isTransactionActive());
+        self::assertSame([], $this->connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function anAdvisoryLockExcludesOtherSessions(): void

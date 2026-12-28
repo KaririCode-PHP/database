@@ -17,7 +17,9 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * bound, but the table and column names given to insert(), update() and
  * delete() are written into the SQL unquoted. executeStatement() is for
  * statements without a result set: without parameters it runs through
- * exec(), and a SELECT there leaves its result pending on MySQL.
+ * exec(), and a SELECT there leaves its result pending on MySQL. On
+ * PostgreSQL an advisory lock ends with the transaction: taken outside
+ * one, it is gone when the call returns.
  *
  * Thread-safety: an implementation holds one session and is not safe to
  * share between concurrent requests.
