@@ -35,14 +35,13 @@ final class MySqlServerTest extends ServerTestCase
         self::assertSame('utf8mb4', $this->connection->executeQuery('SELECT @@character_set_client')->fetchOne());
     }
 
-    /** The test user may not create databases, so the switch targets the configured one. */
+    /** The test user may not create databases, so the tenant is the one that every user sees. */
     #[Test]
     public function tenancyRunsUseOnConnect(): void
     {
-        $params = self::params();
-        $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $params->database)]))->createConnection($params);
+        $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => 'information_schema')]))->createConnection(self::params());
 
-        self::assertSame($params->database, $tenant->executeQuery('SELECT DATABASE()')->fetchOne());
+        self::assertSame('information_schema', $tenant->executeQuery('SELECT DATABASE()')->fetchOne());
     }
 
     #[Group('fail-closed')]
