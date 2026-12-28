@@ -111,7 +111,7 @@ SQL-only DBAL foundation layer. Replaces duplicated PDO wrappers in ORM, DataFlo
 
 **CacheProfile** (readonly VO) ← **GAP-DB-01**:
 - `ttl: int` (seconds)
-- `key: ?string` (null = auto-generate from SQL+params hash)
+- `key: ?string` (null = auto-generate from a hash of the SQL, the parameters and the connection's scope)
 - `cache: ?object` (PSR-6 CacheItemPoolInterface, null = use connection's default)
 
 **CachedResult** (implements Result) ← **GAP-DB-01**:
@@ -215,7 +215,7 @@ $result = $conn->executeCacheQuery(
 $config = new Configuration(resultCache: $psr6Pool);
 ```
 
-Cache key auto-generation: `sha256(sql . serialize(params) . serialize(types))`. On cache hit, returns `CachedResult` wrapping the deserialized array. On miss, executes query, materializes result via `fetchAllAssociative()`, stores in cache, returns `CachedResult`.
+Cache key auto-generation: `sha256(serialize([scope, sql, params, types]))`, where the scope is the driver, server, database, user, charset and `TenancyMiddleware` schema that the connection opened with, so connections that may see other rows never share an entry (ADR-010). On cache hit, returns `CachedResult` wrapping the deserialized array. On miss, executes query, materializes result via `fetchAllAssociative()`, stores in cache, returns `CachedResult`.
 
 Ref: Doctrine DBAL 4.4 — "Caching": `executeCacheQuery()` with `QueryCacheProfile` providing TTL and PSR-6 pool.
 

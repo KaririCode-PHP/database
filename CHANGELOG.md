@@ -14,6 +14,8 @@
   before it connects.
 - `LoggingMiddleware` logs a failed connect, a refused certificate among them,
   at error level with the exception. It logged only the successful ones.
+- `TenancyMiddleware::schema()`, the tenant's schema as its resolver gives it,
+  and an optional `$scope` of `CacheProfile::generateCacheKey()`.
 
 ### Changed
 
@@ -55,6 +57,13 @@
   cannot carry is refused before connecting (6013). **Upgrade note:** driver
   parameters no longer fit in `database`; `host` is unchanged and comes from
   configuration.
+- A cached result stays with the connection that may read it. The default key of
+  `executeCacheQuery()` held only the SQL and its parameters, so two tenants, or
+  two databases, that shared a PSR-16 store read each other's rows (CWE-668). It
+  now holds the server, database, user, charset and `TenancyMiddleware` schema
+  too ([ADR-010](docs/adr/ADR-010-result-cache.md)). Entries of the default key
+  are read again once after the upgrade, and each replica keeps its own; a `key`
+  of the caller is unchanged.
 - A DSN that asks for TLS gets it or is refused. The drivers dropped its
   options, so `sslmode=verify-full` accepted any certificate and connected in
   plain text to a server without TLS (CWE-319, CWE-295). PostgreSQL now applies

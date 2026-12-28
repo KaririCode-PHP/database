@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
@@ -12,8 +13,10 @@ use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /** Runs when KARIRICODE_DATABASE_PGSQL_URL holds a DSN such as pgsql://user:pw@127.0.0.1:5432/db. */
@@ -41,6 +44,26 @@ final class PostgreSqlServerTest extends ServerTestCase
         self::assertTrue((new PostgreSqlSchemaInspector($tenant))->tableExists('kc_marker'), 'the inspector reads the search path, not public');
         self::assertFalse((new PostgreSqlSchemaInspector($this->connection))->tableExists('kc_marker'));
         $this->connection->executeStatement('DROP SCHEMA "kc_tenant_a" CASCADE');
+    }
+
+    /** The two sessions differ in their search path only: the SQL, the user and the store are the same. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aCachedResultStaysWithItsTenant(): void
+    {
+        $cache = new ArrayCache();
+        $rows = [];
+
+        foreach (['kc_tenant_a', 'kc_tenant_b'] as $schema) {
+            $this->connection->executeStatement("DROP SCHEMA IF EXISTS {$schema} CASCADE");
+            $this->connection->executeStatement("CREATE SCHEMA {$schema}");
+            $this->connection->executeStatement("CREATE TABLE {$schema}.kc_marker AS SELECT '{$schema}' AS tenant");
+            $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $schema)]))->createConnection(self::params());
+            $rows[] = $tenant->executeCacheQuery('SELECT tenant FROM kc_marker', [], [], new CacheProfile(cache: $cache))->fetchOne();
+            $this->connection->executeStatement("DROP SCHEMA {$schema} CASCADE");
+        }
+
+        self::assertSame(['kc_tenant_a', 'kc_tenant_b'], $rows);
     }
 
     #[Test]

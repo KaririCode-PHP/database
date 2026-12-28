@@ -17,8 +17,11 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * schemas, so nothing runs there.
  *
  * Preconditions: the resolver returns the tenant's schema or database
- * name, or null or '' for none. It runs on every connect, so it must be
- * cheap.
+ * name, or null or '' for none, which leaves the session where the
+ * configuration points. It runs on every connect, so it must be cheap. A
+ * session keeps the tenant it was opened for: open one for each. MySQL
+ * refuses a database that does not exist; PostgreSQL does not, and the
+ * session then finds only the tables of "public".
  *
  * Thread-safety: holds only the resolver; as safe as the resolver.
  *
@@ -41,12 +44,18 @@ final class TenancyMiddleware implements Middleware
         private readonly \Closure $schemaResolver,
     ) {}
 
+    /** The schema of the current tenant, or null without one. */
+    public function schema(): ?string
+    {
+        $schema = ($this->schemaResolver)();
+
+        return is_string($schema) && $schema !== '' ? $schema : null;
+    }
+
     #[\Override]
     public function wrap(Driver $driver): Driver
     {
-        $resolver = $this->schemaResolver;
-
-        return new class ($driver, $resolver) implements Driver {
+        return new class ($driver, $this->schema(...)) implements Driver {
             /** @param \Closure(): ?string $schemaResolver */
             public function __construct(
                 private readonly Driver $inner,
@@ -60,7 +69,7 @@ final class TenancyMiddleware implements Middleware
 
                 $schema = ($this->schemaResolver)();
 
-                if (is_string($schema) && $schema !== '') {
+                if ($schema !== null) {
                     $driverType = $params->driverType()->value;
                     // Escape identifiers to prevent SQL injection via schema name
                     $sql = match (true) {

@@ -11,6 +11,7 @@ use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Enum\DriverType;
 use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\ConnectionEstablished;
@@ -39,7 +40,8 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  * Side effects: connects to the server; dispatches ConnectionEstablished
  * with the connection name, or ConnectionError when the connect fails,
  * when a PSR-14 dispatcher is given. The connection gets the same
- * dispatcher for its query and transaction events.
+ * dispatcher for its query and transaction events, and a cache scope of its
+ * own, so connections to other databases or tenants never share cached rows.
  *
  * Example:
  *
@@ -82,11 +84,26 @@ final class ConnectionFactory
         ));
         $platform = $this->detectPlatform($driverConnection, $driverType);
 
-        return new DefaultConnection(
+        return DefaultConnection::scoped(
             driverConnection: $driverConnection,
             platform: $platform,
             eventDispatcher: $this->eventDispatcher,
+            cacheScope: $this->cacheScope($params),
         );
+    }
+
+    /** Two connections share cached rows only when they see the same data: same server, database, user, charset and tenant. */
+    private function cacheScope(ConnectionParams $params): string
+    {
+        $scope = [$params->driver, $params->host, $params->port, $params->database, $params->username, $params->charset];
+
+        foreach ($this->middlewares as $middleware) {
+            if ($middleware instanceof TenancyMiddleware) {
+                $scope[] = $middleware->schema();
+            }
+        }
+
+        return serialize($scope);
     }
 
     private function createDriver(DriverType $type): Driver

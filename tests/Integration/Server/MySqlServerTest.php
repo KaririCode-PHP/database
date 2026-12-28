@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
@@ -15,6 +16,7 @@ use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /** Runs when KARIRICODE_DATABASE_MYSQL_URL holds a DSN such as mysql://user:pw@127.0.0.1:3306/db (MySQL or MariaDB). */
@@ -37,6 +39,14 @@ final class MySqlServerTest extends ServerTestCase
         $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $params->database)]))->createConnection($params);
 
         self::assertSame($params->database, $tenant->executeQuery('SELECT DATABASE()')->fetchOne());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aTenantWithoutADatabaseGetsNoConnection(): void
+    {
+        $this->expectException(DatabaseException::class);
+        (new ConnectionFactory([new TenancyMiddleware(static fn(): string => 'kc_missing')]))->createConnection(self::params());
     }
 
     #[Test]

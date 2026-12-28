@@ -207,6 +207,8 @@ $factory = new ConnectionFactory([
 
 `RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write.
 
+`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
+
 ## Query builder
 
 Entity-agnostic, dialect-aware SQL query builder (ref: Doctrine DBAL 4.4 — QueryBuilder is in DBAL, not ORM):
@@ -237,7 +239,7 @@ The ORM extends this builder with entity-aware features (hydration, relations). 
 | Concern | Port | Where |
 |---|---|---|
 | Events | PSR-14 `EventDispatcherInterface` | `new ConnectionFactory($middlewares, $dispatcher)` |
-| Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` |
+| Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` — the default key holds the server, database, user and tenant of the connection |
 | Connection and query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs each connect, a failed one at error level, and SQL with the parameter count, never values |
 | Retry | `Contract\Resilience\RetryPolicy` | `new RetryMiddleware(new TransientFailureRetryPolicy())` |
 

@@ -27,3 +27,21 @@ Bridge: uses `kariricode/cache` when available, otherwise any PSR-6 `CacheItemPo
 
 **Positive:** Parity with Doctrine. Composable with `kariricode/cache`. Per-query TTL.
 **Negative:** Cache invalidation is consumer's responsibility (no automatic invalidation on writes).
+
+## Amendment — 2026-12-28: the default key knows the connection
+
+The default key held the SQL, the parameters and their types. Two connections
+that shared a store shared the entry too, whatever database, user or tenant they
+were opened for: with `TenancyMiddleware` on PostgreSQL 16, the second tenant
+read the rows of the first. The key now holds the scope of the connection as
+well: its driver, server, database, user and charset, and the schema of
+`TenancyMiddleware`. `ConnectionFactory` gives it to the connection when it
+opens.
+
+The connection does not see a later `SET search_path`, `USE` or session
+variable, and asking the server before each cached query would undo the cache.
+An application that serves several tenants on one session gives each tenant its
+own store (kariricode/tenancy decorates one) or its own `key`.
+
+The replicas of a `ReadWriteConnection` are different servers, so each keeps its
+own entry unless the profile names a `key`.

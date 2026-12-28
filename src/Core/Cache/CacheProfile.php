@@ -9,12 +9,16 @@ use Psr\SimpleCache\CacheInterface;
 /**
  * How one query is cached by executeCacheQuery(): for how long, under which
  * key and in which PSR-16 store. The default key is a SHA-256 of the SQL,
- * the parameters and their types, so different parameters never share an
- * entry.
+ * the parameters, their types and the scope of the connection (its server,
+ * database, user and tenant), so different parameters or tenants never
+ * share an entry.
  *
  * Preconditions: ttl in seconds, 0 for the store's default lifetime; a
- * fixed key is the caller's to keep unique. Parameters are serialized only
- * to be hashed, never unserialized.
+ * fixed key is the caller's to keep unique, among tenants too. The scope is
+ * the one the connection opened with: where the same session serves several
+ * tenants (a later SET search_path, row-level security), give each tenant
+ * its own store or key. Parameters are serialized only to be hashed, never
+ * unserialized.
  *
  * Thread-safety: immutable.
  *
@@ -47,8 +51,9 @@ final readonly class CacheProfile
     /**
      * @param array<int|string, int> $types
      * @param array<int|string, mixed> $params
+     * @param string $scope What tells the rows of this connection from another's
      */
-    public function generateCacheKey(string $sql, array $params, array $types): string
+    public function generateCacheKey(string $sql, array $params, array $types, string $scope = ''): string
     {
         if ($this->key !== null) {
             return $this->key;
@@ -57,6 +62,6 @@ final readonly class CacheProfile
         // serialize() only feeds the hash and is never unserialized (CWE-502 is the risk
         // of unserialize()). json_encode() returned false for invalid binary bytes, and
         // queries with different parameters shared one key.
-        return hash('sha256', serialize([$sql, $params, $types]));
+        return hash('sha256', serialize([$scope, $sql, $params, $types]));
     }
 }

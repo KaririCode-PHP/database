@@ -67,12 +67,24 @@ final class DefaultConnection implements Connection
     private int $transactionNestingLevel = 0;
     private TransactionIsolationLevel $isolationLevel = TransactionIsolationLevel::ReadCommitted;
 
+    /** What tells the rows of this connection from another's in a shared result cache. */
+    private string $cacheScope = '';
+
     public function __construct(
         private readonly DriverConnection $driverConnection,
         public readonly Platform $platform,
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
         private readonly ?CacheInterface $defaultCache = null,
     ) {}
+
+    /** @internal for ConnectionFactory, which knows what the session was opened for */
+    public static function scoped(DriverConnection $driverConnection, Platform $platform, ?EventDispatcherInterface $eventDispatcher, string $cacheScope): self
+    {
+        $connection = new self(driverConnection: $driverConnection, platform: $platform, eventDispatcher: $eventDispatcher);
+        $connection->cacheScope = $cacheScope;
+
+        return $connection;
+    }
 
     // ── Query Execution ──────────────────────────────────────────────────
 
@@ -120,7 +132,7 @@ final class DefaultConnection implements Connection
             return $this->executeQuery(sql: $sql, params: $params, types: $types);
         }
 
-        $cacheKey = $cacheProfile->generateCacheKey(sql: $sql, params: $params, types: $types);
+        $cacheKey = $cacheProfile->generateCacheKey(sql: $sql, params: $params, types: $types, scope: $this->cacheScope);
 
         // PSR-16: the sentinel tells "absent" from a stored empty array.
         $rows = $this->cachedRows($cache->get($cacheKey, self::CACHE_MISS));
