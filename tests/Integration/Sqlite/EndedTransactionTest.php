@@ -374,6 +374,21 @@ final class EndedTransactionTest extends TestCase
         self::assertSame(1, $connection->executeQuery('SELECT id FROM t')->fetchOne());
     }
 
+    #[Test]
+    public function aReplicaAnswersAgainOnlyAfterTheTransaction(): void
+    {
+        $replica = self::connection();
+        $connection = new ReadWriteConnection(self::connection(), [$replica]);
+        $connection->beginTransaction();
+        $connection->executeStatement('INSERT INTO t (id) VALUES (9)');
+        $connection->ensureConnectedToReplica();
+        $connection->commit();
+
+        self::assertContains(9, $connection->executeQuery('SELECT id FROM t')->fetchFirstColumn(), 'the primary still answers');
+        $connection->ensureConnectedToReplica();
+        self::assertNotContains(9, $connection->executeQuery('SELECT id FROM t')->fetchFirstColumn());
+    }
+
     /** @param list<Middleware> $middlewares */
     private static function connection(array $middlewares = [], ?EventDispatcherInterface $dispatcher = null): DefaultConnection
     {

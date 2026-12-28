@@ -12,6 +12,7 @@ use KaririCode\Database\Core\Connection\ServerTransaction;
 use KaririCode\Database\Core\Connection\TransactionBoundaries;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\TransactionRolledBack;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
@@ -222,6 +223,95 @@ final class ServerTransactionTest extends TestCase
         self::assertSame([0, 1], [$connection->transactionNestingLevel(), self::rollbacks($events)]);
         $connection->rollBack();
         self::assertSame(1, self::rollbacks($events), 'the rollback was reported once');
+    }
+
+    /** What an earlier transaction stored is no loss of this one, so PostgreSQL gets the COMMIT. */
+    #[Test]
+    public function postgreSqlIsNotAskedForATransactionThatOnlyFailed(): void
+    {
+        $session = new ScriptedSession(['FAIL' => static fn(): never => throw QueryException::uniqueViolation()]);
+        $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
+
+        $connection->transactional(static fn(DefaultConnection $c): int => $c->executeStatement('INSERT'));
+        $connection->beginTransaction();
+        self::failureOf(static fn(): int => $connection->executeStatement('FAIL'));
+        $connection->commit();
+
+        self::assertSame(['BEGIN', 'INSERT', 'COMMIT', 'BEGIN', 'FAIL', 'COMMIT'], $session->received);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aSavepointThatEndedTheTransactionOpensNoBoundary(): void
+    {
+        $session = new ScriptedSession(['SAVEPOINT kariricode_sp_2' => static function (ScriptedSession $s): void {
+            $s->open = false;
+        }]);
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+
+        self::assertSame(6060, self::failureOf(static fn() => $connection->beginTransaction())?->getCode());
+        self::assertSame(0, $connection->transactionNestingLevel());
+    }
+
+    /** Two callers are left when the third boundary has lost its savepoint. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function eachCallerAroundAMissingSavepointEndsItsBoundary(): void
+    {
+        $missing = QueryException::syntaxError();
+        $session = new ScriptedSession(['ROLLBACK TO SAVEPOINT kariricode_sp_3' => static fn(): never => throw $missing]);
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+        $connection->beginTransaction();
+
+        self::assertSame($missing, self::failureOf(static fn() => $connection->rollBack()));
+        foreach (['the second', 'the first'] as $caller) {
+            self::assertSame(6060, self::failureOf(static fn(): int => $connection->executeStatement('INSERT'))?->getCode(), $caller);
+            self::assertNull(self::failureOf(static fn() => $connection->rollBack()), $caller);
+        }
+
+        self::assertSame(6060, self::failureOf(static fn() => $connection->rollBack())?->getCode(), 'nobody is left');
+        self::assertSame(1, $connection->executeStatement('INSERT'));
+    }
+
+    /** A nested call that did its own work does not give the callback around it its transaction back. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNestedCallAfterACommitByHandChangesNothingForItsCaller(): void
+    {
+        $session = new ScriptedSession();
+
+        $refused = self::failureOf(static fn(): mixed => self::mySql($session)->transactional(static function (DefaultConnection $c): int {
+            $c->commit();
+            $c->transactional(static fn(): int => $c->executeStatement('NESTED'));
+
+            return $c->executeStatement('INSERT');
+        }));
+
+        self::assertSame(6060, $refused?->getCode());
+        self::assertSame(['BEGIN', 'COMMIT', 'BEGIN', 'NESTED', 'COMMIT'], $session->received);
+    }
+
+    #[Test]
+    public function aFailedStatementIsReportedWithItsSql(): void
+    {
+        $failure = QueryException::executeFailed();
+        $events = new RecordingDispatcher();
+        $connection = new DefaultConnection(new ScriptedSession(['FAIL' => static fn(): never => throw $failure]), new MySqlPlatform(new PlatformVersion('mysql', 8)), $events);
+
+        self::failureOf(static fn(): int => $connection->executeStatement('FAIL'));
+        self::failureOf(static fn(): Result => $connection->executeQuery('SELECT ?', [7]));
+
+        self::assertCount(2, $events->events);
+        [$statement, $query] = $events->events;
+        self::assertInstanceOf(ConnectionError::class, $statement);
+        self::assertInstanceOf(ConnectionError::class, $query);
+        self::assertSame([$failure, 'FAIL'], [$statement->exception, $statement->sql]);
+        self::assertSame(['SELECT ?', [7]], [$query->sql, $query->params]);
     }
 
     /** A driver of another kind has no handle to ask: only a lost session ends its transaction. */

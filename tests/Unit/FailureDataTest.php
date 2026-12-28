@@ -9,6 +9,7 @@ use KaririCode\Contract\Exception\NotFound;
 use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Exception\SchemaException;
 use KaririCode\Database\Exception\TypeConversionException;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -24,6 +25,7 @@ final class FailureDataTest extends TestCase
         self::assertSame([null, 6081], [PlatformException::savepointsNotSupported()->feature, PlatformException::savepointsNotSupported()->getCode()]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function aFailedConversionNamesBothTypesAndNeverTheValue(): void
     {

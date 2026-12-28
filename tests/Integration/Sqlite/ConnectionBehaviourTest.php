@@ -117,6 +117,7 @@ final class ConnectionBehaviourTest extends TestCase
     }
 
     /** A refused certificate arrives the same way (Server\TlsServerTest). */
+    #[Group('fail-closed')]
     #[Test]
     public function theLoggerSeesARefusedConnectionButNotThePassword(): void
     {
@@ -420,6 +421,7 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame([$major, $minor, $patch], [$version->major, $version->minor, $version->patch]);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function AMySqlServerThatRefusesTheConnectionIsAConnectionFailure(): void
     {

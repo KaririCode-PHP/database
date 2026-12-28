@@ -66,6 +66,7 @@ final class TypeConversionTest extends TestCase
         self::assertSame(42, self::read('integer', '42'));
         self::assertSame(2.5, self::read('float', '2.5'));
         self::assertSame(['a' => [1]], self::read('json', '{"a":[1]}'));
+        self::assertSame('{"a":["ç"]}', (new TypeRegistry())->get('json')->convertToDatabaseValue(['a' => ['ç']], self::platform()));
         self::assertNull(self::read('integer', null));
     }
 

@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Unit;
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -63,6 +64,7 @@ final class ScalarValueTest extends TestCase
     }
 
     #[DataProvider('rejected')]
+    #[Group('fail-closed')]
     #[Test]
     public function rejectsWithoutEchoingTheValue(\Closure $convert): void
     {

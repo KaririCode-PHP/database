@@ -123,6 +123,7 @@ final class DialectAndTypeFixesTest extends TestCase
         self::assertSame($database, (new DsnParser())->parse($dsn)->database);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function anUnknownDriverIsAConfigurationError(): void
     {
