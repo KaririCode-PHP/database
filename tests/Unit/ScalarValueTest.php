@@ -20,6 +20,11 @@ final class ScalarValueTest extends TestCase
         yield 'int de string' => [static fn(): mixed => ScalarValue::asInt(' -7 ', 'x'), -7];
         yield 'int de float inteiro' => [static fn(): mixed => ScalarValue::asInt(3.0, 'x'), 3];
         yield 'int de bool' => [static fn(): mixed => ScalarValue::asInt(true, 'x'), 1];
+        yield 'the largest int as text' => [static fn(): mixed => ScalarValue::asInt('9223372036854775807', 'x'), PHP_INT_MAX];
+        yield 'the smallest int as text' => [static fn(): mixed => ScalarValue::asInt('-9223372036854775808', 'x'), PHP_INT_MIN];
+        yield 'an int with a sign and leading zeros' => [static fn(): mixed => ScalarValue::asInt('+007', 'x'), 7];
+        yield 'the smallest int as a float' => [static fn(): mixed => ScalarValue::asInt(-2.0 ** 63, 'x'), PHP_INT_MIN];
+        yield 'the largest float below 2^63' => [static fn(): mixed => ScalarValue::asInt(9223372036854774784.0, 'x'), 9223372036854774784];
         yield 'float de string' => [static fn(): mixed => ScalarValue::asFloat('3.25', 'x'), 3.25];
         yield 'float em notacao cientifica' => [static fn(): mixed => ScalarValue::asFloat('1e3', 'x'), 1000.0];
         yield 'float de int' => [static fn(): mixed => ScalarValue::asFloat(2, 'x'), 2.0];
@@ -36,6 +41,13 @@ final class ScalarValueTest extends TestCase
         yield 'int de texto' => [static fn(): mixed => ScalarValue::asInt('s3cr3t', 'x')];
         yield 'int de decimal em string' => [static fn(): mixed => ScalarValue::asInt('12.5', 'x')];
         yield 'int de float fracionario' => [static fn(): mixed => ScalarValue::asInt(3.5, 'x')];
+        yield 'an int above the range, as text' => [static fn(): mixed => ScalarValue::asInt('9223372036854775808', 'x')];
+        yield 'an int below the range, as text' => [static fn(): mixed => ScalarValue::asInt('-9223372036854775809', 'x')];
+        yield 'the largest BIGINT UNSIGNED of MySQL' => [static fn(): mixed => ScalarValue::asInt('18446744073709551615', 'x')];
+        yield 'a float of 2^63' => [static fn(): mixed => ScalarValue::asInt(2.0 ** 63, 'x')];
+        yield 'a float below the range' => [static fn(): mixed => ScalarValue::asInt(-1.0e19, 'x')];
+        yield 'an infinite float' => [static fn(): mixed => ScalarValue::asInt(INF, 'x')];
+        yield 'an int in scientific notation' => [static fn(): mixed => ScalarValue::asInt('1e3', 'x')];
         yield 'float de texto' => [static fn(): mixed => ScalarValue::asFloat('s3cr3t', 'x')];
         yield 'bool ambiguo' => [static fn(): mixed => ScalarValue::asBool('s3cr3t', 'x')];
         yield 'bool de float' => [static fn(): mixed => ScalarValue::asBool(2.5, 'x')];

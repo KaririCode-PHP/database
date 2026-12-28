@@ -10,7 +10,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * Single point where loosely typed values (driver results, cache entries,
  * catalog rows) become PHP scalars. A value that cannot be represented
  * fails with TypeConversionException instead of being silently coerced
- * ((int) 'abc' used to become 0).
+ * ((int) 'abc' used to become 0, and a BIGINT UNSIGNED above PHP_INT_MAX
+ * became PHP_INT_MAX).
  *
  * Preconditions: $dbType names the target type for the error message.
  *
@@ -50,8 +51,10 @@ final class ScalarValue
         return match (true) {
             is_int($value) => $value,
             is_bool($value) => $value ? 1 : 0,
-            is_float($value) && floor($value) === $value => (int) $value,
-            is_string($value) && preg_match('/^\s*[+-]?\d+\s*$/', $value) === 1 => (int) $value,
+            // As a float PHP_INT_MAX is 2^63, the first value that no longer fits: a cast wraps around from there.
+            is_float($value) && floor($value) === $value && $value >= PHP_INT_MIN && $value < PHP_INT_MAX => (int) $value,
+            // "+" gives an int only for an integer in range: PHP reads a longer one as a float, where a cast saturates.
+            is_string($value) && is_numeric($value) && is_int(+$value) => (int) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
         };
     }

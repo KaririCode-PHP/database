@@ -21,6 +21,12 @@
   fails, and never roll back the caller's transaction after a successful
   savepoint release. Preserve a post-commit listener's exception rather than
   replacing it with an inactive-transaction error.
+- An integer beyond the range of PHP is refused with `TypeConversionException`
+  (6120) by the `integer` and `smallint` types and by `ResultRow::int()`. It
+  became another number without a word: a `BIGINT UNSIGNED` above
+  `PHP_INT_MAX` read as `PHP_INT_MAX`, a float above 2^63 wrapped around and
+  `INF` read as 0. Read such a column with the `bigint` type, which returns
+  text.
 
 ## [5.1.0] — 2026-12-17
 
