@@ -289,7 +289,7 @@ No separate Platform class per version — one class with conditional checks on 
 use KaririCode\Database\DsnParser;
 
 $parser = new DsnParser();
-$params = $parser->parse('mysql://root:pw@localhost:3306/myapp?charset=utf8mb4');
+$params = $parser->parse('mysql://app:pw@localhost:3306/myapp?charset=utf8mb4');
 // ConnectionParams { driver: 'pdo_mysql', host: 'localhost', port: 3306, database: 'myapp', ... }
 
 // Custom scheme mapping

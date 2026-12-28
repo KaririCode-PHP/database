@@ -78,8 +78,8 @@ $manager = new ConnectionRegistry([
         host: 'localhost',
         port: 3306,
         database: 'myapp',
-        username: 'root',
-        password: 'secret',
+        username: 'myapp',                          // its own account, with the grants it needs
+        password: (string) getenv('DB_PASSWORD'),
         charset: 'utf8mb4',
     ),
 ]);
