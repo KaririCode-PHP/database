@@ -99,7 +99,7 @@ sets them chooses the server or the file, so they never come from a request.
 | DSN | a URI whose scheme is `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite`, a `pdo_*` name or an alias given to `DsnParser`; user, password, options and SQLite path are percent-decoded once, the database name of a server is taken as written; a raw `#` in the DSN of a server is refused | 6016, 6017 |
 | Driver | `pdo_mysql`, `pdo_pgsql` or `pdo_sqlite` | 6020 |
 | Database name | any name that the driver can carry: no NUL byte, and on PostgreSQL no `;`, `user=` or `password=` | 6013 |
-| Tenant of `TenancyMiddleware` | a string; null and an empty one mean no tenant | 6013 |
+| Tenant of `TenancyMiddleware` | a string; null and an empty one mean no tenant, and then a persistent session of MySQL needs a `database` | 6013 |
 | Charset | letters, digits, `_` and `-` | 6019 |
 | TLS options and `tlsCaFile` | an option that the driver can apply, a file that it can read and, on PostgreSQL, a host that is a name, an address or a list of them, not a Unix socket | 6021 |
 | Other options of a DSN | any name: no driver reads them, so `mode=ro` or `connect_timeout` changes nothing; use `driverOptions` | — |

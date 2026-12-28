@@ -82,6 +82,18 @@ final class TenancyMiddlewareTest extends TestCase
         self::assertSame($statements, $executed);
     }
 
+    /** MySQL has no statement that takes a session back to no database. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aPersistentSessionOfMySqlNeedsATenantOrADatabase(): void
+    {
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::never())->method('connect');
+
+        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $this->middleware(null)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_mysql', driverOptions: [\PDO::ATTR_PERSISTENT => true]));
+    }
+
     /** PDO gives one persistent session to every connection of a process that names the same pool. */
     #[Group('fail-closed')]
     #[Test]

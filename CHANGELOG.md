@@ -74,9 +74,9 @@
 - `ConnectionParams::$database` reaches the server as one name, or is refused before
   the connect (6013).
 - With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens
-  without a tenant goes back to the configured schema or database, and a MySQL
-  session that has none is refused
-  ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
+  without a tenant goes back to the configured schema or database; one of MySQL that
+  has neither is refused before the connect (6013,
+  [ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
 - A cached result stays with the server, database, user, charset and tenant that it
   was read for ([ADR-010](docs/adr/ADR-010-result-cache.md)).
 - A DSN stays out of stack traces, and the dump of a `ConnectionRegistry` shows the

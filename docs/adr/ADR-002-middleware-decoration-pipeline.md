@@ -45,7 +45,7 @@ All use duck-typed callables or lightweight interfaces — zero hard dependency 
 
 PDO gives a persistent session to every connection of a process with the same connection string, account and pool name, also while another connection uses it. `TenancyMiddleware` moves the session that it gets, so two tenants need two sessions. It names the pool after the tenant and after the pool that the configuration asks for, as `TlsOptions` names one after the transport (ADR-018). The name is a hash, because PDO ignores a name that is a number and reads another one up to its first NUL.
 
-- The statement that points the session at the tenant still runs on each connect: the application may have moved the session by hand. A session without a tenant goes back to the configured schema or database for the same reason.
+- The statement that points the session at the tenant still runs on each connect: the application may have moved the session by hand. A session without a tenant goes back to the configured schema or database for the same reason. MySQL has no statement that goes back to no database, so a persistent session with neither a tenant nor a `database` is refused before the connect (6013).
 - Each process keeps one session for each tenant that it served, until the process ends. The server needs that many connections.
 - Two connections of the same tenant in one process still share a session, and its transaction, as PDO has it.
 

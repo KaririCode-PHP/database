@@ -30,7 +30,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Persistent sessions: with PDO::ATTR_PERSISTENT in the driverOptions each
  * tenant has a pool of its own, so each process keeps one session for each
- * tenant that it served. The server needs that many connections.
+ * tenant that it served. The server needs that many connections. One of
+ * MySQL without a tenant needs the "database" of the configuration to go
+ * back to; with neither it is refused before the connect (6013).
  *
  * Thread-safety: holds only the resolver; as safe as the resolver.
  *
@@ -134,9 +136,15 @@ final class TenancyMiddleware implements Middleware
 
         return match (true) {
             str_contains($driver, 'pgsql') => 'SET search_path TO ' . ($schema === null ? 'DEFAULT' : '"' . str_replace('"', '""', $schema) . '", public'),
-            str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? $params->database) . '`',
+            str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? self::configuredDatabase($params)) . '`',
             default => null,
         };
+    }
+
+    /** MySQL has no statement that takes a session back to no database, so one that was moved would stay there. */
+    private static function configuredDatabase(ConnectionParams $params): string
+    {
+        return $params->database === '' ? throw ConfigurationException::databaseNotFound() : $params->database;
     }
 
     /**
