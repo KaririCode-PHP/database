@@ -18,9 +18,15 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     if ($connection->platform->version->gte(8, 0)) {
- *         // MySQL 8 window functions
- *     }
+ * ```php
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $version = new PlatformVersion('mariadb', 10, 11, 6);
+ *
+ * assert($version->isMariaDb() && !$version->isMySQL());
+ * assert($version->gte(10, 5));   // MariaDB has RETURNING from 10.5
+ * assert((string) $version === 'mariadb 10.11.6');
+ * ```
  *
  * References: ADR-003 (version-aware platforms, GAP-DB-02); SPEC-001 §6.
  *

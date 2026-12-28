@@ -17,11 +17,20 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $typeName = match ($kind) {
- *         ColumnType::Json => 'json',
- *         ColumnType::Uuid => 'uuid',
- *         default => 'string',
- *     };
+ * ```php
+ * use KaririCode\Database\Core\Type\TypeRegistry;
+ * use KaririCode\Database\Enum\ColumnType;
+ *
+ * // the application's own schema tool: the package takes type names as strings
+ * $typeName = static fn(ColumnType $kind): string => match ($kind) {
+ *     ColumnType::Json => 'json',
+ *     ColumnType::Uuid => 'uuid',
+ *     ColumnType::Integer => 'integer',
+ *     default => 'string',
+ * };
+ *
+ * assert((new TypeRegistry())->has($typeName(ColumnType::Uuid)));
+ * ```
  *
  * References: SPEC-001 §2.4.
  *

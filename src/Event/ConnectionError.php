@@ -19,9 +19,33 @@ use KaririCode\Database\Contract\DataStoreEvent;
  *
  * Example:
  *
- *     if ($event instanceof ConnectionError) {
- *         $logger->error('Database error.', ['exception' => $event->exception]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\ConnectionError;
+ * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $log = new class implements EventDispatcherInterface {
+ *     public ?ConnectionError $last = null;
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         $this->last = $event instanceof ConnectionError ? $event : $this->last;
+ *
+ *         return $event;
  *     }
+ * };
+ * $factory = new ConnectionFactory(eventDispatcher: $log);
+ * try {
+ *     $factory->createConnection(new ConnectionParams('pdo_sqlite'))->executeQuery('SELEC 1');
+ * } catch (QueryException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($log->last?->sql === 'SELEC 1' && $log->last->exception === $refused);
+ * ```
  *
  * References: ADR-013 (connection events); SPEC-001 §2.3.
  *

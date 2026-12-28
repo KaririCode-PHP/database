@@ -18,7 +18,20 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     $unique = array_filter($inspector->listTableIndexes('users'), static fn(IndexMetadata $index): bool => $index->unique);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (email TEXT, city TEXT)');
+ * $connection->executeStatement('CREATE UNIQUE INDEX users_email ON users (email)');
+ *
+ * [$index] = (new SqliteSchemaInspector($connection))->listTableIndexes('users');
+ *
+ * assert($index->name === 'users_email' && $index->columns === ['email']);
+ * assert($index->unique && !$index->primary);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

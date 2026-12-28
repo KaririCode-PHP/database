@@ -28,8 +28,21 @@ use KaririCode\Database\ValueObject\ResultRow;
  *
  * Example:
  *
- *     $inspector = new SqliteSchemaInspector($connection);
- *     $keys = $inspector->listTableForeignKeys('order_items');
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement(
+ *     "CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'open')",
+ * );
+ * $inspector = new SqliteSchemaInspector($connection);
+ * [, $status] = $inspector->listTableColumns('orders');
+ *
+ * assert($inspector->listTableNames() === ['orders']);
+ * assert($status->name === 'status' && $status->default === 'open' && !$status->nullable);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

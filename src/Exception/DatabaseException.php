@@ -23,11 +23,22 @@ use KaririCode\Contract\Exception\ExceptionInterface;
  *
  * Example:
  *
- *     try {
- *         $connection->executeStatement($sql, $params);
- *     } catch (DatabaseException $e) {
- *         $logger->error($e->getMessage(), ['exception' => $e]);
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Exception\DatabaseException;
+ * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * try {
+ *     $connection->executeQuery('SELECT * FROM missing_table');
+ * } catch (DatabaseException $e) {   // any failure of this package
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused instanceof QueryException);
+ * ```
  *
  * References: Spec V4.3.3 §8.4 (families); ADR-004; SPEC-001 §12 (codes).
  *

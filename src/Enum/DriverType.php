@@ -17,7 +17,15 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $driver = (new ConnectionParams(driver: 'pdo_pgsql'))->driverType();   // DriverType::PdoPgsql
+ * ```php
+ * use KaririCode\Database\Enum\DriverType;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $params = new ConnectionParams(driver: 'pdo_pgsql');
+ *
+ * assert($params->driverType() === DriverType::PdoPgsql);
+ * assert(DriverType::tryFrom('oci8') === null);
+ * ```
  *
  * References: ADR-001; SPEC-001 §2.4.
  *

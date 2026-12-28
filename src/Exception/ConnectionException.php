@@ -24,7 +24,23 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * Example:
  *
- *     throw ConnectionException::connectionLost($pdoException);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
+ * use KaririCode\Database\Exception\ConnectionException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $params = new ConnectionParams('pdo_sqlite', database: '/no/such/directory/shop.db');
+ * try {
+ *     (new ConnectionFactory())->createConnection($params);
+ * } catch (ConnectionException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6010);
+ * assert((new TransientFailureRetryPolicy())->shouldRetry($refused, attempt: 1));
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-004; SPEC-001 §12 (codes 6010, 6011,
  * 6014, 6015).

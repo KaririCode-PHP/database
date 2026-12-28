@@ -18,9 +18,30 @@ use KaririCode\Database\Contract\DataStoreEvent;
  *
  * Example:
  *
- *     if ($event instanceof TransactionCommitted && $event->nestingLevel === 0) {
- *         $outbox->flush();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\TransactionCommitted;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $log = new class implements EventDispatcherInterface {
+ *     public array $levels = [];
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         if ($event instanceof TransactionCommitted) {
+ *             $this->levels[] = $event->nestingLevel;
+ *         }
+ *
+ *         return $event;
  *     }
+ * };
+ * $connection = (new ConnectionFactory(eventDispatcher: $log))
+ *     ->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->transactional(fn() => $connection->transactional(fn() => null));
+ *
+ * assert($log->levels === [1, 0]);   // 0: now the data is durable, send the e-mails
+ * ```
  *
  * References: ADR-005; ADR-013; SPEC-001 §2.3.
  *

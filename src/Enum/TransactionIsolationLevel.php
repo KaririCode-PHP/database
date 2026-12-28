@@ -17,7 +17,19 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $connection->setTransactionIsolation(TransactionIsolationLevel::RepeatableRead);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Enum\TransactionIsolationLevel;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ *
+ * // SQLite takes only READ UNCOMMITTED and SERIALIZABLE
+ * $connection->setTransactionIsolation(TransactionIsolationLevel::ReadUncommitted);
+ *
+ * assert($connection->transactionIsolation() === TransactionIsolationLevel::ReadUncommitted);
+ * assert(TransactionIsolationLevel::RepeatableRead->toSql() === 'REPEATABLE READ');
+ * ```
  *
  * References: SPEC-001 §4.2 (GAP-DB-04).
  *

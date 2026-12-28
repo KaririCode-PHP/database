@@ -30,10 +30,25 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $inserted = $connection->createQueryBuilder()
- *         ->insert('readings')
- *         ->bulkValues([['sensor' => 1, 'value' => 20.5], ['sensor' => 2, 'value' => 19.0, 'flag' => 'late']])
- *         ->executeStatement();   // 2; the first row gets flag NULL
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE readings (sensor INTEGER, value REAL, flag TEXT)');
+ *
+ * $inserted = $connection->createQueryBuilder()->insert('readings')->bulkValues([
+ *     ['sensor' => 1, 'value' => 20.5],
+ *     ['sensor' => 2, 'value' => 19.0, 'flag' => 'late'],   // the first row gets flag NULL
+ * ])->executeStatement();
+ *
+ * $query = $connection->createQueryBuilder()->select('sensor')->from('readings');
+ * $query->where('value > ' . $query->createNamedParameter(20));
+ *
+ * assert($inserted === 2);
+ * assert($query->sql() === 'SELECT sensor FROM readings WHERE value > :dcValue1');
+ * assert($query->executeQuery()->fetchFirstColumn() === [1]);
+ * ```
  *
  * References: ADR-009 (builder in the DBAL); ADR-012 (bulk insert,
  * GAP-DB-05); SPEC-001 §5.

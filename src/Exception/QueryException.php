@@ -24,11 +24,23 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * Example:
  *
- *     try {
- *         $connection->insert('users', ['email' => $email]);
- *     } catch (QueryException $e) {
- *         $taken = $e->getCode() === 6032;   // unique violation
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (email TEXT UNIQUE)');
+ * $connection->insert('users', ['email' => 'ana@example.com']);
+ * try {
+ *     $connection->insert('users', ['email' => 'ana@example.com']);
+ * } catch (QueryException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6032 && $refused->sqlState === '23000');
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-004; SPEC-001 §12 (codes 6030–6041,
  * 6102).

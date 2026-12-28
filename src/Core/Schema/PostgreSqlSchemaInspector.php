@@ -29,8 +29,21 @@ use KaririCode\Database\ValueObject\ResultRow;
  *
  * Example:
  *
- *     $inspector = new PostgreSqlSchemaInspector($connection);
- *     $exists = $inspector->tableExists('orders', 'billing');
+ * ```php
+ * // illustrative: needs a running PostgreSQL server
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(
+ *     new ConnectionParams('pdo_pgsql', host: 'db', port: 5432, database: 'shop', username: 'app'),
+ * );
+ * $inspector = new PostgreSqlSchemaInspector($connection);
+ *
+ * if ($inspector->tableExists('orders', 'billing')) {
+ *     $indexes = $inspector->listTableIndexes('orders', 'billing');
+ * }
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

@@ -27,7 +27,21 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * Example:
  *
- *     throw UnusableTlsOptionException::named('sslmode');
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Exception\UnusableTlsOptionException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $params = new ConnectionParams('pdo_pgsql', host: 'db', tlsCaFile: '/no/such/ca.pem');
+ * try {
+ *     (new ConnectionFactory())->createConnection($params);   // refused before connecting
+ * } catch (UnusableTlsOptionException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->option === 'tlsCaFile');
+ * ```
  *
  * References: Spec V4.8.1 §8.4; ADR-018; SPEC-001 §12 (code 6021).
  *

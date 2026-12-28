@@ -17,12 +17,25 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     $table = new TableMetadata(
- *         name: 'users',
- *         columns: $inspector->listTableColumns('users'),
- *         indexes: $inspector->listTableIndexes('users'),
- *         foreignKeys: $inspector->listTableForeignKeys('users'),
- *     );
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use KaririCode\Database\ValueObject\TableMetadata;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT)');
+ * $inspector = new SqliteSchemaInspector($connection);
+ *
+ * $table = new TableMetadata(
+ *     name: 'users',
+ *     columns: $inspector->listTableColumns('users'),
+ *     indexes: $inspector->listTableIndexes('users'),
+ *     foreignKeys: $inspector->listTableForeignKeys('users'),
+ * );
+ *
+ * assert(count($table->columns) === 2 && $table->foreignKeys === []);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

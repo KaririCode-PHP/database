@@ -28,7 +28,21 @@ use KaririCode\Database\Exception\ConfigurationException;
  *
  * Example:
  *
- *     $params = new ConnectionParams(driver: 'pdo_pgsql', host: 'db', port: 5432, database: 'shop', username: 'app', password: $secret, tlsCaFile: '/etc/ssl/db-ca.pem');
+ * ```php
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $params = new ConnectionParams(
+ *     driver: 'pdo_pgsql',
+ *     host: 'db.internal',
+ *     port: 5432,
+ *     database: 'shop',
+ *     username: 'app',
+ *     password: 's3cret',
+ * );
+ *
+ * assert($params->password === 's3cret');
+ * assert($params->__debugInfo()['password'] === '********');
+ * ```
  *
  * References: ADR-011 (DSN parser); ADR-018 (verified TLS); SPEC-001 §3.
  *

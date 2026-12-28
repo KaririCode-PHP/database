@@ -25,7 +25,21 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * Example:
  *
- *     throw TransactionException::noActiveTransaction();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Exception\TransactionException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * try {
+ *     $connection->commit();
+ * } catch (TransactionException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6060);   // no active transaction
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-005; SPEC-001 §12 (codes 6060–6063).
  *

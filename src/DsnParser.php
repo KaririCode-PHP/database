@@ -32,8 +32,15 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $params = (new DsnParser())->parse((string) getenv('DATABASE_URL'));
- *     $connection = (new ConnectionFactory())->createConnection($params);
+ * ```php
+ * use KaririCode\Database\DsnParser;
+ *
+ * $params = (new DsnParser())->parse('postgres://app:p%40ss@db.internal/shop');
+ *
+ * assert($params->driver === 'pdo_pgsql');
+ * assert($params->host === 'db.internal' && $params->port === 5432);
+ * assert($params->database === 'shop' && $params->password === 'p@ss');
+ * ```
  *
  * References: ADR-011 (DSN parser); ADR-018 (verified TLS); SPEC-001 §7.
  *

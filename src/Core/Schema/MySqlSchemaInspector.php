@@ -30,8 +30,21 @@ use KaririCode\Database\ValueObject\ResultRow;
  *
  * Example:
  *
- *     $inspector = new MySqlSchemaInspector($connection);
- *     $columns = $inspector->listTableColumns('orders');
+ * ```php
+ * // illustrative: needs a running MySQL or MariaDB server
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(
+ *     new ConnectionParams('pdo_mysql', host: 'db', database: 'shop', username: 'app'),
+ * );
+ * $inspector = new MySqlSchemaInspector($connection);
+ *
+ * foreach ($inspector->listTableColumns('orders') as $column) {
+ *     echo $column->name, ': ', $column->type, PHP_EOL;
+ * }
+ * ```
  *
  * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
  *

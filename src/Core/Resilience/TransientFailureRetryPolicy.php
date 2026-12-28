@@ -26,7 +26,19 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $retry = new RetryMiddleware(new TransientFailureRetryPolicy(maxAttempts: 5));
+ * ```php
+ * use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
+ * use KaririCode\Database\Exception\ConfigurationException;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $policy = new TransientFailureRetryPolicy(maxAttempts: 3, baseDelayMilliseconds: 100);
+ * $deadlock = QueryException::deadlock();
+ *
+ * assert($policy->shouldRetry($deadlock, attempt: 1));
+ * assert(!$policy->shouldRetry($deadlock, attempt: 3));
+ * assert(!$policy->shouldRetry(ConfigurationException::authenticationFailed(), attempt: 1));
+ * assert($policy->delayMilliseconds($deadlock, attempt: 2) <= 200);   // random, up to 100 * 2
+ * ```
  *
  * References: Spec V4.3.3 §31 (Contract\Resilience\RetryPolicy, contract
  * 2.10.0); Brooker (2015) on backoff and jitter.

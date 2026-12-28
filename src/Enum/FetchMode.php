@@ -17,12 +17,23 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $rows = match ($mode) {
- *         FetchMode::Associative => $result->fetchAllAssociative(),
- *         FetchMode::Numeric => $result->fetchAllNumeric(),
- *         FetchMode::FirstColumn => $result->fetchFirstColumn(),
- *         FetchMode::KeyValue => $result->fetchAllKeyValue(),
- *     };
+ * ```php
+ * use KaririCode\Database\Contract\Result;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Enum\FetchMode;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $export = static fn(Result $result, FetchMode $mode): array => match ($mode) {
+ *     FetchMode::Associative => $result->fetchAllAssociative(),
+ *     FetchMode::Numeric => $result->fetchAllNumeric(),
+ *     FetchMode::FirstColumn => $result->fetchFirstColumn(),
+ *     FetchMode::KeyValue => $result->fetchAllKeyValue(),
+ * };
+ * $result = $connection->executeQuery("SELECT 'BRL' AS code, 'Real' AS name");
+ *
+ * assert($export($result, FetchMode::KeyValue) === ['BRL' => 'Real']);
+ * ```
  *
  * References: SPEC-001 §2.4.
  *
