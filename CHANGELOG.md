@@ -56,6 +56,10 @@
 
 ### Security
 
+- The package declares ASVS 5.0 level 2, the minimum that Specification §22 asks
+  of it; it declared level 1. [SECURITY.md](SECURITY.md) goes through each
+  requirement of levels 1 and 2: what the package does, the test that shows it
+  and what is left to the application or the deployment.
 - A DSN stays out of the arguments of a stack trace, and `var_dump()` or
   `print_r()` of a `ConnectionRegistry` shows the names of its connections
   only. Both showed the password of the DSN (CWE-532).

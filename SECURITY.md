@@ -148,7 +148,7 @@ long they are kept is the configuration of the logger.
 
 ## ASVS 5.0 requirement map
 
-The target is level 2, which KaririCode Specification §22 asks of this package.
+The package declares level 2, which KaririCode Specification §22 asks of it.
 ASVS verifies applications, so the map goes through every requirement of levels
 1 and 2 and says what this package does about it, which test shows that, and
 what is left to the application or its deployment. Requirement texts:

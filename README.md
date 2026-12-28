@@ -5,7 +5,7 @@
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
-[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
 [![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
 
 Driver-agnostic SQL connections with read/write splitting, transactions, a middleware pipeline and a query builder.
@@ -320,13 +320,13 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 
 ## Conformance
 
-The package manifest still declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) records an earlier measured revision; it is not admission evidence for a new candidate. The current development target is [Specification 4.10.1](https://github.com/KaririCode-PHP/specification/tree/365d2b1a5f37f0fce8b7a4ce09591a8107ae6b1e). Section 22 requires ASVS level 2 for Database, so the present declaration fails that admission requirement. The level and Specification declaration are not advanced until the corresponding evidence is approved.
+The package manifest declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, the minimum that Section 22 of the Specification asks of Database (`composer.json`, `extra.kariricode`). [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) records an earlier measured revision; it is not admission evidence for a new candidate. The current development target is [Specification 4.10.1](https://github.com/KaririCode-PHP/specification/tree/365d2b1a5f37f0fce8b7a4ce09591a8107ae6b1e); the Specification declaration is not advanced until the corresponding evidence is approved.
 
 | Standard | Declared in `composer.json` |
 |---|---|
 | KaririCode Specification | 4.8.1 |
 | ARFA | 1.3, level 1 |
-| OWASP ASVS | 5.0, level 1 |
+| OWASP ASVS | 5.0, level 2 |
 | Error codes | 6000–6199 |
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
@@ -342,9 +342,9 @@ The quality gates run through the [admitted KaririCode DevKit 1.14.0](https://gi
 the configs committed at the root; the package has no `require-dev`,
 Docker or Makefile. CI verifies the signed tag, exact source, PHAR and bundle
 digests, and the attested official build before using the tool. The
-mandatory `spec:check` is evaluated after the independent development
-checks so the known declaration gap does not mask their evidence; it
-still fails the job if the Specification is not met.
+mandatory `spec:check` runs after the independent development checks, so a
+failure of it does not hide their evidence, and it fails the job if the
+Specification is not met.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
