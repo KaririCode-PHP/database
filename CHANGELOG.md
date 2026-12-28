@@ -19,6 +19,8 @@
 
 ### Changed
 
+- `devkit.lock` stays out of the installed package, as the other development
+  files do.
 - Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099
   cognitive complexity checks without weakening the existing thresholds.
   Remove the abandoned cognitive complexity tool from the engineering lock.
