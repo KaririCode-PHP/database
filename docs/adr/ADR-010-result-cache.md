@@ -30,6 +30,8 @@ Bridge: uses `kariricode/cache` when available, otherwise any PSR-6 `CacheItemPo
 
 ## Amendment — 2026-12-28: the default key knows the connection
 
+The store is a PSR-16 `CacheInterface` since 4.3.0 (ADR-015), not a PSR-6 pool.
+
 The default key held the SQL, the parameters and their types. Two connections
 that shared a store shared the entry too, whatever database, user or tenant they
 were opened for: with `TenancyMiddleware` on PostgreSQL 16, the second tenant

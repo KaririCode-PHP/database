@@ -189,7 +189,7 @@ final class PostgreSqlPlatform implements Platform
     #[\Override]
     public function maxPlaceholders(): int
     {
-        // Limite do libpq: PQ_QUERY_PARAM_MAX_LIMIT = 65535 (libpq-fe.h).
+        // The limit of libpq: PQ_QUERY_PARAM_MAX_LIMIT = 65535 (libpq-fe.h).
         return 65535;
     }
 
