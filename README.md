@@ -255,7 +255,9 @@ CI runs the server suites (`tests/Integration/Server`) against PostgreSQL 16 and
 ```bash
 export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pw@127.0.0.1:5432/test'
 export KARIRICODE_DATABASE_MYSQL_URL='mysql://user:pw@127.0.0.1:3306/test'
+eval "$(tools/ci/tls-servers.sh start)"   # TlsServerTest: servers with a certificate, in Docker
 composer test
+tools/ci/tls-servers.sh stop
 ```
 
 Without them those tests are skipped.

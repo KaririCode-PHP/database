@@ -102,6 +102,24 @@ abstract class ServerTestCase extends TestCase
         }
     }
 
+    /** The servers of the suite have no certificate of that authority, and CI's have none at all (ADR-018). */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anAuthorityLeavesNoFallbackToPlainText(): void
+    {
+        $this->expectRefusal(self::params(tlsCaFile: __FILE__), 6010);
+    }
+
+    /** PDO finds a persistent session by the connection string and the account, which on MySQL do not say how it travels. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function anAuthorityTakesNoPersistentSessionInPlainText(): void
+    {
+        self::assertTrue(self::connect(self::params(persistent: true))->ping());
+
+        $this->expectRefusal(self::params(tlsCaFile: __FILE__, persistent: true), 6010);
+    }
+
     #[Test]
     public function integrityViolationsKeepTheirMeaning(): void
     {
@@ -401,7 +419,7 @@ abstract class ServerTestCase extends TestCase
         );
     }
 
-    protected static function params(?string $password = null, ?string $database = null): ConnectionParams
+    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false): ConnectionParams
     {
         $url = getenv(static::urlVariable());
         if (!is_string($url) || $url === '') {
@@ -417,6 +435,8 @@ abstract class ServerTestCase extends TestCase
             username: $params->username,
             password: $password ?? $params->password,
             charset: $params->charset,
+            driverOptions: $persistent ? [\PDO::ATTR_PERSISTENT => true] : [],
+            tlsCaFile: $tlsCaFile,
         );
     }
 
@@ -469,7 +489,7 @@ abstract class ServerTestCase extends TestCase
         try {
             self::connect($params);
             self::fail('the server accepted the connection');
-        } catch (ConfigurationException $e) {
+        } catch (DatabaseException $e) {
             self::assertSame($code, $e->getCode());
             self::assertInstanceOf(\PDOException::class, $e->getPrevious());
         }
