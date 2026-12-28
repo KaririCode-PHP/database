@@ -7,6 +7,7 @@ namespace KaririCode\Database\Core\Schema;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ForeignKeyMetadata;
@@ -21,7 +22,9 @@ use KaririCode\Database\ValueObject\ResultRow;
  * sequence or identity is auto-increment.
  *
  * Preconditions: $schema defaults to current_schema(), the first schema of
- * the search path, so after TenancyMiddleware it is the tenant's.
+ * the search path, so after TenancyMiddleware it is the tenant's. One of
+ * more than 63 bytes, which the server would cut, is refused
+ * (ConfigurationException 6013).
  *
  * Thread-safety: holds a connection; not safe to share.
  *
@@ -45,7 +48,7 @@ use KaririCode\Database\ValueObject\ResultRow;
  * }
  * ```
  *
- * References: ADR-008; SPEC-001 §2.1.
+ * References: ADR-008; ADR-019; SPEC-001 §2.1 and §3.3.
  *
  * @see https://www.postgresql.org/docs/current/catalogs.html
  *
@@ -60,7 +63,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableNames(?string $schema = null): array
     {
-        $schemaName = $schema ?? $this->currentSchema();
+        $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
             "SELECT tablename FROM pg_tables WHERE schemaname = ? ORDER BY tablename",
             [$schemaName],
@@ -72,7 +75,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableColumns(string $table, ?string $schema = null): array
     {
-        $schemaName = $schema ?? $this->currentSchema();
+        $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
             "SELECT column_name, data_type, character_maximum_length, is_nullable,
                     column_default, is_identity,
@@ -104,7 +107,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableIndexes(string $table, ?string $schema = null): array
     {
-        $schemaName = $schema ?? $this->currentSchema();
+        $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
             "SELECT i.relname AS index_name, a.attname AS column_name,
                     ix.indisunique AS is_unique, ix.indisprimary AS is_primary
@@ -137,7 +140,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableForeignKeys(string $table, ?string $schema = null): array
     {
-        $schemaName = $schema ?? $this->currentSchema();
+        $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
             // constraint_column_usage has no position: joining through it crossed the columns
             // of a composite key (x, x, y, y). position_in_unique_constraint links each local
@@ -182,7 +185,7 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     #[\Override]
     public function tableExists(string $table, ?string $schema = null): bool
     {
-        $schemaName = $schema ?? $this->currentSchema();
+        $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
             "SELECT 1 FROM pg_tables WHERE schemaname = ? AND tablename = ? LIMIT 1",
             [$schemaName, $table],
@@ -206,9 +209,11 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
         return preg_match("/\\A'(.*)'::[a-z ]+(?:\\[\\])?\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
     }
 
-    /** The first schema of the search_path: with TenancyMiddleware it is the tenant's, not 'public'. */
-    private function currentSchema(): string
+    /** By default the first schema of the search_path: with TenancyMiddleware it is the tenant's, not 'public'. */
+    private function schemaName(?string $schema): string
     {
-        return ScalarValue::asString($this->connection->executeQuery('SELECT current_schema()')->fetchOne(), 'string');
+        return $schema === null
+            ? ScalarValue::asString($this->connection->executeQuery('SELECT current_schema()')->fetchOne(), 'string')
+            : PostgreSqlName::whole($schema);
     }
 }

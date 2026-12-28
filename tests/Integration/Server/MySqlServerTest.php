@@ -54,6 +54,21 @@ final class MySqlServerTest extends ServerTestCase
         (new ConnectionFactory([new TenancyMiddleware(static fn(): string => 'kc_missing')]))->createConnection(self::params());
     }
 
+    /** A name of more than 64 characters is an error of its own on both servers, whatever databases there are. */
+    #[Group('fail-closed')]
+    #[Test]
+    #[TestWith(['x'])]
+    #[TestWith(['é'], 'characters of two bytes')]
+    #[TestWith(['ế'], 'characters of three bytes')]
+    public function aTenantBeyondTheLimitOfTheServerGetsNoConnection(string $character): void
+    {
+        $factory = new ConnectionFactory([new TenancyMiddleware(static fn(): string => str_repeat($character, 65))]);
+        $cause = $this->failureOf(static fn(): mixed => $factory->createConnection(self::params()))?->getPrevious();
+
+        self::assertInstanceOf(\PDOException::class, $cause);
+        self::assertContains($cause->errorInfo[1] ?? null, [1059, 1102], 'an identifier that is too long, or an incorrect name');
+    }
+
     /** MySQL reads both after AND, as it does OR. */
     #[Group('fail-closed')]
     #[Test]

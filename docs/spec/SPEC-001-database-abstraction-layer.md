@@ -71,7 +71,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `setTransactionIsolationSql(TransactionIsolationLevel $level): string`; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
 - `getBooleanLiteral(bool $value): string`
 - `getAdvisoryLockSql(int $key): string`, `getTryAdvisoryLockSql(int $key): string`, `getReleaseAdvisoryLockSql(int $key): ?string`
-- `getSetSchemaPathSql(string $schema): string`
+- `getSetSchemaPathSql(string $schema): string`; on PostgreSQL a name that the server would take for another is refused (§3.3)
 - `supportsSavepoints()`, `supportsSchemas()`, `supportsReturning()`, `supportsAdvisoryLocks()`, `supportsCommonTableExpressions()`, `supportsJsonOperations()`, each `: bool`
 - `maxPlaceholders(): int` (MySQL, MariaDB and PostgreSQL 65535; SQLite 32766, and 999 before 3.32)
 
@@ -84,7 +84,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 
 **The rest:**
 - `TypeConverter`: `convertToDatabaseValue()`, `convertToPhpValue()`, `getSqlDeclaration()` (§2.4)
-- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema`
+- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3)
 - `DataStoreEvent`: the marker of every event (§2.3)
 
 ### §2.2 Types without a contract
@@ -180,6 +180,20 @@ A failure is an exception in every PDO error mode: `driverOptions` may set anoth
 | any of them, for a Unix socket or a `host` that could hide one | refused: libpq would ignore it | `tlsCaFile` fails to connect (6010) |
 | a value such as `disable`, `prefer` or `false` | no change | no change |
 | nothing | libpq's `prefer`: TLS if offered, server not checked | plain text |
+
+### §3.3 Names that choose the data
+
+The name of a schema or a database decides which rows a session reads. PostgreSQL takes some names for another one without an error: it uses the first 63 bytes only, and in a `search_path` it reads `$user` as the schema named after the account. Such a name is refused (6013) before anything is sent, so no session opens with it, and an open one keeps its schema (ADR-019):
+
+| Name | PostgreSQL | MySQL and MariaDB |
+|---|---|---|
+| the tenant of `TenancyMiddleware`, the argument of `getSetSchemaPathSql()` | refused: more than 63 bytes, and `$user` | the server refuses more than 64 characters (6030) |
+| `$schema` of `SchemaInspector` | refused: more than 63 bytes | compared whole |
+| `database` of `ConnectionParams` | refused: more than 63 bytes, and what the driver cannot carry: a NUL byte, `;`, `user=` and `password=` | refused: a NUL byte, and more than 192 bytes of UTF-8, where MySQL would cut it; the server refuses the others of more than 64 characters (6010) |
+
+- Bytes are counted, not characters: 31 characters of two bytes fit in 63, and 32 do not. With an empty `charset`, or another one than UTF-8, the middleware counts three for each byte that is not ASCII, the most that it can take on the server. `getSetSchemaPathSql()` and the inspector do not know the charset and take the name as UTF-8.
+- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered, nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a `database` in another `charset` than UTF-8 is not counted.
+- Left to the application: PostgreSQL also cuts the name of an account, where the password decides, and that of a table, so a table name that is made of a tenant's has to fit. MySQL reads a character beyond U+FFFF, such as an emoji, as `?` in a tenant and in a `database`; MariaDB refuses it.
 
 ## §4 Connection Layer
 
@@ -284,7 +298,7 @@ $parser = new DsnParser(['mariadb' => 'pdo_mysql', 'cockroach' => 'pdo_pgsql']);
 $params = $parser->parse('cockroach://user:pw@crdb:26257/mydb');
 ```
 
-The schemes are `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite` and the `pdo_*` names. User, password, options and the path of an SQLite file are percent-decoded once; the database name of a server is taken as written. A raw `#` in the DSN of a server is refused (6016).
+The schemes are `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite` and the `pdo_*` names. User, password, options and the path of an SQLite file are percent-decoded once; the database name of a server is taken as written, within the limits of §3.3. A raw `#` in the DSN of a server is refused (6016).
 
 What each driver reads of a DSN:
 
@@ -320,7 +334,7 @@ The events are readonly value objects that implement `DataStoreEvent`. `QueryExe
 | `Core/Connection/` | 7 | `ConnectionFactory`, `ConnectionRegistry`, `DefaultConnection`, `ObservedResult`, `ReadWriteConnection`, `ServerTransaction`, `TransactionBoundaries` |
 | `Core/Driver/` | 11 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`; `ExceptionConverter/` with the abstract one and one for each driver |
 | `Core/Middleware/` | 4 | `LoggingMiddleware`, `ProfilingMiddleware`, `RetryMiddleware`, `TenancyMiddleware` |
-| `Core/Platform/` | 3 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform` |
+| `Core/Platform/` | 4 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform`, `PostgreSqlName` |
 | `Core/Query/` | 4 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression`, `WholePredicate` |
 | `Core/Resilience/` | 1 | `TransientFailureRetryPolicy` |
 | `Core/Schema/` | 3 | an inspector for each database |

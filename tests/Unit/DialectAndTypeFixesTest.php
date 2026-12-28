@@ -10,6 +10,7 @@ use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
@@ -151,7 +152,7 @@ final class DialectAndTypeFixesTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{Driver, string}> */
+    /** @return iterable<string, array{0: Driver, 1: string, 2?: string}> the name, and the charset of the session */
     public static function namesADriverCannotCarry(): iterable
     {
         yield 'MySQL, a NUL byte' => [new PdoMySqlDriver(), "shop\0"];
@@ -159,19 +160,43 @@ final class DialectAndTypeFixesTest extends TestCase
         yield 'PostgreSQL, a semicolon' => [new PdoPgSqlDriver(), 'shop;eu'];
         yield 'PostgreSQL, a user' => [new PdoPgSqlDriver(), 'shop user='];
         yield 'PostgreSQL, a password' => [new PdoPgSqlDriver(), 'password=shop'];
+        yield 'PostgreSQL, 64 bytes' => [new PdoPgSqlDriver(), str_repeat('x', 64)];
+        yield 'PostgreSQL, 32 characters of two bytes' => [new PdoPgSqlDriver(), str_repeat('é', 32)];
+        yield 'MySQL, 65 characters of three bytes' => [new PdoMySqlDriver(), str_repeat('ế', 65)];
+        yield 'MySQL, 193 bytes' => [new PdoMySqlDriver(), str_repeat('ế', 64) . 'x', 'UTF8'];
     }
 
     /** PDO would cut or change the name, or leave the configured account out, and the server would open another session. */
     #[DataProvider('namesADriverCannotCarry')]
     #[Test]
     #[Group('fail-closed')]
-    public function ADatabaseNameTheDriverWouldChangeIsRefusedBeforeConnecting(Driver $driver, string $database): void
+    public function ADatabaseNameTheDriverWouldChangeIsRefusedBeforeConnecting(Driver $driver, string $database, string $charset = 'utf8mb4'): void
     {
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionCode(6013);
 
         // Nothing listens on port 1: a connection attempt would fail with 6010.
-        $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: $database));
+        $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: $database, charset: $charset));
+    }
+
+    /** @return iterable<string, array{0: Driver, 1: string, 2?: string}> the name, and the charset of the session */
+    public static function namesWithinTheLimitOfTheServer(): iterable
+    {
+        yield 'PostgreSQL, 63 bytes' => [new PdoPgSqlDriver(), str_repeat('x', 63)];
+        yield 'PostgreSQL, 63 bytes with characters of two' => [new PdoPgSqlDriver(), str_repeat('é', 31) . 'x'];
+        yield 'PostgreSQL, a name that is special as a schema only' => [new PdoPgSqlDriver(), '$user'];
+        yield 'MySQL, 64 characters of three bytes' => [new PdoMySqlDriver(), str_repeat('ế', 64)];
+        yield 'MySQL, the same in a charset that needs four' => [new PdoMySqlDriver(), str_repeat("\x81\x36\x83\x35", 64), 'gb18030'];
+    }
+
+    #[DataProvider('namesWithinTheLimitOfTheServer')]
+    #[Test]
+    public function ADatabaseNameWithinTheLimitReachesTheConnect(Driver $driver, string $database, string $charset = 'utf8mb4'): void
+    {
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionCode(6010);
+
+        $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: $database, charset: $charset));
     }
 
     private static function mySql(): MySqlPlatform

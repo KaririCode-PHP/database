@@ -9,6 +9,7 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -21,13 +22,17 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Preconditions: the resolver returns the tenant's schema or database
  * name, or null or '' for none, which leaves the session where the
  * configuration points; anything else, such as a numeric id, is refused
- * before the connect (ConfigurationException 6013). It runs on every
- * connect, so it must be cheap. A session keeps the tenant it was opened
- * for: open one for each, and put no pooler in between that shares a
- * session (PgBouncer's transaction mode). MySQL refuses a database that
- * does not exist; PostgreSQL does not, and the session then finds only the
- * tables of "public". It also uses the first 63 bytes of a name only, so
- * longer ones must differ in those.
+ * before the connect (ConfigurationException 6013). So is a name that
+ * PostgreSQL would take for another one: more than 63 bytes, or "$user".
+ * That is the limit of a standard build; a server that is built with
+ * another one is not covered. MySQL and MariaDB refuse a name of more than
+ * 64 characters themselves.
+ *
+ * The resolver runs on every connect, so it must be cheap. A session keeps
+ * the tenant it was opened for: open one for each, and put no pooler in
+ * between that shares a session (PgBouncer's transaction mode). MySQL
+ * refuses a database that does not exist; PostgreSQL does not, and the
+ * session then finds only the tables of "public".
  *
  * Persistent sessions: with PDO::ATTR_PERSISTENT in the driverOptions each
  * tenant has a pool of its own, so each process keeps one session for each
@@ -62,7 +67,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * assert($connection->ping());
  * ```
  *
- * References: ADR-002 (innermost, after Retry); SPEC-001 §2.1.
+ * References: ADR-002 (innermost, after Retry); ADR-019; SPEC-001 §3.3.
  *
  * @see https://www.postgresql.org/docs/current/ddl-schemas.html#DDL-SCHEMAS-PATH
  *
@@ -136,7 +141,7 @@ final class TenancyMiddleware implements Middleware
         $driver = $params->driverType()->value;
 
         return match (true) {
-            str_contains($driver, 'pgsql') => 'SET search_path TO ' . ($schema === null ? 'DEFAULT' : '"' . str_replace('"', '""', $schema) . '", public'),
+            str_contains($driver, 'pgsql') => 'SET search_path TO ' . ($schema === null ? 'DEFAULT' : PostgreSqlName::searchPath($schema, $params->charset)),
             str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? self::configuredDatabase($params)) . '`',
             default => null,
         };

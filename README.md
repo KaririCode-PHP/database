@@ -394,7 +394,7 @@ $factory = new ConnectionFactory([
 
 `ProfilingMiddleware` keeps every statement in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. For a middleware of your own, implement `Contract\Middleware`.
 
-`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
+`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). On PostgreSQL a name of more than 63 bytes, or `$user`, is refused before the connect (`ConfigurationException` 6013), because the server would open another schema ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
 
 ## Query builder
 
@@ -508,7 +508,7 @@ Without them those tests are skipped.
 | Cache      | 2     | Result cache profile and cached result    |
 | Query      | 4     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
-| Platform   | 3     | SQL dialect abstraction                   |
+| Platform   | 4     | SQL dialect abstraction                   |
 | Type       | 21    | PHP↔DB type conversion registry           |
 | Schema     | 3     | Read-only metadata introspection          |
 | ValueObject| 8     | Immutable configuration and metadata objects |
@@ -516,7 +516,7 @@ Without them those tests are skipped.
 | Event      | 6     | PSR-14 connection, query and transaction events |
 | Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **98** |                                          |
+| **Total**  | **100** |                                         |
 
 ## Ecosystem
 
@@ -538,7 +538,7 @@ Every exception implements `KaririCode\Database\Exception\DatabaseException` and
 | `QueryException` | `Runtime` | 6030–6041, 6102 | a statement failed: syntax 6030, unique 6032, foreign key 6033, not null 6034, deadlock 6035, lock timeout 6036, number of parameters 6037 |
 | `TransactionException` | `Runtime` | 6060–6063 | no active transaction, a refused commit or a lock not acquired |
 | `TypeConversionException` | `Runtime` | 6120 | a value is not one of its type |
-| `ConfigurationException` | `Configuration` | 6012, 6013, 6016–6020, 6121 | credentials, database name, DSN, connection name, charset, driver or type name |
+| `ConfigurationException` | `Configuration` | 6012, 6013, 6016–6020, 6121 | credentials, database or tenant name, DSN, connection name, charset, driver or type name |
 | `UnusableTlsOptionException` | `Configuration` | 6021 | a TLS option that the driver cannot apply |
 | `PlatformException` | `Configuration` | 6080–6084 | the database lacks the feature |
 | `SchemaException` | `Configuration`, and `NotFound` until 6.0.0 | 6100, 6101 | for schema tools built on this package, which does not throw it itself |
@@ -565,7 +565,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The exceptions are inputs that 5.1.1 took for something else and 5.2.0 refuses, for security or because the value came out wrong; [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them. The 25 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The exceptions are inputs that 5.1.1 took for something else and 5.2.0 refuses, for security or because the value came out wrong; [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them. The 26 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

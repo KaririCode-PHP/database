@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
+use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\UnusableTlsOptionException;
@@ -23,7 +24,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Preconditions: the host comes from configuration, since who sets it
  * chooses the server. The database name is sent as one quoted value,
  * whatever it holds; one with ";", a NUL byte, "user=" or "password=",
- * which pdo_pgsql cannot carry, is refused (ConfigurationException 6013).
+ * which pdo_pgsql cannot carry, is refused (ConfigurationException 6013),
+ * and so is one of more than 63 bytes, which the server would cut.
  * The charset may hold only letters, digits, "-" and "_" (6019); an empty
  * charset keeps the server's client_encoding. tlsCaFile, or the ssl*
  * options of libpq, ask for TLS (ADR-018); one the driver cannot apply is
@@ -117,7 +119,7 @@ final class PdoPgSqlDriver implements Driver
             throw ConfigurationException::databaseNotFound();
         }
 
-        return self::quoted($database);
+        return self::quoted(PostgreSqlName::whole($database));
     }
 
     /** They close the string: libpq keeps the last value of a parameter, so nothing before them can undo one. */

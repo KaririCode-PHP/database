@@ -19,11 +19,12 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Preconditions: the host comes from configuration, since who sets it
  * chooses the server. The database name is sent as one value, whatever it
- * holds; one with a NUL byte is refused (ConfigurationException 6013). The
+ * holds; one with a NUL byte or more than 192 bytes of UTF-8, which the
+ * driver or MySQL would cut, is refused (ConfigurationException 6013). The
  * charset may hold only letters, digits, "-" and "_" (6019), since it is
  * part of the DSN. tlsCaFile, or the ATTR_SSL_* attributes of pdo_mysql,
- * ask for TLS (ADR-018); an option that would be dropped is refused (6021),
- * and without any the session is in plain text.
+ * ask for TLS (ADR-018); an option that would be dropped is refused
+ * (6021), and without any the session is in plain text.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -57,6 +58,12 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  */
 final class PdoMySqlDriver implements Driver
 {
+    /**
+     * In UTF-8 the 64 characters that a name may have take no more bytes. MySQL cuts the name in a request to connect
+     * there, and what is left may be the name of another database; any other name that is too long it refuses itself.
+     */
+    private const int MAX_BYTES = 192;
+
     #[\Override]
     public function connect(ConnectionParams $params): DriverConnection
     {
@@ -68,7 +75,7 @@ final class PdoMySqlDriver implements Driver
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
             $params->host,
             $params->port,
-            self::databaseValue($params->database),
+            self::databaseValue($params->database, $params->charset),
             $params->charset,
         );
 
@@ -94,9 +101,11 @@ final class PdoMySqlDriver implements Driver
     }
 
     /** PDO ends a value at ";" and reads ";;" as the character; a NUL byte would cut the DSN short, charset included. */
-    private static function databaseValue(string $database): string
+    private static function databaseValue(string $database, string $charset): string
     {
-        if (str_contains($database, "\0")) {
+        $isCut = strlen($database) > self::MAX_BYTES && str_starts_with(strtolower($charset), 'utf8');
+
+        if ($isCut || str_contains($database, "\0")) {
             throw ConfigurationException::databaseNotFound();
         }
 

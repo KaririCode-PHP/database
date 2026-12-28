@@ -53,6 +53,65 @@ final class PostgreSqlServerTest extends ServerTestCase
         $this->connection->executeStatement('DROP SCHEMA "kc_tenant_a" CASCADE');
     }
 
+    #[Test]
+    #[TestWith([63, 'x'])]
+    #[TestWith([31, 'é'], 'characters of two bytes')]
+    public function aTenantWithTheLongestNameGetsItsSchema(int $times, string $character): void
+    {
+        self::assertSame('63', $this->connection->executeQuery('SHOW max_identifier_length')->fetchOne(), 'a server that is built with another limit is not covered');
+        $name = str_repeat($character, $times);
+        $this->connection->executeStatement("DROP SCHEMA IF EXISTS \"{$name}\" CASCADE");
+        $this->connection->executeStatement("CREATE SCHEMA \"{$name}\"");
+
+        $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $name)]))->createConnection(self::params());
+
+        self::assertSame($name, $this->sessionAndSchema($tenant)[1]);
+        self::assertSame([], (new PostgreSqlSchemaInspector($this->connection))->listTableNames($name));
+        $this->connection->executeStatement("DROP SCHEMA \"{$name}\"");
+    }
+
+    /** @return iterable<string, array{string, string}> the name, and the charset of the session */
+    public static function namesThatTheServerReplaces(): iterable
+    {
+        yield '64 bytes' => [str_repeat('x', 64), 'utf8mb4'];
+        yield '32 characters of two bytes' => [str_repeat('é', 32), 'utf8mb4'];
+        yield '32 characters that are 64 bytes on the server' => [str_repeat("\xE9", 32), 'LATIN1'];
+        yield 'the name of the account' => ['$user', 'utf8mb4'];
+    }
+
+    /** The server would take the schema of another name without an error, so it is not asked. */
+    #[DataProvider('namesThatTheServerReplaces')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNameThatTheServerWouldReplaceLeavesEachSessionInItsSchema(string $name, string $charset): void
+    {
+        $this->connection->executeStatement('DROP SCHEMA IF EXISTS kc_tenant_a CASCADE');
+        $this->connection->executeStatement('CREATE SCHEMA kc_tenant_a');
+
+        foreach ([false, true] as $persistent) {
+            $tenant = 'kc_tenant_a';
+            $factory = new ConnectionFactory([new TenancyMiddleware(static function () use (&$tenant): string {
+                return $tenant;
+            })]);
+            $params = self::params(persistent: $persistent, charset: $charset);
+            $open = $factory->createConnection($params);
+            $before = $this->sessionAndSchema($open);
+            self::assertSame('kc_tenant_a', $before[1]);
+
+            $tenant = $name;
+            self::assertSame(6013, $this->failureOf(static fn(): mixed => $factory->createConnection($params))?->getCode());
+            self::assertSame($before, $this->sessionAndSchema($open));
+
+            // A statement written by hand: the platform does not know the charset of the session.
+            if ($charset === 'utf8mb4') {
+                self::assertSame(6013, $this->failureOf(static fn(): mixed => $open->executeStatement($open->platform->getSetSchemaPathSql($name)))?->getCode());
+                self::assertSame($before, $this->sessionAndSchema($open));
+            }
+        }
+
+        $this->connection->executeStatement('DROP SCHEMA kc_tenant_a CASCADE');
+    }
+
     /** The two sessions differ in their search path only: the SQL, the user and the store are the same, and both are open at once. */
     #[Group('fail-closed')]
     #[Test]

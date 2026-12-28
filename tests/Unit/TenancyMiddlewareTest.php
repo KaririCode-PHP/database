@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Unit;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TypeConversionException;
@@ -19,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 
 /** What a session runs when it opens for a tenant; the servers' side is in tests/Integration/Server. */
 #[CoversClass(TenancyMiddleware::class)]
+#[CoversClass(PostgreSqlName::class)]
 final class TenancyMiddlewareTest extends TestCase
 {
     /** @return iterable<string, array{string, ?string, list<string>}> */
@@ -31,6 +33,8 @@ final class TenancyMiddlewareTest extends TestCase
         yield 'SQLite has no schemas' => ['pdo_sqlite', 'acme', []];
         yield 'no tenant' => ['pdo_pgsql', null, []];
         yield 'an empty tenant' => ['pdo_mysql', '', []];
+        yield 'MySQL refuses a long name itself' => ['pdo_mysql', str_repeat('x', 65), ['USE `' . str_repeat('x', 65) . '`']];
+        yield 'a name without a meaning of its own on MySQL' => ['pdo_mysql', '$user', ['USE `$user`']];
     }
 
     /** @param list<string> $statements */
@@ -190,6 +194,58 @@ final class TenancyMiddlewareTest extends TestCase
             self::assertSame(6013, $e->getCode());
             self::assertInstanceOf(TypeConversionException::class, $e->getPrevious());
             self::assertSame(get_debug_type($tenant), $e->getPrevious()->phpType);
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> the tenant, and the charset of the session */
+    public static function namesThatPostgreSqlTakesAsWritten(): iterable
+    {
+        yield '63 bytes' => [str_repeat('x', 63), 'utf8mb4'];
+        yield '63 bytes with characters of two' => [str_repeat('é', 31) . 'x', 'UTF-8'];
+        yield 'the other name that PostgreSQL has for UTF-8' => [str_repeat('é', 31) . 'x', 'Unicode'];
+        yield 'a quote counts once' => [str_repeat('x', 62) . '"', 'utf8'];
+        yield 'the name of the account in capitals' => ['$USER', 'utf8mb4'];
+        yield '63 bytes in another charset' => [str_repeat('x', 63), 'LATIN1'];
+        yield '21 characters that may take three bytes each' => [str_repeat("\xE9", 21), 'LATIN1'];
+    }
+
+    #[DataProvider('namesThatPostgreSqlTakesAsWritten')]
+    #[Test]
+    public function aNameWithinTheLimitOfPostgreSqlIsSentWhole(string $tenant, string $charset): void
+    {
+        $session = $this->createMock(DriverConnection::class);
+        $session->expects(self::once())->method('exec')->with('SET search_path TO "' . str_replace('"', '""', $tenant) . '", public')->willReturn(0);
+
+        self::assertSame($session, $this->middleware($tenant)->wrap($this->driver($session))->connect(new ConnectionParams(driver: 'pdo_pgsql', charset: $charset)));
+    }
+
+    /** @return iterable<string, array{string, string}> the tenant, and the charset of the session */
+    public static function namesThatPostgreSqlReplaces(): iterable
+    {
+        yield '64 bytes' => [str_repeat('x', 64), 'utf8mb4'];
+        yield '32 characters of two bytes' => [str_repeat('é', 32), 'utf8mb4'];
+        yield '22 characters that may take three bytes each' => [str_repeat("\xE9", 22), 'LATIN1'];
+        yield 'the same without a charset' => [str_repeat("\xE9", 22), ''];
+        yield 'the name of the account' => ['$user', 'utf8mb4'];
+    }
+
+    /** The server would open another schema, so no session is asked for: not a new one, nor the persistent one of a pool. */
+    #[DataProvider('namesThatPostgreSqlReplaces')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNameThatPostgreSqlWouldReplaceOpensNoSession(string $tenant, string $charset): void
+    {
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::never())->method('connect');
+
+        foreach ([false, true] as $persistent) {
+            try {
+                $this->middleware($tenant)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_pgsql', charset: $charset, driverOptions: [\PDO::ATTR_PERSISTENT => $persistent]));
+                self::fail('the session opened');
+            } catch (ConfigurationException $e) {
+                self::assertSame(6013, $e->getCode());
+                self::assertStringStartsWith('PostgreSQL ', (string) $e->getPrevious()?->getMessage(), 'the reason');
+            }
         }
     }
 

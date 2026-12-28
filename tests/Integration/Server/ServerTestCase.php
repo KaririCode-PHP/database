@@ -650,7 +650,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     /** @param array<int, mixed> $driverOptions */
-    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false, array $driverOptions = []): ConnectionParams
+    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false, array $driverOptions = [], ?string $charset = null): ConnectionParams
     {
         $url = getenv(static::urlVariable());
         if (!is_string($url) || $url === '') {
@@ -665,7 +665,7 @@ abstract class ServerTestCase extends TestCase
             database: $database ?? $params->database,
             username: $params->username,
             password: $password ?? $params->password,
-            charset: $params->charset,
+            charset: $charset ?? $params->charset,
             driverOptions: $persistent ? [\PDO::ATTR_PERSISTENT => true] : $driverOptions,
             tlsCaFile: $tlsCaFile,
         );

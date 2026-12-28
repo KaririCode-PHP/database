@@ -15,7 +15,8 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  *
  * Preconditions: the user can read the catalog (information_schema,
  * pg_catalog or PRAGMA); $schema defaults to the current database or
- * search path.
+ * search path, and one that PostgreSQL would cut is refused
+ * (ConfigurationException 6013).
  *
  * Thread-safety: holds a connection; not safe to share.
  *
@@ -40,7 +41,7 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  * assert($inspector->listTableColumns('migrations')[0]->name === 'version');
  * ```
  *
- * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
+ * References: ADR-008 (read-only inspector); SPEC-001 §2.1 and §3.3.
  *
  * @see https://www.postgresql.org/docs/current/information-schema.html
  *

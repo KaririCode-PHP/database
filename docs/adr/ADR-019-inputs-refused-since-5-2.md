@@ -27,6 +27,7 @@ For security:
 | `sslpassword` | a stack trace of PHP would show it | 6021 (ADR-018) |
 | a raw `#` in the DSN of a server | what follows it was lost, a request for TLS too | 6016 (ADR-018) |
 | a `database` with a NUL byte and, on PostgreSQL, with `;`, `user=` or `password=` | the driver cannot carry it as one name | 6013 ([SECURITY.md](../../SECURITY.md#what-it-accepts)) |
+| on PostgreSQL a tenant, a schema or a `database` of more than 63 bytes, and a tenant or schema `$user`; on MySQL and MariaDB a `database` of more than 192 bytes of UTF-8 | the server takes it for another name | 6013 (SPEC-001 §3.3) |
 | a tenant that is no string | it was read as no tenant | 6013 (ADR-002) |
 | a persistent session of MySQL with neither a tenant nor a `database` | nothing can take it back from where it was left | 6013 (ADR-002) |
 | a `charset` that is a list or ends with a line break | it is no name | 6019 ([SECURITY.md](../../SECURITY.md#what-it-accepts)) |

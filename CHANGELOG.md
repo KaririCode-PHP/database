@@ -52,14 +52,15 @@ This version refuses some inputs that 5.1.1 took for something else;
 - **DSN:** a raw `#` in the DSN of a server is refused (6016). Write it `%23` in the
   user, the password or an option.
 - **Database names:** `database` holds a name only, so parameters of the driver no
-  longer fit in it.
+  longer fit in it. On PostgreSQL it has at most 63 bytes, as *Security* says.
 - **Query builder:** beside other conditions, one with an `OR` of its own applies as a
   whole, so such a query may give fewer rows and change fewer. One that needs the wider
   meaning says it with `orWhere()`.
 - **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a
-  numeric id (6013). Null and an empty string still mean no tenant. With
-  `PDO::ATTR_PERSISTENT` each PHP process keeps a session for each tenant that it
-  served, so check the connection limit of the server.
+  numeric id (6013). Null and an empty string still mean no tenant. On PostgreSQL it
+  refuses a name of more than 63 bytes, and `$user`: *Security* says which name to
+  configure instead. With `PDO::ATTR_PERSISTENT` each PHP process keeps a session for
+  each tenant that it served, so check the connection limit of the server.
 
 ### Security
 
@@ -79,6 +80,17 @@ This version refuses some inputs that 5.1.1 took for something else;
 - A persistent MySQL session over TLS is never one that was opened in plain text.
 - `ConnectionParams::$database` reaches the server as one name, or is refused before
   the connect (6013).
+- On PostgreSQL a session opens the schema and the database that it was given by name,
+  or none. A name that the server would not take as written is refused before anything
+  is sent (6013), and an open session keeps its schema: a tenant of
+  `TenancyMiddleware`, a schema or a `database` of more than 63 bytes, and a tenant or
+  schema `$user`. Before you update an application that has such a name, run
+  `SELECT current_schema(), current_database()` in a session of that tenant, and
+  configure the names that it answers. When two tenants get the same answer, give each a
+  schema of its own first. On MySQL and MariaDB a `database` of more than 192 bytes of
+  UTF-8 is refused; `SELECT DATABASE()` tells its name there
+  ([ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md),
+  [SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)).
 - With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens
   without a tenant goes back to the configured schema or database; one of MySQL that
   has neither is refused before the connect (6013,
@@ -145,7 +157,7 @@ This version refuses some inputs that 5.1.1 took for something else;
   version refuses as exceptions to the promise of *Compatibility* (Specification 4.8.1
   §32.3).
 - [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
-  come from, and that PostgreSQL uses its first 63 bytes only.
+  come from, and which names the application checks itself.
 - The README opens with what the library is for, its use cases and its feature
   families, with a table to choose the database (Specification 4.11.0 §17.2,
   E-101). *Limits* now names the routing of replicas, the missing reconnect, where to
