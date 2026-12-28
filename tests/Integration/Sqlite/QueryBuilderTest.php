@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Enum\UnionType;
+use KaririCode\Database\Tests\Support\HostileValues;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class QueryBuilderTest extends TestCase
 {
+    use HostileValues;
+
     private \KaririCode\Database\Core\Connection\DefaultConnection $c;
 
     protected function setUp(): void
@@ -79,5 +84,13 @@ final class QueryBuilderTest extends TestCase
         self::assertSame(1, $this->c->update('t', ['name' => 'z'], ['id' => 3]));
         self::assertSame('z', $this->c->executeQuery('SELECT name FROM t WHERE id = 3')->fetchOne());
         self::assertSame(1, $this->c->delete('t', ['id' => 3]));
+    }
+
+    #[DataProvider('valuesThatReadAsSql')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueIsDataWhateverItHolds(string $value): void
+    {
+        self::assertIsData($this->c, $value);
     }
 }

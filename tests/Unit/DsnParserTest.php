@@ -56,16 +56,26 @@ final class DsnParserTest extends TestCase
     #[Test]
     public function sqliteReadsItsQueryString(): void
     {
-        $params = (new DsnParser())->parse('sqlite:////var/lib/app/app.db?charset=utf8&mode=ro&1=numeric-key');
+        $params = (new DsnParser())->parse('sqlite:////var/lib/app/app.db?charset=utf8&mode=ro&1=numeric-key&label=a?b');
 
         self::assertSame(['pdo_sqlite', '/var/lib/app/app.db', 0, 'utf8'], [$params->driver, $params->database, $params->port, $params->charset]);
-        self::assertSame(['charset' => 'utf8', 'mode' => 'ro'], $params->options, 'only named options are kept');
+        self::assertSame(['charset' => 'utf8', 'mode' => 'ro', 'label' => 'a?b'], $params->options, 'only named options are kept, and the first "?" alone ends the path');
     }
 
     #[Test]
     public function APercentEncodedSqlitePathIsDecoded(): void
     {
         self::assertSame('/srv/my data/app.db', (new DsnParser())->parse('sqlite:////srv/my%20data/app.db')->database);
+    }
+
+    /** "%2540" is the text "%40", not "@": a second decoding would send another name or password. */
+    #[Test]
+    public function eachPartIsDecodedOnce(): void
+    {
+        $params = (new DsnParser())->parse('pgsql://' . 'app%2540ops:p%2525w@db/shop?tls_ca_file=%252Fca.pem');
+
+        self::assertSame(['app%40ops', 'p%25w', '%2Fca.pem'], [$params->username, $params->password, $params->tlsCaFile]);
+        self::assertSame('/srv/my%20data.db', (new DsnParser())->parse('sqlite:////srv/my%2520data.db')->database);
     }
 
     /** @return iterable<string, array{string, int}> */

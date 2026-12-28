@@ -103,6 +103,15 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertSame('fixed', (new CacheProfile(key: 'fixed'))->generateCacheKey('SELECT 1', [], []));
     }
 
+    /** A store that speaks a line protocol, such as memcached, reads a line break in a key as a new command. */
+    #[Test]
+    public function theDefaultCacheKeyIsHexadecimalWhateverTheQueryHolds(): void
+    {
+        $key = (new CacheProfile())->generateCacheKey("SELECT ?\r\nflush_all\r\n", ["\r\nset x 0 0 1\r\n", "\0\xff"], []);
+
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $key);
+    }
+
     #[Test]
     public function cachedResultReturnsOnlyTheRowsNotYetFetched(): void
     {
@@ -124,6 +133,14 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertFalse($index->unique);
         self::assertFalse($index->primary);
         self::assertSame(3306, (new ConnectionParams(driver: 'pdo_mysql'))->port);
+    }
+
+    #[Test]
+    public function theParametersNameNoDefaultAccount(): void
+    {
+        $params = new ConnectionParams(driver: 'pdo_mysql');
+
+        self::assertSame(['', ''], [$params->username, $params->password]);
     }
 
     /** @return iterable<string, array{\Closure(\Throwable): \Throwable, int}> */

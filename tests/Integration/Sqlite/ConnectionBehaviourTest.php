@@ -102,6 +102,18 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertLessThan(self::MAX_PLAUSIBLE_MS, $statement['duration_ms']);
     }
 
+    /** The message is fixed, so data cannot forge a line of the log: escaping the context is the formatter's. */
+    #[Test]
+    public function theMessageOfARecordHoldsNoData(): void
+    {
+        $logger = new RecordingLogger();
+        $connection = Sqlite::connection([new LoggingMiddleware($logger)]);
+        $connection->executeQuery("SELECT 1 /*\n[error] forged */");
+        $connection->executeStatement("CREATE TABLE t (id INTEGER) /*\n[error] forged */");
+
+        self::assertSame(['Database connection established.', 'Statement executed.'], array_values(array_unique(array_column($logger->records, 1))));
+    }
+
     /** A refused certificate arrives the same way (Server\TlsServerTest). */
     #[Test]
     public function theLoggerSeesARefusedConnectionButNotThePassword(): void
@@ -218,6 +230,20 @@ final class ConnectionBehaviourTest extends TestCase
 
         self::assertCount(1, $own->items);
         self::assertSame([], $default->items);
+    }
+
+    #[Test]
+    public function onlyACachedQueryReachesTheStore(): void
+    {
+        $cache = new ArrayCache();
+        $connection = self::connectionWithCache($cache);
+
+        $connection->executeQuery('SELECT 7 AS n')->fetchAllAssociative();
+        $connection->createQueryBuilder()->select('7')->from('(SELECT 1)')->executeQuery()->fetchOne();
+        self::assertSame([], $cache->items);
+
+        $connection->executeCacheQuery('SELECT 7 AS n', [], [], new CacheProfile());
+        self::assertCount(1, $cache->items);
     }
 
     #[Test]

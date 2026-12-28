@@ -15,6 +15,7 @@ use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Contract\SchemaInspector;
+use KaririCode\Database\Tests\Support\HostileValues;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -34,6 +35,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  */
 abstract class ServerTestCase extends TestCase
 {
+    use HostileValues;
     use TypeRoundTrip;
 
     protected DefaultConnection $connection;
@@ -137,6 +139,14 @@ abstract class ServerTestCase extends TestCase
     {
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELEC 1')->fetchOne());
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELECT * FROM kc_missing_table')->fetchOne());
+    }
+
+    #[DataProvider('valuesThatReadAsSql')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueIsDataWhateverItHolds(string $value): void
+    {
+        self::assertIsData($this->connection, $value);
     }
 
     #[Test]
