@@ -21,6 +21,7 @@ use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
@@ -44,6 +45,7 @@ use Psr\Log\LogLevel;
 #[CoversClass(DefaultConnection::class)]
 #[CoversClass(ConnectionFactory::class)]
 #[CoversClass(LoggingMiddleware::class)]
+#[CoversClass(ProfilingMiddleware::class)]
 #[CoversClass(PdoStatement::class)]
 #[CoversClass(PdoConnection::class)]
 #[CoversClass(PdoSqliteDriver::class)]
@@ -149,19 +151,22 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(3, self::lastStatementLog($logger, 'SELECT ?, ?, ?')['parameter_count']);
     }
 
-    #[Test]
-    public function bindingWithoutATypeBindsAString(): void
+    /** @return iterable<string, array{Driver}> */
+    public static function sqliteDrivers(): iterable
     {
-        $logged = (new LoggingMiddleware(new RecordingLogger()))->wrap(new PdoSqliteDriver())
-            ->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))
-            ->prepare('SELECT typeof(?)');
-        $logged->bindValue(1, 5);
+        yield 'alone' => [new PdoSqliteDriver()];
+        yield 'with logging' => [(new LoggingMiddleware(new RecordingLogger()))->wrap(new PdoSqliteDriver())];
+        yield 'with profiling' => [(new ProfilingMiddleware())->wrap(new PdoSqliteDriver())];
+    }
 
-        $plain = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))->prepare('SELECT typeof(?)');
-        $plain->bindValue(1, 5);
+    #[DataProvider('sqliteDrivers')]
+    #[Test]
+    public function bindingWithoutATypeBindsAString(Driver $driver): void
+    {
+        $statement = $driver->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))->prepare('SELECT typeof(?)');
+        $statement->bindValue(1, 5);
 
-        self::assertSame('text', $logged->execute()->fetchOne());
-        self::assertSame('text', $plain->execute()->fetchOne());
+        self::assertSame('text', $statement->execute()->fetchOne());
     }
 
     /** @return iterable<string, array{mixed, int, string}> */
