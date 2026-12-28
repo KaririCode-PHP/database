@@ -156,9 +156,11 @@ final class DialectAndTypeFixesTest extends TestCase
         yield 'MySQL, a NUL byte' => [new PdoMySqlDriver(), "shop\0"];
         yield 'PostgreSQL, a NUL byte' => [new PdoPgSqlDriver(), "shop\0"];
         yield 'PostgreSQL, a semicolon' => [new PdoPgSqlDriver(), 'shop;eu'];
+        yield 'PostgreSQL, a user' => [new PdoPgSqlDriver(), 'shop user='];
+        yield 'PostgreSQL, a password' => [new PdoPgSqlDriver(), 'password=shop'];
     }
 
-    /** PDO would cut or change the name, and the server would open another database. */
+    /** PDO would cut or change the name, or leave the configured account out, and the server would open another session. */
     #[DataProvider('namesADriverCannotCarry')]
     #[Test]
     #[Group('fail-closed')]

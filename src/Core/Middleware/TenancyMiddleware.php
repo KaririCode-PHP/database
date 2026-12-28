@@ -9,6 +9,8 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -18,7 +20,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Preconditions: the resolver returns the tenant's schema or database
  * name, or null or '' for none, which leaves the session where the
- * configuration points. It runs on every connect, so it must be cheap. A
+ * configuration points; anything else, such as a numeric id, is refused
+ * before the connect (ConfigurationException 6013). It runs on every
+ * connect, so it must be cheap. A
  * session keeps the tenant it was opened for: open one for each, and put
  * no pooler in between that shares a session (PgBouncer's transaction
  * mode). MySQL refuses a database that does not exist; PostgreSQL does
@@ -46,12 +50,24 @@ final class TenancyMiddleware implements Middleware
         private readonly \Closure $schemaResolver,
     ) {}
 
-    /** The schema of the current tenant, or null without one. */
+    /**
+     * The schema of the current tenant, or null without one.
+     *
+     * @throws ConfigurationException 6013, when the resolver returns no string: read as "no tenant", it would open the configured schema
+     */
     public function schema(): ?string
     {
-        $schema = ($this->schemaResolver)();
+        return self::nameOrNone(($this->schemaResolver)());
+    }
 
-        return is_string($schema) && $schema !== '' ? $schema : null;
+    /** The docblock of the constructor names the type of the resolver, and PHP does not check it. */
+    private static function nameOrNone(mixed $schema): ?string
+    {
+        return match (true) {
+            $schema === null, $schema === '' => null,
+            is_string($schema) => $schema,
+            default => throw ConfigurationException::databaseNotFound(TypeConversionException::conversionFailed(phpType: get_debug_type($schema), dbType: 'string')),
+        };
     }
 
     #[\Override]
@@ -67,8 +83,8 @@ final class TenancyMiddleware implements Middleware
             #[\Override]
             public function connect(ConnectionParams $params): DriverConnection
             {
-                $conn = $this->inner->connect($params);
                 $sql = ($this->statement)($params);
+                $conn = $this->inner->connect($params);
 
                 if ($sql !== null) {
                     $conn->exec($sql);

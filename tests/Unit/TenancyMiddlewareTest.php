@@ -7,7 +7,9 @@ namespace KaririCode\Database\Tests\Unit;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
+use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -78,6 +80,37 @@ final class TenancyMiddlewareTest extends TestCase
 
         $this->middleware(null)->wrap($this->driver($session))->connect(new ConnectionParams(driver: $driver, database: 'shop`s', driverOptions: [\PDO::ATTR_PERSISTENT => $persistent]));
         self::assertSame($statements, $executed);
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function tenantsThatAreNoName(): iterable
+    {
+        yield 'a number' => [7];
+        yield 'zero' => [0];
+        yield 'false' => [false];
+        yield 'a list' => [['acme']];
+        yield 'an object' => [new \ArrayObject()];
+    }
+
+    /** Read as "no tenant", it opened the session in the schema of the configuration. */
+    #[DataProvider('tenantsThatAreNoName')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aTenantThatIsNoNameOpensNoSession(mixed $tenant): void
+    {
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::never())->method('connect');
+        // Through the reflection the closure has no declared type, as the one of an application without static analysis.
+        $resolver = (new \ReflectionFunction(static fn(): mixed => $tenant))->getClosure();
+
+        try {
+            (new TenancyMiddleware($resolver))->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_pgsql'));
+            self::fail('the session opened');
+        } catch (ConfigurationException $e) {
+            self::assertSame(6013, $e->getCode());
+            self::assertInstanceOf(TypeConversionException::class, $e->getPrevious());
+            self::assertSame(get_debug_type($tenant), $e->getPrevious()->phpType);
+        }
     }
 
     #[Group('fail-closed')]

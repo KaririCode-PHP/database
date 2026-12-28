@@ -10,6 +10,7 @@ use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConver
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\UnusableTlsOptionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -21,12 +22,13 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Preconditions: the host comes from configuration, since who sets it
  * chooses the server. The database name is sent as one quoted value,
- * whatever it holds; one with ";" or a NUL byte, which pdo_pgsql cannot
- * carry, is refused (ConfigurationException 6013). The charset may hold
- * only letters, digits, "-" and "_" (6019); an empty charset keeps the
- * server's client_encoding. tlsCaFile, or the ssl* options of libpq, ask
- * for TLS (ADR-018); one the driver cannot apply is refused (6021), and
- * without any libpq decides (sslmode prefer), which verifies nothing.
+ * whatever it holds; one with ";", a NUL byte, "user=" or "password=",
+ * which pdo_pgsql cannot carry, is refused (ConfigurationException 6013).
+ * The charset may hold only letters, digits, "-" and "_" (6019); an empty
+ * charset keeps the server's client_encoding. tlsCaFile, or the ssl*
+ * options of libpq, ask for TLS (ADR-018); one the driver cannot apply is
+ * refused (6021), and without any libpq decides (sslmode prefer), which
+ * verifies nothing.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -49,6 +51,13 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  */
 final class PdoPgSqlDriver implements Driver
 {
+    /**
+     * pdo_pgsql turns every ";" into a space, quoted or not, a NUL byte ends
+     * the string, and where it finds "user=" or "password=", quoted or not,
+     * it leaves the configured one out.
+     */
+    private const string NOT_CARRIED = '/[;\0]|user=|password=/';
+
     #[\Override]
     public function connect(ConnectionParams $params): DriverConnection
     {
@@ -88,14 +97,10 @@ final class PdoPgSqlDriver implements Driver
         }
     }
 
-    /**
-     * The name quoted for libpq, so that a space does not start another
-     * parameter. pdo_pgsql turns every ";" into a space, quoted or not, and
-     * a NUL byte ends the string: the server would get another name.
-     */
+    /** The name quoted for libpq, so that a space does not start another parameter. */
     private static function databaseValue(string $database): string
     {
-        if (strpbrk($database, ";\0") !== false) {
+        if (preg_match(self::NOT_CARRIED, $database) === 1) {
             throw ConfigurationException::databaseNotFound();
         }
 
@@ -108,6 +113,10 @@ final class PdoPgSqlDriver implements Driver
         $parameters = '';
 
         foreach (TlsOptions::forPostgreSql($params) as $name => $value) {
+            if (preg_match(self::NOT_CARRIED, $value) === 1) {
+                throw UnusableTlsOptionException::named($name);
+            }
+
             $parameters .= ";{$name}=" . self::quoted($value);
         }
 

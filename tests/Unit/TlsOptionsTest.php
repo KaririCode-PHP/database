@@ -149,6 +149,9 @@ final class TlsOptionsTest extends TestCase
             yield 'PostgreSQL, ' . json_encode($name) => [new PdoPgSqlDriver(), self::unreachable(options: [$name => $value]), $name];
         }
 
+        yield 'PostgreSQL, a path that leaves the account out' => [new PdoPgSqlDriver(), self::unreachable(options: ['sslcert' => '/srv/user=app/c.pem']), 'sslcert'];
+        yield 'PostgreSQL, a path that would change' => [new PdoPgSqlDriver(), self::unreachable(options: ['sslkey' => '/srv/a;b.pem']), 'sslkey'];
+
         foreach (['MySQL' => new PdoMySqlDriver(), 'PostgreSQL' => new PdoPgSqlDriver()] as $server => $driver) {
             yield "{$server}, a missing authority" => [$driver, self::unreachable(caFile: __DIR__ . '/missing.pem'), 'tlsCaFile'];
             yield "{$server}, an empty authority" => [$driver, self::unreachable(caFile: ''), 'tlsCaFile'];

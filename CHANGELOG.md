@@ -98,9 +98,13 @@
   space on PostgreSQL, ended the name and added parameters to the driver's
   string, so a name taken from a tenant's record could open another database
   or choose the server: `missing;dbname=shop` opened `shop`. A name that PDO
-  cannot carry is refused before connecting (6013). **Upgrade note:** driver
+  cannot carry, on PostgreSQL also one with `user=` or `password=`, is refused
+  before connecting (6013). **Upgrade note:** driver
   parameters no longer fit in `database`; `host` is unchanged and comes from
   configuration.
+- `TenancyMiddleware` refuses a tenant that is no string, such as a numeric id
+  (6013). It opened the session in the configured schema. Null and an empty string
+  still mean no tenant.
 - `TenancyMiddleware` sends a persistent session (`PDO::ATTR_PERSISTENT`) that
   opens without a tenant back to the configured schema or database. PDO hands
   such a session over as the last request left it, so it read the tables of that
