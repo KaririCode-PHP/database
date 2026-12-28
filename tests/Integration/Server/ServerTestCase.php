@@ -490,6 +490,26 @@ abstract class ServerTestCase extends TestCase
         self::assertTypeRoundTrips($this->connection, $this->connection->platform, $type, $value);
     }
 
+    /** driverOptions replace the defaults, the error mode too: PDO then answers false and throws nothing. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aFailedWriteUndoesTheWholeTransactionWhenPdoIsSilent(): void
+    {
+        $this->createTables();
+        $silent = self::connect(self::params(driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+        $silent->insert('kc_parent', ['code' => 'kept']);
+
+        $failure = $this->failureOf(static fn(): mixed => $silent->transactional(static function (DefaultConnection $c): void {
+            $c->insert('kc_parent', ['code' => 'lost']);
+            $c->insert('kc_parent', ['code' => 'kept']);
+        }));
+
+        self::assertInstanceOf(QueryException::class, $failure);
+        self::assertSame(6039, $failure->getCode());
+        self::assertSame(0, $silent->transactionNestingLevel());
+        self::assertSame(1, (int) ScalarValue::asString($this->connection->executeQuery('SELECT COUNT(*) FROM kc_parent')->fetchOne(), 'count'));
+    }
+
     protected function failureOf(\Closure $operation): ?\Throwable
     {
         try {
@@ -524,7 +544,8 @@ abstract class ServerTestCase extends TestCase
         );
     }
 
-    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false): ConnectionParams
+    /** @param array<int, mixed> $driverOptions */
+    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false, array $driverOptions = []): ConnectionParams
     {
         $url = getenv(static::urlVariable());
         if (!is_string($url) || $url === '') {
@@ -540,7 +561,7 @@ abstract class ServerTestCase extends TestCase
             username: $params->username,
             password: $password ?? $params->password,
             charset: $params->charset,
-            driverOptions: $persistent ? [\PDO::ATTR_PERSISTENT => true] : [],
+            driverOptions: $persistent ? [\PDO::ATTR_PERSISTENT => true] : $driverOptions,
             tlsCaFile: $tlsCaFile,
         );
     }

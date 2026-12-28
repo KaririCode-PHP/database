@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -59,8 +60,9 @@ final class PdoSqliteDriver implements Driver
                 ? new \Pdo\Sqlite($dsn, options: $options)
                 : new \PDO($dsn, options: $options);
 
-            $pdo->exec('PRAGMA journal_mode=WAL');
-            $pdo->exec('PRAGMA foreign_keys=ON');
+            if ($pdo->exec('PRAGMA journal_mode=WAL') === false || $pdo->exec('PRAGMA foreign_keys=ON') === false) {
+                throw ConnectionException::connectionFailed();
+            }
 
             return new PdoConnection($pdo, $converter);
         } catch (\PDOException $e) {

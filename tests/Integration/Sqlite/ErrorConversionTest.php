@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
@@ -17,6 +18,7 @@ use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -136,6 +138,60 @@ final class ErrorConversionTest extends TestCase
         self::assertConverted(6039, static fn() => $driverConnection->exec('SELEC 1'));
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    public function aFailedWriteUndoesTheWholeTransactionWhenPdoIsSilent(): void
+    {
+        $connection = (new ConnectionFactory())->createConnection(new ConnectionParams(driver: 'pdo_sqlite', driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+        $connection->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');
+        $connection->insert('t', ['id' => 1]);
+
+        self::assertConverted(6039, static fn(): mixed => $connection->transactional(static function (DefaultConnection $c): void {
+            $c->insert('t', ['id' => 2]);
+            $c->insert('t', ['id' => 1]);
+        }));
+        self::assertSame([1], $connection->executeQuery('SELECT id FROM t')->fetchFirstColumn());
+        self::assertConverted(6039, static fn(): mixed => $connection->executeQuery('SELECT id FROM t WHERE id = ?', [1, 2]));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function AValueThatPdoDoesNotBindFails(): void
+    {
+        $statement = $this->createMock(\PDOStatement::class);
+        $statement->method('bindValue')->willReturn(false);
+
+        self::assertConverted(6037, static fn() => (new PdoStatement($statement, new SqliteExceptionConverter()))->bindValue(1, 'x'));
+    }
+
+    /** Nothing says that keys are checked in a session whose own settings were refused. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function AFileThatIsNoDatabaseOpensNoSessionWhenPdoIsSilent(): void
+    {
+        self::assertConverted(6010, static fn() => (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: __FILE__, driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT])));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function transactionCalls(): iterable
+    {
+        yield 'begin' => ['beginTransaction'];
+        yield 'commit' => ['commit'];
+        yield 'rollback' => ['rollBack'];
+    }
+
+    /** @param 'beginTransaction'|'commit'|'rollBack' $call */
+    #[DataProvider('transactionCalls')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function aTransactionCallThatPdoAnswersWithFalseFails(string $call): void
+    {
+        $pdo = $this->createMock(\PDO::class);
+        $pdo->method($call)->willReturn(false);
+
+        self::assertConverted(6039, static fn() => (new PdoConnection($pdo, new SqliteExceptionConverter()))->{$call}());
+    }
+
     private static function assertConverted(int $code, \Closure $operation): void
     {
         try {
@@ -143,7 +199,7 @@ final class ErrorConversionTest extends TestCase
             self::fail("expected the database error {$code}");
         } catch (DatabaseException $e) {
             self::assertSame($code, $e->getCode());
-            if ($code !== 6038 && !($code === 6039 && $e->getPrevious() === null)) {
+            if ($e->getPrevious() !== null || !in_array($code, [6010, 6037, 6038, 6039], true)) {
                 self::assertInstanceOf(\PDOException::class, $e->getPrevious());
             }
             self::assertInstanceOf($code === 6010 ? ConnectionException::class : QueryException::class, $e);

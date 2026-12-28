@@ -9,6 +9,7 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -77,8 +78,8 @@ final class PdoPgSqlDriver implements Driver
                 ? new \Pdo\Pgsql(dsn: $dsn, username: $params->username, password: $params->password, options: $options)
                 : new \PDO(dsn: $dsn, username: $params->username, password: $params->password, options: $options);
 
-            if ($params->charset !== '') {
-                $pdo->exec("SET NAMES '" . self::clientEncoding($params->charset) . "'");
+            if ($params->charset !== '' && $pdo->exec("SET NAMES '" . self::clientEncoding($params->charset) . "'") === false) {
+                throw ConnectionException::connectionFailed();
             }
 
             return new PdoConnection($pdo, $converter);

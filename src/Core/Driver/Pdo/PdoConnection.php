@@ -16,9 +16,9 @@ use KaririCode\Database\Exception\QueryException;
  * converter, so no layer above sees a raw driver error.
  *
  * Preconditions: the PDO handle is open and in ERRMODE_EXCEPTION, as the
- * three PDO drivers configure it; with another error mode a failed
- * prepare or exec still fails, as prepareFailed (6038) or executeFailed
- * (6039).
+ * three PDO drivers configure it. With another error mode every failure is
+ * still an exception, with a code that says less: prepareFailed (6038) or
+ * executeFailed (6039).
  *
  * Thread-safety: not safe to share; one PDO handle is one session.
  *
@@ -91,37 +91,39 @@ final class PdoConnection implements DriverConnection
     #[\Override]
     public function beginTransaction(): void
     {
-        try {
-            $this->pdo->beginTransaction();
-        } catch (\PDOException $e) {
-            throw $this->converter->convert($e);
-        }
+        $this->transactionCall($this->pdo->beginTransaction(...));
     }
 
     #[\Override]
     public function commit(): void
     {
-        try {
-            $this->pdo->commit();
-        } catch (\PDOException $e) {
-            throw $this->converter->convert($e);
-        }
+        $this->transactionCall($this->pdo->commit(...));
     }
 
     #[\Override]
     public function rollBack(): void
     {
-        try {
-            $this->pdo->rollBack();
-        } catch (\PDOException $e) {
-            throw $this->converter->convert($e);
-        }
+        $this->transactionCall($this->pdo->rollBack(...));
     }
 
     #[\Override]
     public function nativeConnection(): \PDO
     {
         return $this->pdo;
+    }
+
+    /** @param \Closure(): bool $call */
+    private function transactionCall(\Closure $call): void
+    {
+        try {
+            $done = $call();
+        } catch (\PDOException $e) {
+            throw $this->converter->convert($e);
+        }
+
+        if (!$done) {
+            throw QueryException::executeFailed();
+        }
     }
 
     /** PDO::lastInsertId() returns false when the driver does not report the id. */

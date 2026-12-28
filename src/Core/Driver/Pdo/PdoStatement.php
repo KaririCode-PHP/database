@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\ExceptionConverter;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Enum\ParameterType;
+use KaririCode\Database\Exception\QueryException;
 
 /**
  * One prepared statement over PDOStatement: binds values with the PDO
@@ -53,9 +54,13 @@ final class PdoStatement implements Statement
         };
 
         try {
-            $this->stmt->bindValue(param: $param, value: $value, type: $pdoType);
+            $bound = $this->stmt->bindValue(param: $param, value: $value, type: $pdoType);
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
+        }
+
+        if (!$bound) {
+            throw QueryException::invalidParameterCount();
         }
     }
 
@@ -66,9 +71,13 @@ final class PdoStatement implements Statement
     public function execute(?array $params = null): Result
     {
         try {
-            $this->stmt->execute($params);
+            $executed = $this->stmt->execute($params);
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
+        }
+
+        if (!$executed) {
+            throw QueryException::executeFailed();
         }
 
         return new PdoResult($this->stmt, $this->converter);

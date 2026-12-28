@@ -112,6 +112,29 @@ final class PostgreSqlServerTest extends ServerTestCase
 
     #[Group('fail-closed')]
     #[Test]
+    public function aRefusedCommitIsAnExceptionWhenPdoIsSilent(): void
+    {
+        $this->createDeferredKey();
+        $silent = self::connect(self::params(driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+
+        $failure = $this->failureOf(static fn(): mixed => $silent->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_child', ['parent_id' => 999])));
+
+        self::assertSame(6039, $failure?->getCode());
+        self::assertSame(0, $silent->transactionNestingLevel());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRefusedCharsetOpensNoSessionWhenPdoIsSilent(): void
+    {
+        $params = self::params(driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]);
+        $refused = new ConnectionParams(driver: $params->driver, host: $params->host, port: $params->port, database: $params->database, username: $params->username, password: $params->password, charset: 'no-such-charset', driverOptions: $params->driverOptions);
+
+        self::assertSame(6010, $this->failureOf(static fn() => self::connect($refused))?->getCode());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
     public function byHandTheUsualRollBackFollowsARefusedCommit(): void
     {
         $this->createDeferredKey();

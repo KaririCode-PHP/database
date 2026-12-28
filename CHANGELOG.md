@@ -44,6 +44,10 @@
   transaction. On PostgreSQL, `commit()` after a caught error that undid earlier
   statements is 6062; put the part that may fail in a `transactional()` of its
   own.
+- With `PDO::ATTR_ERRMODE` set to silent in `driverOptions`, a bound statement,
+  a begin, a commit or a rollback that fails is an exception (6039), as a failed
+  `exec()` already was, so `transactional()` undoes the operation. A session
+  whose first settings are refused does not open (6010).
 - Preserve the transaction nesting level when a driver rejects a begin or
   savepoint. Clean up the wrapper's own transaction when its begin notification
   fails, and never roll back the caller's transaction after a successful
