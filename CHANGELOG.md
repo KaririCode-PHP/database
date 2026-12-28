@@ -28,6 +28,12 @@
   `INF` read as 0. Read such a column with the `bigint` type, which returns
   text.
 
+### Security
+
+- A DSN stays out of the arguments of a stack trace, and `var_dump()` or
+  `print_r()` of a `ConnectionRegistry` shows the names of its connections
+  only. Both showed the password of the DSN (CWE-532).
+
 ## [5.1.0] — 2026-12-17
 
 The package declares KaririCode Specification 4.8.1. Its failures keep their

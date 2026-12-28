@@ -16,7 +16,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Preconditions: names are configured up front; an unknown name is
  * ConfigurationException 6018, a wiring error rather than a missing
- * record.
+ * record. The configurations hold passwords: var_dump() and stack traces
+ * show the names only.
  *
  * Thread-safety: caches the connections it opened; one registry per
  * request or worker.
@@ -48,6 +49,7 @@ final class ConnectionRegistry
      * @param array<string, ConnectionParams|string> $configs Keyed by name. String values are parsed as DSN.
      */
     public function __construct(
+        #[\SensitiveParameter]
         private readonly array $configs,
         private readonly ConnectionFactory $factory = new ConnectionFactory(),
     ) {}
@@ -113,5 +115,11 @@ final class ConnectionRegistry
         }
 
         return $results;
+    }
+
+    /** @return array{configured: list<string>, open: list<string>} */
+    public function __debugInfo(): array
+    {
+        return ['configured' => array_keys($this->configs), 'open' => array_keys($this->connections)];
     }
 }

@@ -23,7 +23,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Thread-safety: immutable; safe to share.
  *
- * Side effects: none. The password is never part of an error message.
+ * Side effects: none. The password is never part of an error message, and
+ * the DSN is left out of the arguments of a stack trace.
  *
  * Example:
  *
@@ -55,7 +56,7 @@ final class DsnParser
         private readonly array $customSchemes = [],
     ) {}
 
-    public function parse(string $dsn): ConnectionParams
+    public function parse(#[\SensitiveParameter] string $dsn): ConnectionParams
     {
         if (preg_match('/\A([a-zA-Z][a-zA-Z0-9+._-]*):/', $dsn, $scheme) !== 1) {
             throw ConfigurationException::invalidDsn();
@@ -68,7 +69,7 @@ final class DsnParser
             : $this->parseServer($dsn, $driver);
     }
 
-    private function parseServer(string $dsn, string $driver): ConnectionParams
+    private function parseServer(#[\SensitiveParameter] string $dsn, string $driver): ConnectionParams
     {
         // parse_url() rejects an empty authority (mysql:///shop), which means localhost.
         $parts = parse_url((string) preg_replace('#\A([a-zA-Z][a-zA-Z0-9+._-]*:)///#', '$1//localhost/', $dsn));
