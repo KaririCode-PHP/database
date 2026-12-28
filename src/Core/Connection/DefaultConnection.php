@@ -379,7 +379,7 @@ final class DefaultConnection implements Connection
         // break every platform that implements it outside this package (ADR-017).
         /** @psalm-suppress DeprecatedMethod */
         $sql = $this->platform->setTransactionIsolationSql($level);
-        $this->driverConnection->exec($sql);
+        $this->exec($sql);
         $this->isolationLevel = $level;
     }
 
@@ -476,7 +476,14 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function lastInsertId(?string $name = null): string
     {
-        return $this->driverConnection->lastInsertId($name);
+        try {
+            return $this->driverConnection->lastInsertId($name);
+        } catch (\Throwable $e) {
+            // On PostgreSQL this is a query of its own, and its failure one of the transaction.
+            $this->noteStatement($e);
+
+            throw $e;
+        }
     }
 
     #[\Override]
@@ -489,7 +496,9 @@ final class DefaultConnection implements Connection
             $result->free();
 
             return true;
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            $this->noteStatement($e);
+
             return false;
         }
     }

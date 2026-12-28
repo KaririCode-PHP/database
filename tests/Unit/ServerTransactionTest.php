@@ -12,6 +12,7 @@ use KaririCode\Database\Core\Connection\ServerTransaction;
 use KaririCode\Database\Core\Connection\TransactionBoundaries;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\TransactionRolledBack;
 use KaririCode\Database\Exception\ConnectionException;
@@ -223,6 +224,55 @@ final class ServerTransactionTest extends TestCase
         self::assertSame([0, 1], [$connection->transactionNestingLevel(), self::rollbacks($events)]);
         $connection->rollBack();
         self::assertSame(1, self::rollbacks($events), 'the rollback was reported once');
+    }
+
+    /** @return iterable<string, array{string, \Closure(DefaultConnection): mixed}> the calls that are no statement of the caller, and what the session gets */
+    public static function otherCallsToTheServer(): iterable
+    {
+        yield 'lastInsertId()' => ['LAST ID', static fn(DefaultConnection $c): string => $c->lastInsertId()];
+        yield 'setTransactionIsolation()' => [
+            "SET default_transaction_isolation TO 'serializable'",
+            static function (DefaultConnection $c): void {
+                $c->setTransactionIsolation(TransactionIsolationLevel::Serializable);
+            },
+        ];
+    }
+
+    /** @param \Closure(DefaultConnection): mixed $call */
+    #[DataProvider('otherCallsToTheServer')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function everyCallThatFailsCountsAsAnErrorOfTheTransaction(string $sent, \Closure $call): void
+    {
+        $failure = QueryException::executeFailed();
+        $session = new ScriptedSession([
+            $sent => static fn(): never => throw $failure,
+            'SELECT 1' => static fn(): never => throw QueryException::executeFailed(),
+        ]);
+        $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
+
+        $connection->beginTransaction();
+        $connection->executeStatement('INSERT');
+        self::assertSame($failure, self::failureOf(static fn(): mixed => $call($connection)));
+        $refused = self::failureOf(static fn() => $connection->commit());
+
+        self::assertSame([6062, $failure], [$refused?->getCode(), $refused?->getPrevious()]);
+        self::assertSame(['BEGIN', 'INSERT', $sent, 'SELECT 1', 'ROLLBACK'], $session->received);
+    }
+
+    /** ping() answers false and throws nothing, so the caller may go on to the commit. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aFailedPingCountsAsAnErrorOfTheTransaction(): void
+    {
+        $session = new ScriptedSession(['SELECT 1' => static fn(): never => throw QueryException::executeFailed()]);
+        $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
+
+        $connection->beginTransaction();
+        $connection->executeStatement('INSERT');
+
+        self::assertFalse($connection->ping());
+        self::assertSame(6062, self::failureOf(static fn() => $connection->commit())?->getCode());
     }
 
     /** What an earlier transaction stored is no loss of this one, so PostgreSQL gets the COMMIT. */

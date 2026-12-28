@@ -197,22 +197,52 @@ final class PostgreSqlServerTest extends ServerTestCase
         self::assertSame(1, $this->connection->insert('kc_parent', ['code' => 'next']));
     }
 
-    /** After an error PostgreSQL answers COMMIT with a rollback and no error. */
+    /** @return iterable<string, array{int, \Closure(DefaultConnection): mixed}> what fails in a transaction, and its code */
+    public static function errorsThatLoseTheTransaction(): iterable
+    {
+        yield 'a statement' => [6032, static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['id' => 1, 'code' => 'a'])];
+        yield 'the last id, without a sequence' => [6039, static fn(DefaultConnection $c): string => $c->lastInsertId()];
+        yield 'the last id of an unknown sequence' => [6030, static fn(DefaultConnection $c): string => $c->lastInsertId('kc_no_sequence')];
+    }
+
+    /**
+     * After an error PostgreSQL answers COMMIT with a rollback and no error.
+     *
+     * @param \Closure(DefaultConnection): mixed $error
+     */
+    #[DataProvider('errorsThatLoseTheTransaction')]
     #[Group('fail-closed')]
     #[Test]
-    public function aCallbackThatHidesAnErrorIsNotReportedAsCommitted(): void
+    public function aCallbackThatHidesAnErrorIsNotReportedAsCommitted(int $code, \Closure $error): void
     {
         $this->createTables();
 
-        $failure = $this->failureOf(fn(): mixed => $this->connection->transactional(function (DefaultConnection $c): string {
-            $c->insert('kc_parent', ['code' => 'a']);
-            self::assertSame(6032, $this->failureOf(static fn(): int => $c->insert('kc_parent', ['code' => 'a']))?->getCode());
+        $failure = $this->failureOf(fn(): mixed => $this->connection->transactional(function (DefaultConnection $c) use ($code, $error): string {
+            $c->insert('kc_parent', ['id' => 1, 'code' => 'a']);
+            self::assertSame($code, $this->failureOf(static fn(): mixed => $error($c))?->getCode());
 
             return 'done';
         }));
 
         self::assertInstanceOf(TransactionException::class, $failure);
-        self::assertSame([6062, 6032], [$failure->getCode(), $failure->getPrevious()?->getCode()]);
+        self::assertSame([6062, $code], [$failure->getCode(), $failure->getPrevious()?->getCode()]);
+        $this->assertNoTransaction();
+        self::assertSame([], $this->storedCodes());
+    }
+
+    /** @param \Closure(DefaultConnection): mixed $error */
+    #[DataProvider('errorsThatLoseTheTransaction')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function byHandACommitAfterAHiddenErrorIsRefused(int $code, \Closure $error): void
+    {
+        $this->createTables();
+
+        $this->connection->beginTransaction();
+        $this->connection->insert('kc_parent', ['id' => 1, 'code' => 'a']);
+        self::assertSame($code, $this->failureOf(fn(): mixed => $error($this->connection))?->getCode());
+
+        self::assertSame(6062, $this->failureOf(fn() => $this->connection->commit())?->getCode());
         $this->assertNoTransaction();
         self::assertSame([], $this->storedCodes());
     }

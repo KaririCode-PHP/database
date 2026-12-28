@@ -8,7 +8,8 @@
   failure that ended the transaction gets `TransactionException` 6060 from its next
   statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
   PostgreSQL, `commit()` is refused (6062) after a caught error that undid earlier
-  statements: put the part that may fail in a `transactional()` of its own.
+  statements, one of `lastInsertId()` too: put the part that may fail in a
+  `transactional()` of its own.
 - **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
   negative or above 24 hours, and any date that does not exist are refused (6120).
   Read such columns with the `string` type. PostgreSQL needs its default

@@ -54,8 +54,12 @@ the caller is intact, or nothing of it is stored and the connection says so.
 | a deadlock, a lost session | the failure says it |
 | another failed statement on MySQL or MariaDB, such as a lock timeout or DDL | `DO 0`, and then the state that the server sends back |
 | DDL that succeeded on MySQL or MariaDB, `COMMIT` or `ROLLBACK` written as SQL | the state that the server sends with each answer |
-| a failed statement on PostgreSQL, after which `COMMIT` rolls back and reports success | `SELECT 1` before the commit |
+| a failed statement or `lastInsertId()` on PostgreSQL, after which `COMMIT` rolls back and reports success | `SELECT 1` before the commit |
 | a commit that the server refuses | the state after it; SQLite keeps the transaction open |
+
+A failure counts wherever the server gives it: in a statement, in
+`lastInsertId()`, in `setTransactionIsolation()` or in a `ping()` that only
+answers false.
 
 Rules, for `transactional()` and for calls by hand:
 

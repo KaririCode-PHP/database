@@ -23,7 +23,7 @@ final class ScriptedSession implements DriverConnection
 
     public bool $openOnTheHandle = false;
 
-    /** @param array<string, \Closure(self): void> $script what happens on a statement, by its SQL; COMMIT and ROLLBACK too */
+    /** @param array<string, \Closure(self): void> $script what happens on a statement, by its SQL; COMMIT, ROLLBACK and LAST ID too */
     public function __construct(private readonly array $script = []) {}
 
     #[\Override]
@@ -45,6 +45,9 @@ final class ScriptedSession implements DriverConnection
     #[\Override]
     public function lastInsertId(?string $name = null): string
     {
+        $this->received[] = 'LAST ID';
+        $this->play('LAST ID');
+
         return '0';
     }
 

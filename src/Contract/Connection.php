@@ -168,6 +168,12 @@ interface Connection
 
     // ── Utilities ────────────────────────────────────────────────────────
 
+    /**
+     * The id that the server gave the last inserted row. PostgreSQL is asked
+     * for the last value of the sequence $name, or of the last one used, and
+     * fails when this session has none: inside a transaction that failure
+     * undoes it, as one of a statement does (commit()).
+     */
     public function lastInsertId(?string $name = null): string;
 
     public function ping(): bool;
