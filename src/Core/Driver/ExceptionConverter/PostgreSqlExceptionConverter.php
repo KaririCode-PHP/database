@@ -7,17 +7,19 @@ namespace KaririCode\Database\Core\Driver\ExceptionConverter;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
+use KaririCode\Database\Exception\QueryException;
 
 /**
  * PostgreSQL error conversion. Statement errors carry the full SQLSTATE
  * (23505 unique, 23503 foreign key, 40P01 deadlock, 42P01 unknown table).
  * libpq reports every refused connection as 08006, so at connect time the
  * server message decides between wrong credentials, an unknown database
- * and a full server.
+ * and a full server. A missing parameter is 08P01, a protocol violation,
+ * which the message tells from a broken connection.
  *
- * Preconditions: the connect messages are matched in English, the
- * server's default lc_messages; with translated messages a refused
- * connection is connectionFailed (6010), never a wrong family.
+ * Preconditions: the messages are matched in English, the server's
+ * default lc_messages; with translated messages a refused connection and
+ * a missing parameter are connectionFailed (6010).
  *
  * Thread-safety: stateless.
  *
@@ -37,17 +39,20 @@ use KaririCode\Database\Exception\DatabaseException;
 final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
 {
     /**
-     * Only 08006 needs a rule of its own: after the connect it is a lost
-     * connection, which the SQLSTATE class 08 alone would call a failed
-     * one. The full SQLSTATEs PostgreSQL reports (23505, 40P01, 28P01,
-     * 42P01) fall in the classes the base converter maps.
+     * Two states of class 08 need a rule of their own, which the class alone
+     * would call a failed connection: 08006 is a lost one after the connect,
+     * and 08P01 a missing parameter. The other SQLSTATEs PostgreSQL reports
+     * (23505, 40P01, 28P01, 42P01) fall in the classes the base converter
+     * maps.
      */
     #[\Override]
     protected function convertFromVendorCode(\Throwable $exception, ?string $sql): ?DatabaseException
     {
-        return $exception instanceof \PDOException && $exception->getCode() === '08006'
-            ? ConnectionException::connectionLost($exception)
-            : null;
+        return match ($exception instanceof \PDOException ? $exception->getCode() : null) {
+            '08006' => ConnectionException::connectionLost($exception),
+            '08P01' => str_contains($exception->getMessage(), 'bind message supplies') ? QueryException::invalidParameterCount($exception) : null,
+            default => null,
+        };
     }
 
     #[\Override]

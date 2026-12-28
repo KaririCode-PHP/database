@@ -44,6 +44,10 @@
   `PHP_INT_MAX` read as `PHP_INT_MAX`, a float above 2^63 wrapped around and
   `INF` read as 0. Read such a column with the `bigint` type, which returns
   text.
+- A statement given another number of parameters than it has placeholders is
+  `QueryException` 6037, the code documented for it. It was 6039, and on
+  PostgreSQL a missing one was a failed connection (6010), which a retry policy
+  tries again. SQLite reads a missing parameter as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user,
   libpq's default. libpq read the next parameter as the name.
 - A `charset` that ends with a line break is refused (6019), as every other

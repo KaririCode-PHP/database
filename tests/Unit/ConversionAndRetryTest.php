@@ -71,6 +71,16 @@ final class ConversionAndRetryTest extends TestCase
         self::assertSame(6011, (new PostgreSqlExceptionConverter())->convert($exception)->getCode(), 'after connecting, 08006 is a lost connection');
     }
 
+    /** Reported as a failed connection, a missing parameter was sent again by a retry policy. */
+    #[Test]
+    public function postgreSqlTellsAMissingParameterFromABrokenConnection(): void
+    {
+        $converter = new PostgreSqlExceptionConverter();
+
+        self::assertSame(6037, $converter->convert(self::pdo('08P01', 7, 'ERROR:  bind message supplies 1 parameters, but prepared statement "" requires 2'))->getCode());
+        self::assertSame(6010, $converter->convert(self::pdo('08P01', 7, 'FATAL:  unsupported frontend protocol'))->getCode());
+    }
+
     #[Test]
     public function atConnectTimeOnlyConfigurationAndConnectionOutcomesRemain(): void
     {
@@ -91,6 +101,7 @@ final class ConversionAndRetryTest extends TestCase
         yield 'unique' => [19, 'UNIQUE constraint failed: users.email', 6032];
         yield 'foreign key' => [19, 'FOREIGN KEY constraint failed', 6033];
         yield 'not null' => [19, 'NOT NULL constraint failed: users.name', 6034];
+        yield 'a parameter too many' => [25, 'column index out of range', 6037];
         yield 'syntax' => [1, 'near "SELEC": syntax error', 6039];
     }
 
@@ -127,6 +138,7 @@ final class ConversionAndRetryTest extends TestCase
         yield 'other integrity violation' => ['23000', 6031];
         yield 'serialization failure' => ['40001', 6035];
         yield 'syntax error or access rule' => ['42000', 6030];
+        yield 'wrong number of parameters' => ['HY093', 6037];
         yield 'unclassified' => ['HY000', 6039];
     }
 

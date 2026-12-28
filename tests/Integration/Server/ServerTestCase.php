@@ -23,6 +23,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -143,6 +144,15 @@ abstract class ServerTestCase extends TestCase
     {
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELEC 1')->fetchOne());
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELECT * FROM kc_missing_table')->fetchOne());
+    }
+
+    /** @param list<int> $parameters */
+    #[TestWith([[1]])]
+    #[TestWith([[1, 2, 3]])]
+    #[Test]
+    public function aWrongNumberOfParametersIsAQueryError(array $parameters): void
+    {
+        self::assertQueryError(6037, fn(): mixed => $this->connection->executeQuery('SELECT ? AS a, ? AS b', $parameters)->fetchOne());
     }
 
     /** PDO hands a persistent session over as the last request left it: the one without a tenant found the tables of the one before. */
