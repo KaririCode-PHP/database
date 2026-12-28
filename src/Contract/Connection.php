@@ -146,8 +146,14 @@ interface Connection
 
     // ── Isolation Level ──────────────────────────────────────────────────
 
+    /**
+     * Sets the level of the transactions that this session begins afterwards.
+     * Call it outside a transaction: on PostgreSQL a rollback undoes it, and
+     * transactionIsolation() still returns the level that was asked for.
+     */
     public function setTransactionIsolation(TransactionIsolationLevel $level): void;
 
+    /** The level set through this connection, and read committed before that, whatever the server has. */
     public function transactionIsolation(): TransactionIsolationLevel;
 
     // ── Advisory Locks ───────────────────────────────────────────────────

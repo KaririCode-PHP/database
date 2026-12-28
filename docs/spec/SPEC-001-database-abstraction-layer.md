@@ -208,7 +208,7 @@ $conn->setTransactionIsolation(TransactionIsolationLevel::Serializable);
 // PostgreSQL: SET default_transaction_isolation TO 'serializable'
 ```
 
-The level holds for the transactions that the session begins afterwards. SQLite has `ReadUncommitted` and `Serializable` only (6080 otherwise).
+The level holds for the transactions that the session begins afterwards. Set it outside a transaction: PostgreSQL undoes it with a rollback, and `transactionIsolation()` still returns the level that was asked for. SQLite has `ReadUncommitted` and `Serializable` only (6080 otherwise).
 
 ### §4.3 ReadWriteConnection
 

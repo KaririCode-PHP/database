@@ -474,7 +474,7 @@ Without them those tests are skipped.
 - On MySQL and MariaDB, `CREATE`, `ALTER` and other DDL commit the open transaction, and nothing can undo that ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - Two failures stay hidden, because PDO drops them: one that undoes a single statement later in a procedure of MySQL or MariaDB, so let it return its rows last; and an error among rows that you did not read on PostgreSQL with `PDO::ATTR_PREFETCH` set to 0 (PHP 8.5), after which `commit()` reports success although nothing is stored: read each result to its end there ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
-- `transactionIsolation()` returns the level set through this connection, and read committed before that, whatever the default of the server.
+- `transactionIsolation()` returns the level set through this connection, and read committed before that, whatever the default of the server. Set the level outside a transaction: on PostgreSQL a rollback undoes it, and `transactionIsolation()` does not show that.
 - On PostgreSQL an advisory lock taken outside a transaction is gone when the call returns. On MySQL and MariaDB its number is shared by the whole server ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
 
 **Queries and results**

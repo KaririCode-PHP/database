@@ -10,6 +10,7 @@ use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
@@ -314,6 +315,19 @@ final class PostgreSqlServerTest extends ServerTestCase
             return $this->failureOf(static fn(): int => $c->insert('kc_parent', ['code' => 'a'])) === null ? 'new' : 'exists';
         }));
         self::assertSame(['a'], $this->storedCodes());
+    }
+
+    /** Why the contract asks for it outside a transaction: the server undoes the level, and nothing tells the connection. */
+    #[Test]
+    public function aLevelSetInATransactionEndsWithItsRollBack(): void
+    {
+        $before = $this->sessionIsolation();
+        $this->connection->beginTransaction();
+        $this->connection->setTransactionIsolation(TransactionIsolationLevel::Serializable);
+        $this->connection->rollBack();
+
+        self::assertSame($before, $this->sessionIsolation());
+        self::assertSame(TransactionIsolationLevel::Serializable, $this->connection->transactionIsolation());
     }
 
     #[\Override]
