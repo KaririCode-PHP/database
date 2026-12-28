@@ -68,7 +68,7 @@ The threats are hypotheses drawn from these boundaries, not findings.
 
 | Threat | Defence | Left to the application | ASVS 5.0 |
 |---|---|---|---|
-| SQL injection through a value | every value is bound apart from the SQL, by a native prepared statement | SQL text, names of tables and columns, sort directions: written in code | V1.2.4 |
+| SQL injection through a value | a value given as a parameter is bound apart from the SQL, by a native prepared statement | SQL text, names of tables and columns, sort directions and the value given to `set()` of the query builder: written in code, or a placeholder | V1.2.4 |
 | A database or tenant name that adds SQL or connection parameters | it is sent as one value, quoted, or refused (6013) | `host`, which chooses the server, comes from configuration | V1.3.3 |
 | A listener on the network, or another server in place of the configured one | with `tlsCaFile` the session is encrypted and the server verified, or it does not open; a TLS option is applied or refused (6021), never dropped | set it for every server that is not on the same machine; the default does not verify | V12.3.1, V12.3.2, V12.3.4 |
 | The password in a dump, a stack trace, a message or a log | masked by `var_dump()` and `print_r()`, left out of traces, never in a message or a log record | a secret manager, and rotation | V13.3.1, V16.2.5, V16.5.1 |
@@ -108,8 +108,8 @@ sets them chooses the server or the file, so they never come from a request.
 | Parameters of a statement | as many as its placeholders; SQLite reads a missing one as NULL | 6037 |
 | Values that a type converts | the form of the type: an integer within the range of PHP, a number, a date and a time that exist, a duration, JSON; the text of a `uuid` is not checked, PostgreSQL does that | 6120 |
 
-Names of tables and columns, SQL text and sort directions are not checked: they
-are code.
+Names of tables and columns, SQL text, sort directions and the value given to
+`set()` of the query builder are not checked: they are code.
 
 ## What costs time or memory
 
@@ -160,7 +160,7 @@ what is left to the application or its deployment. Requirement texts:
 |---|---|---|---|---|
 | V1.1.1 decode once | 2 | each part of a DSN is decoded once, after the DSN is split and before a check | percent-encode the parts of a DSN, `#` as `%23` | `DsnParserTest::eachPartIsDecodedOnce` |
 | V1.1.2 encode last | 2 | values are bound by the server's own prepared statements; a name is quoted where the statement or the driver's string is written | — | `ServerTestCase::driverOptionsReplaceTheDefaultsAndPreparesAreNative`, `PlatformAndSchemaTest::identifiersDoubleTheirQuotes`, `ServerTestCase::ADatabaseNameAddsNoConnectionParameter` |
-| V1.2.4 SQL injection | 1 | a value is always a bound parameter: in `executeQuery()`, `insert()`, `update()`, `delete()` and the query builder | SQL text, table and column names, savepoint names and sort directions are written in code, never taken from a request | `ServerTestCase::aValueIsDataWhateverItHolds`, `QueryBuilderTest::aValueIsDataWhateverItHolds`, `SchemaInspectorTest::injectionAttemptIsJustAnUnknownTable` |
+| V1.2.4 SQL injection | 1 | a value is a bound parameter in `executeQuery()`, `insert()`, `update()`, `delete()`, and in `values()`, `bulkValues()`, `setParameter()` and `createNamedParameter()` of the query builder | SQL text, table and column names, savepoint names, sort directions, and the second argument of `set()` and of the comparisons of `ExpressionBuilder` are SQL: written in code, or a placeholder, never taken from a request | `ServerTestCase::aValueIsDataWhateverItHolds`, `QueryBuilderTest::aValueIsDataWhateverItHolds`, `SchemaInspectorTest::injectionAttemptIsJustAnUnknownTable` |
 | V1.3.2 no dynamic code | 1 | no `eval()`, no included file, no command | — | `ForbiddenConstructsTest::theSourceRunsNoCodeOrCommandAndPrintsNothing` |
 | V1.3.3 safe characters | 2 | the charset is an allow-list of characters; a database name that would change on the way is refused; the name of a tenant is quoted | — | `DialectAndTypeFixesTest::ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting`, `DialectAndTypeFixesTest::ADatabaseNameTheDriverWouldChangeIsRefusedBeforeConnecting`, `TenancyMiddlewareTest::aSessionOpensAtTheSchemaOfItsTenant` |
 | V1.3.9 memcache injection | 2 | the default cache key is 64 hexadecimal digits | a `key` of its own holds only what PSR-16 allows | `ValuesAndDefaultsTest::theDefaultCacheKeyIsHexadecimalWhateverTheQueryHolds` |

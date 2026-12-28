@@ -11,9 +11,11 @@ use KaririCode\Database\Enum\UnionType;
  * (joins, grouping, unions, CTEs, pagination, bulk inserts) and runs them
  * on the connection that created it, with values as bound parameters.
  *
- * Preconditions: predicates, columns, table names and sort directions are
- * SQL written in code, not request input; values go through setParameter(),
- * createNamedParameter() or values(). A builder serves one statement.
+ * Preconditions: predicates, columns, table names, sort directions and the
+ * second argument of set() are SQL written in code, not request input;
+ * values go through setParameter(), createNamedParameter(), values() or
+ * bulkValues(), as in set('name', $qb->createNamedParameter($name)). A
+ * builder serves one statement.
  *
  * Thread-safety: mutable; one per statement.
  *
