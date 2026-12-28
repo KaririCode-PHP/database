@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-28
+
 ### Before you update
 
 This version refuses some inputs that 5.1.1 took for something else;
@@ -118,10 +120,13 @@ This version refuses some inputs that 5.1.1 took for something else;
 
 - `composer.json` requires `ext-pdo`, which every driver needs.
 - `devkit.lock` stays out of the installed package.
-- The quality gates run with DevKit 1.14.0, whose signed tag and build CI verifies.
+- The quality gates run with DevKit 1.15.0, whose signed tag and build CI verifies.
 - `composer security` also runs the tests of what must be refused, group
   `fail-closed`.
 - SPEC-001 describes the source as it is, with the DSN options that each driver reads.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
 
 ### Fixed
 
@@ -155,7 +160,7 @@ This version refuses some inputs that 5.1.1 took for something else;
 ### Documentation
 
 - [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) names the inputs that this
-  version refuses as exceptions to the promise of *Compatibility* (Specification 4.8.1
+  version refuses as exceptions to the promise of *Compatibility* (Specification 4.11.0
   §32.3).
 - [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
   come from, and which names the application checks itself.

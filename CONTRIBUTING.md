@@ -19,7 +19,7 @@ by version and SHA-256. CI installs it with
 provenance of its build; `tools/ci/test-install-admitted-devkit.sh` tests, offline,
 that a forged or failed download is refused.
 
-## Gates (KaririCode Specification 4.10.1 §29.1)
+## Gates (KaririCode Specification 4.11.0 §29.1)
 
 | Script | Passes when |
 |---|---|

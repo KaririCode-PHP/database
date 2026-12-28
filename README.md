@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
 [![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Driver-agnostic SQL connections with read/write splitting, transactions, a middleware pipeline and a query builder.
 
@@ -530,7 +530,7 @@ Without them those tests are skipped.
 
 ## Errors
 
-Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.8.1 §8.4), so an edge maps it without knowing this package:
+Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.11.0 §8.4), so an edge maps it without knowing this package:
 
 | Class | Family | Codes | When |
 |---|---|---|---|
@@ -551,11 +551,11 @@ Driver errors are converted where they happen ([ADR-004](docs/adr/ADR-004-semant
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
 | OWASP ASVS | 5.0, level 2 |
 | Error codes | 6000–6199 |
@@ -565,7 +565,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The exceptions are inputs that 5.1.1 took for something else and 5.2.0 refuses, for security or because the value came out wrong; [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them. The 26 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.11.0 §32.3). The exceptions are inputs that 5.1.1 took for something else and 5.2.0 refuses, for security or because the value came out wrong; [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them. The 26 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -589,7 +589,7 @@ perf-cachegrind` keeps the speed of a query through the connection stack and of
 the query builder: it counts the instructions of the lanes in
 [tools/quality](tools/quality), with OPcache and with the JIT, and fails when
 one grows more than 1% over the baseline committed in
-`tools/quality/devkit-instructions.json` (KaririCode Specification 4.8.1 §13.4;
+`tools/quality/devkit-instructions.json` (KaririCode Specification 4.11.0 §13.4;
 [ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
 ## Documentation

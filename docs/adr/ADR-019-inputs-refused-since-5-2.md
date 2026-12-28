@@ -6,7 +6,7 @@
 
 ## Context
 
-Specification 4.8.1 §32.3 promises that, within a major version, a method of an
+Specification 4.11.0 §32.3 promises that, within a major version, a method of an
 `@api` type accepts what it accepted and adds no exception that it does not
 document. 5.1.1 accepted some inputs and made something else of them, without a
 word: a session with less protection than its configuration asked for, a value
@@ -67,5 +67,5 @@ adds its row here.
 
 ## References
 
-- KaririCode Specification 4.8.1, §32.3.
+- KaririCode Specification 4.11.0, §32.3.
 - ADR-002, ADR-004, ADR-005, ADR-007 and ADR-018 of this package.

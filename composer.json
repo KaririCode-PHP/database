@@ -68,7 +68,7 @@
     "extra": {
         "kariricode": {
             "component": "database",
-            "spec": "4.8.1",
+            "spec": "4.11.0",
             "arfa": {
                 "version": "1.3",
                 "level": 1
