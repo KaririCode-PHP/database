@@ -16,7 +16,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * read.
  *
  * Preconditions: the PHP value is a \DateInterval or null; a stored value
- * is a duration this type wrote. Fractions of a second are not kept.
+ * is a duration this type wrote, and another text is refused (6120).
+ * Fractions of a second are not kept.
  *
  * Thread-safety: stateless.
  *
@@ -60,7 +61,14 @@ final readonly class DateIntervalType implements TypeConverter
 
         $duration = ScalarValue::asString($value, 'dateinterval');
         $negative = str_starts_with($duration, '-');
-        $interval = new \DateInterval($negative ? substr($duration, 1) : $duration);
+
+        try {
+            $interval = new \DateInterval($negative ? substr($duration, 1) : $duration);
+        } catch (\DateMalformedIntervalStringException) {
+            // Without the exception of PHP, whose message repeats the text.
+            throw TypeConversionException::conversionFailed(get_debug_type($value), 'dateinterval');
+        }
+
         $interval->invert = $negative ? 1 : 0;
 
         return $interval;

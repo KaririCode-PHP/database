@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\DatabaseException;
@@ -88,6 +89,45 @@ final class PostgreSqlServerTest extends ServerTestCase
     {
         yield 'in the outer transaction' => [false];
         yield 'in a nested one' => [true];
+    }
+
+    /** @return iterable<string, array{string, string, string|bool|null}> the expression, the type that reads it, and what it reads */
+    public static function whatTheServerWrites(): iterable
+    {
+        yield 'date' => ["date '2026-11-27'", 'date', '2026-11-27 00:00:00.000000'];
+        yield 'date before the era' => ["date '0044-03-15 BC'", 'date', '-0043-03-15 00:00:00.000000'];
+        yield 'date after the year 9999' => ["date '12026-01-02'", 'date', '+12026-01-02 00:00:00.000000'];
+        yield 'date without an end' => ["date 'infinity'", 'date', null];
+        yield 'timestamp' => ["timestamp '2026-11-27 10:11:12.5'", 'datetime', '2026-11-27 10:11:12.500000'];
+        yield 'instant' => ["timestamptz '2026-11-27 10:11:12.123456+00'", 'datetimetz', '2026-11-27 10:11:12.123456'];
+        yield 'instant before the era' => ["timestamptz '1800-01-01 00:00:00+00 BC'", 'datetimetz', '-1799-01-01 00:00:00.000000'];
+        yield 'time' => ["time '10:11:12.5'", 'time', '1970-01-01 10:11:12.500000'];
+        yield 'time with an offset' => ["timetz '10:11:12+05:30'", 'time', '1970-01-01 10:11:12.000000'];
+        yield 'the last time of a day' => ["time '24:00'", 'time', '1970-01-02 00:00:00.000000'];
+        yield 'numeric without a value' => ["'NaN'::numeric", 'decimal', 'NaN'];
+        yield 'numeric without an end' => ["'-Infinity'::numeric", 'decimal', '-Infinity'];
+        yield 'a small numeric' => ['1e-20::numeric', 'decimal', '0.00000000000000000001'];
+        yield 'a sum of bigint' => ['SUM(9223372036854775807::bigint)', 'bigint', '9223372036854775807'];
+        yield 'boolean' => ['false', 'boolean', false];
+        yield 'boolean as text' => ['false::text', 'boolean', false];
+        yield 'interval' => ["interval '1 day 2 hours'", 'dateinterval', null];
+    }
+
+    #[DataProvider('whatTheServerWrites')]
+    #[Test]
+    public function eachTypeReadsWhatTheServerWrites(string $expression, string $type, string|bool|null $expected): void
+    {
+        self::assertRead($expected, $this->connection, $expression, $type);
+    }
+
+    #[Test]
+    public function anInstantInTheLocalTimeOfAPlaceIsRead(): void
+    {
+        $this->connection->executeStatement("SET TIME ZONE 'America/Sao_Paulo'");
+        $read = (new TypeRegistry())->get('datetimetz')->convertToPhpValue($this->connection->executeQuery("SELECT timestamptz '1800-01-01 00:00:00+00'")->fetchOne(), $this->connection->platform);
+
+        self::assertInstanceOf(\DateTimeImmutable::class, $read);
+        self::assertSame(-5364662400, $read->getTimestamp(), 'an offset with seconds, -03:06:28');
     }
 
     /** A deferred key is checked by COMMIT, which then rolls back. */

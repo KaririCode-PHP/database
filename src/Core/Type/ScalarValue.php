@@ -64,9 +64,17 @@ final class ScalarValue
         return match (true) {
             is_float($value) => $value,
             is_int($value) => (float) $value,
-            is_string($value) && is_numeric($value) => (float) $value,
+            is_string($value) && is_numeric($value) && is_finite((float) $value) => (float) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
         };
+    }
+
+    /** The text of a number, for the types that keep every digit. */
+    public static function asNumericText(mixed $value, string $dbType): string
+    {
+        $text = self::asString($value, $dbType);
+
+        return is_numeric($text) ? $text : throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType);
     }
 
     public static function asBool(mixed $value, string $dbType): bool

@@ -37,3 +37,9 @@ Type converters are `final readonly` classes — pure functions with no state.
 
 **Negative:**
 - Custom types must handle all 3 platforms (or throw `PlatformException::unsupportedFeature()`)
+
+## Amendment — 2026-12-28: a text that is no value of its type
+
+The built-in types no longer hand a text to PHP's own parsers and return whatever comes back. `date`, `datetime`, `datetimetz` and `time` read what PostgreSQL (with the `ISO` DateStyle, its default), MySQL, MariaDB and SQLite write, and refuse a day or an hour that does not exist, MySQL's zero date, `infinity` and free text. `decimal` and `bigint` take numbers, and `decimal` also `NaN` and `Infinity` of PostgreSQL. `float` refuses a text beyond its range, `boolean` knows the words of PostgreSQL, and `json` and `dateinterval` refuse what they cannot read. Each refusal is `TypeConversionException` 6120, whose message names the types and not the value; the exception of PHP is left out, since its message repeats the text. `uuid` passes a text through: PostgreSQL checks it, and elsewhere the application does.
+
+Rejected: NULL for a zero date, because a caller could not tell it from a missing one. The `string` type reads such a column.

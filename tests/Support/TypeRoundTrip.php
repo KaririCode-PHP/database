@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Core\Type\TypeRegistry;
+use KaririCode\Database\Exception\TypeConversionException;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -56,6 +57,20 @@ trait TypeRoundTrip
         $connection->executeStatement('DROP TABLE kc_types');
 
         self::assertSameValue($value, $read);
+    }
+
+    /** @param string|bool|null $expected the date or time as text, another value as it is, or null for a refusal */
+    protected static function assertRead(string|bool|null $expected, Connection $connection, string $expression, string $type): void
+    {
+        try {
+            $read = (new TypeRegistry())->get($type)->convertToPhpValue($connection->executeQuery("SELECT {$expression}")->fetchOne(), $connection->platform);
+        } catch (TypeConversionException $e) {
+            Assert::assertSame([null, 6120], [$expected, $e->getCode()]);
+
+            return;
+        }
+
+        Assert::assertSame($expected, $read instanceof \DateTimeImmutable ? $read->format('x-m-d H:i:s.u') : $read);
     }
 
     private static function bindingType(string $type): int

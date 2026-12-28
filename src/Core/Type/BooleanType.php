@@ -12,7 +12,9 @@ use KaririCode\Database\Contract\TypeConverter;
  * written as 1 or 0 and read back as bool.
  *
  * Preconditions: any PHP value is accepted and written by truthiness;
- * bind it as ParameterType::BOOLEAN for PostgreSQL.
+ * bind it as ParameterType::BOOLEAN for PostgreSQL. A number is read as
+ * true unless it is 0, the words of PostgreSQL ("t", "false", "on") by
+ * their meaning, and another text is refused (6120).
  *
  * Thread-safety: stateless.
  *
@@ -43,11 +45,12 @@ final readonly class BooleanType implements TypeConverter
     #[\Override]
     public function convertToPhpValue(mixed $value, Platform $platform): ?bool
     {
-        if ($value === null) {
-            return null;
-        }
-
-        return (bool) $value;
+        return match (true) {
+            $value === null => null,
+            is_float($value) => $value !== 0.0,
+            is_string($value) && is_numeric($value) => (float) $value !== 0.0,
+            default => ScalarValue::asBool($value, 'boolean'),
+        };
     }
 
     /**

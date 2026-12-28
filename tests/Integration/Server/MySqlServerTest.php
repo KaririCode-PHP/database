@@ -216,6 +216,44 @@ final class MySqlServerTest extends ServerTestCase
         $this->connection->insert('kc_parent', ['id' => 2, 'code' => 'two']);
     }
 
+    /** @return iterable<string, array{string, string, string|bool|null}> the expression, the type that reads it, and what it reads */
+    public static function whatTheServerWrites(): iterable
+    {
+        yield 'date' => ["DATE '2026-11-27'", 'date', '2026-11-27 00:00:00.000000'];
+        yield 'datetime' => ["CAST('2026-11-27 10:11:12.5' AS DATETIME(6))", 'datetime', '2026-11-27 10:11:12.500000'];
+        yield 'instant' => ["CAST('2026-11-27 10:11:12.5' AS DATETIME(6))", 'datetimetz', '2026-11-27 10:11:12.500000'];
+        yield 'time' => ["CAST('10:11:12.5' AS TIME(6))", 'time', '1970-01-01 10:11:12.500000'];
+        yield 'a negative duration' => ["TIME '-01:02:03'", 'time', null];
+        yield 'a duration above a day' => ["TIME '838:59:59'", 'time', null];
+        yield 'an unsigned integer' => ['CAST(18446744073709551615 AS UNSIGNED)', 'bigint', '18446744073709551615'];
+        yield 'a decimal' => ['CAST(1.5 AS DECIMAL(10, 4))', 'decimal', '1.5000'];
+        yield 'boolean' => ['2', 'boolean', true];
+    }
+
+    #[DataProvider('whatTheServerWrites')]
+    #[Test]
+    public function eachTypeReadsWhatTheServerWrites(string $expression, string $type, string|bool|null $expected): void
+    {
+        self::assertRead($expected, $this->connection, $expression, $type);
+    }
+
+    /** Without NO_ZERO_DATE the server stores them; they are no date, and the string type reads them. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aZeroDateIsNoDate(): void
+    {
+        $this->connection->executeStatement("SET SESSION sql_mode = ''");
+        $this->connection->executeStatement('CREATE TEMPORARY TABLE kc_zero (d DATE, m DATE, t DATETIME, b BIT(1))');
+        $this->connection->executeStatement("INSERT INTO kc_zero VALUES ('0000-00-00', '2026-11-00', '0000-00-00 00:00:00', b'0')");
+
+        self::assertRead(null, $this->connection, 'd FROM kc_zero', 'date');
+        self::assertRead(null, $this->connection, 'm FROM kc_zero', 'date');
+        self::assertRead(null, $this->connection, 't FROM kc_zero', 'datetime');
+        self::assertRead(null, $this->connection, 't FROM kc_zero', 'datetimetz');
+        self::assertRead('0000-00-00', $this->connection, 'd FROM kc_zero', 'string');
+        self::assertRead(false, $this->connection, 'b FROM kc_zero', 'boolean');
+    }
+
     /** Holds row 1 and asks for row 2, while the other session does the opposite. */
     private function loseADeadlock(DefaultConnection $connection): int
     {

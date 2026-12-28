@@ -281,14 +281,14 @@ Without them those tests are skipped.
 | Query      | 3     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
 | Platform   | 3     | SQL dialect abstraction                   |
-| Type       | 20    | PHP↔DB type conversion registry           |
+| Type       | 21    | PHP↔DB type conversion registry           |
 | Schema     | 3     | Read-only metadata introspection          |
 | ValueObject| 8     | Immutable configuration and metadata objects |
 | Enum       | 7     | Driver, parameter, column and isolation types |
 | Event      | 6     | PSR-14 connection, query and transaction events |
 | Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **96** |                                          |
+| **Total**  | **97** |                                          |
 
 ## Ecosystem
 
@@ -334,7 +334,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 22 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 23 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

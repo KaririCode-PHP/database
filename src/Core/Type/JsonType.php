@@ -19,7 +19,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  *
  * Thread-safety: stateless.
  *
- * Side effects: none; an invalid document throws \JsonException.
+ * Side effects: none; an invalid document, or a value that JSON cannot
+ * hold, is TypeConversionException (6120).
  *
  * Example:
  *
@@ -40,9 +41,11 @@ final readonly class JsonType implements TypeConverter
             return null;
         }
 
-        $json = json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-
-        return $json;
+        try {
+            return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        } catch (\JsonException) {
+            throw TypeConversionException::conversionFailed(get_debug_type($value), 'json');
+        }
     }
 
     #[\Override]
@@ -52,7 +55,11 @@ final readonly class JsonType implements TypeConverter
             return null;
         }
 
-        return json_decode(ScalarValue::asString($value, 'json'), true, 512, JSON_THROW_ON_ERROR);
+        try {
+            return json_decode(ScalarValue::asString($value, 'json'), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw TypeConversionException::conversionFailed(get_debug_type($value), 'json');
+        }
     }
 
     /**

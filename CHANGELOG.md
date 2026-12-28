@@ -44,6 +44,18 @@
   transaction. On PostgreSQL, `commit()` after a caught error that undid earlier
   statements is 6062; put the part that may fail in a `transactional()` of its
   own.
+- The date, time, interval, JSON, `decimal`, `bigint` and `boolean` types refuse a
+  text that is no value of theirs with `TypeConversionException` (6120), which does
+  not repeat it. They let an exception of PHP through, or read another value:
+  2026-02-31 as 3 March, `tomorrow` as a date, `false` as true. `float` refuses a
+  number beyond its range instead of reading `INF`. **Upgrade note:** a zero date of
+  MySQL (`0000-00-00`), which became a day of the year -1, is refused, and so is a
+  `TIME` that is negative or above 24 hours; read such columns with the `string`
+  type. PostgreSQL needs its default `DateStyle`, `ISO`. The JSON type threw
+  `\JsonException` before.
+- A date of PostgreSQL before our era or after the year 9999 is read as written, a
+  time with a fraction falls on 1970-01-01 as one without, and an instant of MySQL
+  with a fraction is in UTC as one without.
 - With `PDO::ATTR_ERRMODE` set to silent in `driverOptions`, a bound statement,
   a begin, a commit or a rollback that fails is an exception (6039), as a failed
   `exec()` already was, so `transactional()` undoes the operation. A session
