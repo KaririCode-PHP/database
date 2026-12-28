@@ -265,7 +265,7 @@ $registry = new ConnectionRegistry([
 ```
 
 The same in one variable is
-`DATABASE_URL=pgsql://shop:secret@db.internal/shop?tls_ca_file=/etc/ssl/db-ca.pem`, given to
+`DATABASE_URL=pgsql://shop:pw@db.internal/shop?tls_ca_file=/etc/ssl/db-ca.pem`, given to
 the registry as text; a DSN without a port uses the one of its database. Percent-encode `@`,
 `:`, `/`, `?`, `#`, `%` and `+` in the user name and the password: a raw `+` is read as a space.
 
