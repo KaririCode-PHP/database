@@ -267,7 +267,10 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function commit(): void
     {
-        $this->askAboutUnreadFailure();
+        if ($this->boundaries->failureMayBeUnread) {
+            $this->askAboutUnreadFailure();
+        }
+
         $this->refuseCommitOfAnEndedTransaction();
 
         if ($this->boundaries->level === 1) {
@@ -629,20 +632,21 @@ final class DefaultConnection implements Connection
         return $cached;
     }
 
-    /** @throws TransactionException 6060 */
+    /** @throws TransactionException 6060 when a caller believes in a transaction that is over */
     private function requireTransaction(): void
     {
-        $this->askAboutUnreadFailure();
-        $this->boundaries->requireTransaction();
+        if ($this->boundaries->failureMayBeUnread) {
+            $this->askAboutUnreadFailure();
+        }
+
+        if ($this->boundaries->refusesStatements()) {
+            throw TransactionException::noActiveTransaction($this->boundaries->cause);
+        }
     }
 
     /** Nobody has seen a failure that PDO dropped, so the server says whether the transaction is still open before anything follows. */
     private function askAboutUnreadFailure(): void
     {
-        if (!$this->boundaries->failureMayBeUnread) {
-            return;
-        }
-
         try {
             $this->exec(ServerTransaction::QUESTION);
         } catch (\Throwable) {
@@ -678,6 +682,10 @@ final class DefaultConnection implements Connection
             $this->noteStatement($e);
 
             throw $e;
+        }
+
+        if ($this->boundaries->level === 0) {
+            return $result;
         }
 
         $this->noteStatement();

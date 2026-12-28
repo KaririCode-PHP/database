@@ -47,6 +47,14 @@ use KaririCode\Database\Exception\QueryException;
  */
 final class PdoStatement implements Statement
 {
+    /** Any other type binds as a string. */
+    private const array PDO_TYPES = [
+        ParameterType::NULL->value => \PDO::PARAM_NULL,
+        ParameterType::INTEGER->value => \PDO::PARAM_INT,
+        ParameterType::BINARY->value => \PDO::PARAM_LOB,
+        ParameterType::BOOLEAN->value => \PDO::PARAM_BOOL,
+    ];
+
     public function __construct(
         private readonly \PDOStatement $stmt,
         private readonly ExceptionConverter $converter,
@@ -55,18 +63,10 @@ final class PdoStatement implements Statement
     #[\Override]
     public function bindValue(int|string $param, mixed $value, int $type = 2): void
     {
-        $pdoType = match ($type) {
-            ParameterType::NULL->value => \PDO::PARAM_NULL,
-            ParameterType::INTEGER->value => \PDO::PARAM_INT,
-            ParameterType::STRING->value => \PDO::PARAM_STR,
-            ParameterType::BINARY->value => \PDO::PARAM_LOB,
-            ParameterType::BOOLEAN->value => \PDO::PARAM_BOOL,
-            default => \PDO::PARAM_STR,
-        };
-        $asText = $pdoType === \PDO::PARAM_STR || $pdoType === \PDO::PARAM_LOB;
+        $pdoType = self::PDO_TYPES[$type] ?? \PDO::PARAM_STR;
 
         try {
-            $bound = $this->stmt->bindValue(param: $param, value: $asText ? self::withAllDigits($value) : $value, type: $pdoType);
+            $bound = $this->stmt->bindValue(param: $param, value: is_float($value) ? self::boundFloat($value, $pdoType) : $value, type: $pdoType);
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
         }
@@ -83,7 +83,10 @@ final class PdoStatement implements Statement
     public function execute(?array $params = null): Result
     {
         try {
-            $executed = $this->stmt->execute($params === null ? null : array_map(self::withAllDigits(...), $params));
+            $executed = $this->stmt->execute($params === null ? null : array_map(
+                static fn(mixed $value): mixed => is_float($value) ? self::boundFloat($value, \PDO::PARAM_STR) : $value,
+                $params,
+            ));
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
         }
@@ -95,9 +98,9 @@ final class PdoStatement implements Statement
         return new PdoResult($this->stmt, $this->converter);
     }
 
-    /** PDO would cast a float, and a cast keeps 14 digits by default. */
-    private static function withAllDigits(mixed $value): mixed
+    /** PDO would cast a float that goes as text, and a cast keeps 14 digits by default. */
+    private static function boundFloat(float $value, int $pdoType): float|string
     {
-        return is_float($value) ? ScalarValue::floatText($value) : $value;
+        return $pdoType === \PDO::PARAM_STR || $pdoType === \PDO::PARAM_LOB ? ScalarValue::floatText($value) : $value;
     }
 }

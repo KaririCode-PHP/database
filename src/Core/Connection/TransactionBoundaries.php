@@ -24,7 +24,7 @@ use KaririCode\Database\Exception\TransactionException;
  *     $boundaries = new TransactionBoundaries();
  *     $boundaries->open();
  *     $boundaries->end(unfinished: 1, cause: $deadlock, rolledBack: true);
- *     $boundaries->requireTransaction();   // TransactionException 6060
+ *     assert($boundaries->refusesStatements());
  *
  * References: ADR-005 (nested transactions); SPEC-001 §4.5.
  *
@@ -69,14 +69,6 @@ final class TransactionBoundaries
     public function refusesStatements(): bool
     {
         return $this->level === 0 && ($this->unfinished > 0 || $this->ofCallback > 0);
-    }
-
-    /** @throws TransactionException 6060 */
-    public function requireTransaction(): void
-    {
-        if ($this->refusesStatements()) {
-            throw TransactionException::noActiveTransaction($this->cause);
-        }
     }
 
     /** @throws TransactionException 6060 when the transaction is over and its callers are not done */
