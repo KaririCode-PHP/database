@@ -16,7 +16,9 @@ use KaririCode\Database\Exception\QueryException;
  * Named parameters are :dcValue1, :dcValue2...; values() binds the INSERT
  * values to its "?" placeholders; a bulk insert takes the union of the
  * columns of every row (a missing column is NULL) and splits the rows so
- * no statement passes the platform's placeholder limit.
+ * no statement passes the platform's placeholder limit. Beside other
+ * conditions, one that would not stay whole gets parentheses; any other
+ * keeps its text.
  *
  * Preconditions: those of QueryBuilder. Table and column names are written
  * unquoted, except in a bulk insert, which quotes them through the
@@ -584,17 +586,20 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildWhere(): string
     {
-        if (empty($this->wheres)) {
-            return '';
+        return $this->wheres === [] ? '' : ' WHERE ' . self::joined($this->wheres);
+    }
+
+    /** @param array<int, array{predicate: string, connector: string}> $predicates in the order of the calls */
+    private static function joined(array $predicates): string
+    {
+        $alone = count($predicates) === 1;
+        $sql = '';
+
+        foreach ($predicates as $i => $part) {
+            $sql .= ($i === 0 ? '' : " {$part['connector']} ") . ($alone ? $part['predicate'] : WholePredicate::of($part['predicate']));
         }
 
-        $parts = [];
-        foreach ($this->wheres as $i => $where) {
-            $prefix = $i === 0 ? '' : " {$where['connector']} ";
-            $parts[] = $prefix . $where['predicate'];
-        }
-
-        return ' WHERE ' . implode('', $parts);
+        return $sql;
     }
 
     private function buildGroupBy(): string
@@ -608,17 +613,7 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildHaving(): string
     {
-        if (empty($this->havings)) {
-            return '';
-        }
-
-        $parts = [];
-        foreach ($this->havings as $i => $having) {
-            $prefix = $i === 0 ? '' : " {$having['connector']} ";
-            $parts[] = $prefix . $having['predicate'];
-        }
-
-        return ' HAVING ' . implode('', $parts);
+        return $this->havings === [] ? '' : ' HAVING ' . self::joined($this->havings);
     }
 
     private function buildOrderBy(): string

@@ -419,7 +419,11 @@ foreach ($result->iterateAssociative() as $row) {
 }
 ```
 
-Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR. To turn the filters of a REST request into conditions, use [`kariricode/query-filter`](https://github.com/KaririCode-PHP/query-filter), which compiles them onto this builder.
+Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR.
+
+Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.2](docs/spec/SPEC-001-database-abstraction-layer.md#52-conditions)).
+
+To turn the filters of a REST request into conditions, use [`kariricode/query-filter`](https://github.com/KaririCode-PHP/query-filter), which compiles them onto this builder.
 
 ## PSR integration
 
@@ -501,7 +505,7 @@ Without them those tests are skipped.
 | Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
 | Core\Connection | 7     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
-| Query      | 3     | Entity-agnostic SQL query builder         |
+| Query      | 4     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
 | Platform   | 3     | SQL dialect abstraction                   |
 | Type       | 21    | PHP↔DB type conversion registry           |
@@ -560,7 +564,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 24 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 25 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

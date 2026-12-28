@@ -6,7 +6,9 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Enum\UnionType;
+use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\HostileValues;
+use KaririCode\Database\Tests\Support\ScopedRows;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 final class QueryBuilderTest extends TestCase
 {
     use HostileValues;
+    use ScopedRows;
 
     private \KaririCode\Database\Core\Connection\DefaultConnection $c;
 
@@ -115,5 +118,38 @@ final class QueryBuilderTest extends TestCase
     public function aValueIsDataWhateverItHolds(string $value): void
     {
         self::assertIsData($this->c, $value);
+    }
+
+    /** @param \Closure(QueryBuilder): QueryBuilder $query */
+    #[DataProvider('queriesOfOneTenant')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aPredicateWithAnOrStaysInItsScope(\Closure $query): void
+    {
+        self::assertStaysInItsScope($this->c, $query);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function anUpdateAndADeleteStayInTheirScope(): void
+    {
+        self::createScopedRows($this->c);
+
+        self::assertSame(1, $this->c->createQueryBuilder()->update('kc_scope')->set('b', '9')->where('tenant = 1')->andWhere('a = 1 OR b = 1')->executeStatement());
+        self::assertSame(1, $this->c->createQueryBuilder()->delete('kc_scope')->where('a = 1 OR b = 1')->andWhere('tenant = 1')->executeStatement());
+        self::assertSame([2, 3, 4], $this->c->executeQuery('SELECT id FROM kc_scope')->fetchFirstColumn());
+        self::assertSame([0, 0, 1], $this->c->executeQuery('SELECT b FROM kc_scope')->fetchFirstColumn());
+    }
+
+    /** With parentheses around it, SQLite would take it, and rows of the other tenant with it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aPredicateThatClosesMoreThanItOpensIsRefused(): void
+    {
+        self::createScopedRows($this->c);
+        $query = $this->c->createQueryBuilder()->select('id')->from('kc_scope')->where('tenant = 1')->andWhere('a = 1) OR (b = 1');
+
+        $this->expectException(QueryException::class);
+        $query->executeQuery();
     }
 }

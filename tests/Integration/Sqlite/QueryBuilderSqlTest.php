@@ -57,6 +57,23 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame('SELECT x.id FROM t x WHERE x.a = 1 AND x.b = 2 OR x.c = 3 LIMIT 2 OFFSET 3', $sql);
     }
 
+    /** SQL reads AND before OR, whatever the order of the calls. */
+    #[Test]
+    public function thePredicatesKeepTheOrderOfTheCalls(): void
+    {
+        self::assertSame('SELECT * FROM t WHERE a = 1 OR b = 1 AND c = 1', $this->builder()->select()->from('t')->where('a = 1')->orWhere('b = 1')->andWhere('c = 1')->sql());
+        self::assertSame('SELECT * FROM t WHERE (a = 1 OR b = 1) AND c = 1', $this->builder()->select()->from('t')->where('a = 1 OR b = 1')->andWhere('c = 1')->sql());
+    }
+
+    /** One predicate has nothing beside it, so it keeps its text. */
+    #[Test]
+    public function aPredicateAloneKeepsItsText(): void
+    {
+        self::assertSame('SELECT * FROM t WHERE a = 1 OR b = 1', $this->builder()->select()->from('t')->where('a = 1 OR b = 1')->sql());
+        self::assertSame('SELECT a FROM t GROUP BY a HAVING a = 1 OR a = 2', $this->builder()->select('a')->from('t')->groupBy('a')->having('a = 1 OR a = 2')->sql());
+        self::assertSame('DELETE FROM t WHERE a = 1 OR b = 1', $this->builder()->delete('t')->andWhere('a = 1 OR b = 1')->sql());
+    }
+
     #[Test]
     public function unionKeepsItsFirstQueryAndNamesEachKind(): void
     {

@@ -44,6 +44,9 @@
   user, the password or an option.
 - **Database names:** `database` holds a name only, so parameters of the driver no
   longer fit in it.
+- **Query builder:** beside other conditions, one with an `OR` of its own applies as a
+  whole, so such a query may give fewer rows and change fewer. One that needs the wider
+  meaning says it with `orWhere()`.
 - **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a
   numeric id (6013). Null and an empty string still mean no tenant. With
   `PDO::ATTR_PERSISTENT` each PHP process keeps a session for each tenant that it
@@ -53,6 +56,12 @@
 
 - The package declares ASVS 5.0 level 2; it declared level 1.
   [SECURITY.md](SECURITY.md) goes through each requirement of levels 1 and 2.
+- A condition of the query builder applies as a whole. The conditions beside one with an
+  `OR` of its own limited only a part of it, so a query could reach rows of another
+  tenant or owner. That holds for the `WHERE` of a select, an update and a delete, for
+  `having()` with `andHaving()`, and for the groups of `ExpressionBuilder`. Such a
+  condition gets parentheses now; the SQL of other queries does not change
+  ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)).
 - With `tlsCaFile` the server is verified against that authority only, whatever
   php.ini names.
 - A DSN that asks for TLS gets it or is refused, and is read whole. `sslpassword` is

@@ -17,9 +17,11 @@ use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\HostileValues;
+use KaririCode\Database\Tests\Support\ScopedRows;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -41,6 +43,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 abstract class ServerTestCase extends TestCase
 {
     use HostileValues;
+    use ScopedRows;
     use TypeRoundTrip;
 
     protected DefaultConnection $connection;
@@ -226,6 +229,15 @@ abstract class ServerTestCase extends TestCase
     public function aValueIsDataWhateverItHolds(string $value): void
     {
         self::assertIsData($this->connection, $value);
+    }
+
+    /** @param \Closure(QueryBuilder): QueryBuilder $query */
+    #[DataProvider('queriesOfOneTenant')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aPredicateWithAnOrStaysInItsScope(\Closure $query): void
+    {
+        self::assertStaysInItsScope($this->connection, $query);
     }
 
     #[Test]

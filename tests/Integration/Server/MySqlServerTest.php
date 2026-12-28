@@ -6,6 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
@@ -22,6 +23,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Runs when KARIRICODE_DATABASE_MYSQL_URL holds a DSN such as mysql://user:pw@127.0.0.1:3306/db (MySQL or MariaDB). */
 final class MySqlServerTest extends ServerTestCase
@@ -50,6 +52,16 @@ final class MySqlServerTest extends ServerTestCase
     {
         $this->expectException(DatabaseException::class);
         (new ConnectionFactory([new TenancyMiddleware(static fn(): string => 'kc_missing')]))->createConnection(self::params());
+    }
+
+    /** MySQL reads both after AND, as it does OR. */
+    #[Group('fail-closed')]
+    #[Test]
+    #[TestWith(['a = 1 XOR b = 1'])]
+    #[TestWith(['a = 1 || b = 1'])]
+    public function theOtherOperatorsOfMySqlStayInTheirScope(string $predicate): void
+    {
+        self::assertStaysInItsScope($this->connection, static fn(QueryBuilder $q): QueryBuilder => $q->where('tenant = 1')->andWhere($predicate));
     }
 
     #[Test]

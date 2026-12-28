@@ -240,6 +240,21 @@ $affected = $conn->createQueryBuilder()
 
 The rows are split into as many statements as `Platform::maxPlaceholders()` needs, and the result is the sum of their rows. Run it in a transaction: without one, the statements before a failed one stay.
 
+### §5.2 Conditions
+
+```php
+// illustrative — $conn comes from your application or an earlier example
+$conn->createQueryBuilder()->select('id')->from('orders')
+    ->where('tenant = :tenant')
+    ->andWhere('status = 1 OR owner = :user')
+    ->sql();
+// SELECT id FROM orders WHERE tenant = :tenant AND (status = 1 OR owner = :user)
+```
+
+The predicates of `where()`, `andWhere()` and `orWhere()` are written in the order of the calls, and SQL reads `AND` before `OR`: `where('a')->orWhere('b')->andWhere('c')` is `a OR b AND c`, which means `a OR (b AND c)`. For the other meaning put both in one predicate: `where('a OR b')->andWhere('c')`.
+
+With more than one, a predicate that has `OR`, `XOR` or `||` at its top level is put in parentheses, and so is one that has them and cannot be read without the dialect, such as one with a comment. Any other keeps its text, and so does a predicate alone. `having()` and `andHaving()`, and the groups of `ExpressionBuilder`, do the same (ADR-009).
+
 ## §6 Platform Layer
 
 ```php
@@ -304,7 +319,7 @@ The events are readonly value objects that implement `DataStoreEvent`. `QueryExe
 | `Core/Driver/` | 11 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`; `ExceptionConverter/` with the abstract one and one for each driver |
 | `Core/Middleware/` | 4 | `LoggingMiddleware`, `ProfilingMiddleware`, `RetryMiddleware`, `TenancyMiddleware` |
 | `Core/Platform/` | 3 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform` |
-| `Core/Query/` | 3 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression` |
+| `Core/Query/` | 4 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression`, `WholePredicate` |
 | `Core/Resilience/` | 1 | `TransientFailureRetryPolicy` |
 | `Core/Schema/` | 3 | an inspector for each database |
 | `Core/Type/` | 21 | `TypeRegistry`, its 18 converters, `ScalarValue`, `DateTimeText` |

@@ -6,7 +6,8 @@ namespace KaririCode\Database\Core\Query;
 
 /**
  * A group of predicates joined by AND or OR, which may nest; a group of
- * two or more renders in parentheses, so nesting keeps its precedence.
+ * two or more renders in parentheses, and so does a part of it that has an
+ * OR, XOR or || of its own, so nesting keeps its precedence.
  *
  * Preconditions: parts are SQL predicates written in code.
  *
@@ -58,7 +59,7 @@ final class CompositeExpression implements \Stringable
             return (string) $this->parts[0];
         }
 
-        $joined = implode(" {$this->type} ", array_map('strval', $this->parts));
+        $joined = implode(" {$this->type} ", array_map(static fn(string|self $part): string => WholePredicate::of((string) $part), $this->parts));
 
         return "({$joined})";
     }

@@ -57,3 +57,18 @@ Access via factory: `$conn->createQueryBuilder(): QueryBuilder`.
 - Doctrine DBAL docs — "SQL Query Builder": "QueryBuilder class is responsible to dynamically create SQL queries."
 - DataFlow V3.1 — `FluentQueryBuilder` (entity-agnostic, no ORM dependency)
 - Fowler (2002) — *PoEAA* §11 — "Query Object" pattern: "An object that represents a database query"
+
+## Amendment — 2026-12-28: a predicate applies as a whole
+
+The builder joined the predicates as they were written. SQL reads `AND` before `OR`, so one with an `OR` of its own applied only in part, and the predicates beside it did not limit the rest.
+
+With more than one predicate, each that has `OR`, `XOR` or `||` at its top level now gets parentheses. So does one that has them somewhere and cannot be read without the dialect: a backslash in a text, `$`, `[` or a comment mean one thing to one server and another to the next, and parentheses change nothing where they are not needed. Every other predicate keeps its text, and so does one alone, so the SQL of other queries is the same byte for byte. `CompositeExpression` treats the parts of a group in the same way.
+
+A text that closes more parentheses than it opens stays as it is. The server refuses it, and parentheses around it would have made it valid.
+
+The calls keep their order: `where(A)->orWhere(B)->andWhere(C)` is still `A OR B AND C`, which means `A OR (B AND C)`.
+
+Rejected:
+
+- **Parentheses around every predicate.** Simpler, but the SQL of each query with two of them changes, and with it whatever is kept by the text of a statement.
+- **Grouping what the earlier calls gave**, as Doctrine DBAL does, so that the example means `(A OR B) AND C`. Queries that are right today would find other rows; that is for 6.0.0 to decide.

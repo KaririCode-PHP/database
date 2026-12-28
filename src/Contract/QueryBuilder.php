@@ -19,6 +19,13 @@ use KaririCode\Database\Enum\UnionType;
  * of another builder and none of its parameters: create them on the builder
  * that runs, as in $inner->where('id > ' . $qb->createNamedParameter(7)).
  *
+ * Conditions: where() starts them, and andWhere() and orWhere() add to them
+ * in the order of the calls. SQL reads AND before OR, so
+ * where('a')->orWhere('b')->andWhere('c') means a OR (b AND c); for the
+ * other meaning put both in one: where('a OR b')->andWhere('c'). Each one
+ * applies as a whole: one with an OR, XOR or || of its own gets parentheses
+ * beside others. having() and andHaving() work the same way.
+ *
  * Thread-safety: mutable; one per statement.
  *
  * Side effects: executeQuery() and executeStatement() run SQL; the other
