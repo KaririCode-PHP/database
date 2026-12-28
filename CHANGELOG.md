@@ -18,8 +18,11 @@
   first, and when `commit()` failed with it, check whether the transaction is stored.
 - **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
   negative or above 24 hours, and any date that does not exist are refused (6120).
-  Read such columns with the `string` type. PostgreSQL needs its default
-  `DateStyle`, `ISO`.
+  So are other spellings of a valid one, which 5.1.1 read: `20261127`, `2026/11/27`,
+  `2026-1-5`, `@1764238272`, `10:11:12 AM` or a zone by name, as in
+  `2026-11-27 10:11:12 UTC`. A text column of SQLite may have them. Read such columns
+  with the `string` type, and write `2026-11-27 10:11:12+00:00`. PostgreSQL needs its
+  default `DateStyle`, `ISO`.
 - **Other types:** `json` throws `TypeConversionException` (6120) instead of
   `\JsonException`, and `decimal`, `bigint` and `boolean` refuse a text that is
   none of theirs.

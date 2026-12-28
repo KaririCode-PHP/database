@@ -75,6 +75,7 @@ final class TypeConversionTest extends TestCase
     {
         yield 'date' => ['date', '2026-11-27', '2026-11-27 00:00:00.000000 -03:00'];
         yield 'date with a time' => ['date', '2026-11-27 10:11:12', '2026-11-27 10:11:12.000000 -03:00'];
+        yield 'date with a time and an offset' => ['date', '2026-11-27 10:11:12+00:00', '2026-11-27 10:11:12.000000 +00:00'];
         yield 'date before the era' => ['date', '0044-03-15 BC', '-0043-03-15 00:00:00.000000 -03:06'];
         yield 'date after the year 9999' => ['date', '12026-11-27', '+12026-11-27 00:00:00.000000 -03:00'];
         yield 'leap day' => ['date', '2028-02-29', '2028-02-29 00:00:00.000000 -03:00'];
@@ -138,13 +139,18 @@ final class TypeConversionTest extends TestCase
             yield "{$type}: free text" => [$type, 'tomorrow'];
             yield "{$type}: a date and free text" => [$type, '2026-11-27 +1 day'];
             yield "{$type}: a date in another order" => [$type, '11/27/2026'];
+            yield "{$type}: a date without separators" => [$type, '20261127'];
+            yield "{$type}: a date with slashes" => [$type, '2026/11/27'];
+            yield "{$type}: a month and a day of one digit" => [$type, '2026-1-5'];
+            yield "{$type}: the seconds since 1970" => [$type, '@1764238272'];
+            yield "{$type}: a zone by name" => [$type, '2026-11-27 10:11:12 UTC'];
             yield "{$type}: no end" => [$type, 'infinity'];
             yield "{$type}: a line break after it" => [$type, "2026-11-27\n"];
             yield "{$type}: only a time" => [$type, '10:11:12'];
             yield "{$type}: an offset that does not exist" => [$type, '2026-11-27 10:11:12+99:99'];
         }
 
-        foreach (['25:61:61', '24:00:01', '24:00:00.5', '-01:02:03', '838:59:59', 'now', '10', '2026-11-27 10:11:12'] as $text) {
+        foreach (['25:61:61', '24:00:01', '24:00:00.5', '-01:02:03', '838:59:59', '10:11:12 AM', 'now', '10', '2026-11-27 10:11:12'] as $text) {
             yield "time: {$text}" => ['time', $text];
         }
 
