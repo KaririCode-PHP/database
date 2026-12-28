@@ -36,6 +36,8 @@ This version refuses some inputs that 5.1.1 took for something else;
 - **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
   most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
   `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
+  What the `decimal` and text types read from a float has all its digits too, such as a
+  sum on SQLite.
 - **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
   `CacheProfile::generateCacheKey()` alone is no longer its key, unless the profile
   names one. Every entry of a default key is read again once after the update. While
