@@ -6,6 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\ConnectionException;
@@ -115,18 +116,30 @@ final class MySqlServerTest extends ServerTestCase
         self::assertSame(['one', 'repeated', 'two'], $this->storedCodes());
     }
 
-    #[DataProvider('depths')]
+    /** @return iterable<string, array{bool, bool}> whether the transaction is a nested one, and whether the rows bring the deadlock */
+    public static function hiddenDeadlocks(): iterable
+    {
+        foreach (['in the outer transaction' => false, 'in a nested one' => true] as $where => $nested) {
+            yield "{$where}, by a statement" => [$nested, false];
+            yield "{$where}, among the rows of an unbuffered result" => [$nested, true];
+        }
+    }
+
+    #[DataProvider('hiddenDeadlocks')]
     #[Group('fail-closed')]
     #[Test]
-    public function aCallbackThatHidesADeadlockStoresNothing(bool $nested): void
+    public function aCallbackThatHidesADeadlockStoresNothing(bool $nested, bool $amongTheRows): void
     {
         $this->createRows();
+        $lose = $amongTheRows ? $this->loseADeadlockAmongTheRows(...) : $this->loseADeadlock(...);
+        $this->connection = $amongTheRows ? self::unbuffered() : $this->connection;
         $deadlock = null;
 
-        $failure = $this->failureOf(function () use ($nested, &$deadlock): void {
-            $this->connection->transactional(function (DefaultConnection $c) use ($nested, &$deadlock): void {
+        $failure = $this->failureOf(function () use ($nested, $lose, &$deadlock): void {
+            $this->connection->transactional(function (DefaultConnection $c) use ($nested, $lose, &$deadlock): void {
                 $c->insert('kc_parent', ['code' => 'before']);
-                $deadlock = $this->failureOf(fn(): mixed => $nested ? $c->transactional($this->loseADeadlock(...)) : $this->loseADeadlock($c));
+                $deadlock = $this->failureOf(fn(): mixed => $nested ? $c->transactional($lose) : $lose($c));
+                self::assertFalse($c->isTransactionActive());
                 $c->insert('kc_parent', ['code' => 'after']);
             });
         });
@@ -135,6 +148,48 @@ final class MySqlServerTest extends ServerTestCase
         self::assertSame(6060, $failure->getCode());
         self::assertSame($deadlock, $failure->getPrevious());
         self::assertSame(6035, $failure->getPrevious()?->getCode());
+        $this->assertNoTransaction();
+        self::assertSame(['one', 'two'], $this->storedCodes());
+    }
+
+    /** @return iterable<string, array{bool, string, \Closure(Result): mixed}> whether PDO buffers the rows, the statement, and what is read of it */
+    public static function deadlocksThatNobodyRead(): iterable
+    {
+        $rows = 'SELECT id FROM kc_parent ORDER BY id FOR UPDATE';
+
+        yield 'after the first row of an unbuffered result' => [false, $rows, static fn(Result $r): mixed => $r->fetchOne()];
+        yield 'in an unbuffered result that is released' => [false, $rows, static function (Result $r): void {
+            $r->free();
+        }];
+        yield 'after the first result of a procedure' => [true, 'CALL kc_read_then_write()', static fn(Result $r): array => $r->fetchAllNumeric()];
+    }
+
+    /**
+     * PDO drops a failure that comes after the last row somebody read, so nobody knows that the transaction is gone.
+     *
+     * @param \Closure(Result): mixed $read
+     */
+    #[DataProvider('deadlocksThatNobodyRead')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function nothingFollowsADeadlockThatNobodyRead(bool $buffered, string $sql, \Closure $read): void
+    {
+        $this->createRows();
+        $this->connection->executeStatement('CREATE PROCEDURE kc_read_then_write() BEGIN SELECT 1; UPDATE kc_parent SET note = NULL WHERE id = 2; END');
+        $this->connection = $buffered ? $this->connection : self::unbuffered();
+        $operation = static function (DefaultConnection $c) use ($sql, $read): void {
+            $c->insert('kc_parent', ['code' => 'before']);
+            self::meetTheRival($c);
+            $read($c->executeQuery($sql));
+        };
+
+        $write = $this->failureOf(fn(): mixed => $this->connection->transactional(static function (DefaultConnection $c) use ($operation): void {
+            $operation($c);
+            $c->insert('kc_parent', ['code' => 'after']);
+        }));
+        $commit = $this->failureOf(fn(): mixed => $this->connection->transactional($operation));
+
+        self::assertSame([6060, 6060], [$write?->getCode(), $commit?->getCode()]);
         $this->assertNoTransaction();
         self::assertSame(['one', 'two'], $this->storedCodes());
     }
@@ -211,6 +266,7 @@ final class MySqlServerTest extends ServerTestCase
 
     private function createRows(): void
     {
+        $this->connection->executeStatement('DROP PROCEDURE IF EXISTS kc_read_then_write');
         $this->createTables();
         $this->connection->insert('kc_parent', ['id' => 1, 'code' => 'one']);
         $this->connection->insert('kc_parent', ['id' => 2, 'code' => 'two']);
@@ -257,12 +313,32 @@ final class MySqlServerTest extends ServerTestCase
     /** Holds row 1 and asks for row 2, while the other session does the opposite. */
     private function loseADeadlock(DefaultConnection $connection): int
     {
+        self::meetTheRival($connection);
+
+        return $connection->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 2");
+    }
+
+    /** The server answers the query and then finds row 2 locked: only who reads the rows meets the deadlock. */
+    private function loseADeadlockAmongTheRows(DefaultConnection $connection): int
+    {
+        self::meetTheRival($connection);
+        $rows = $connection->executeQuery('SELECT id FROM kc_parent ORDER BY id FOR UPDATE');
+
+        return count($rows->fetchFirstColumn());
+    }
+
+    private static function meetTheRival(DefaultConnection $connection): void
+    {
         $connection->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 1");
         $rival = proc_open([PHP_BINARY, dirname(__DIR__, 2) . '/Fixture/deadlock-rival.php'], [1 => ['pipe', 'w']], $pipes);
         self::assertIsResource($rival);
         self::assertSame("ready\n", fgets($pipes[1]));
+    }
 
-        return $connection->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 2");
+    /** PDO leaves the rows of a result on the server until they are read. */
+    private static function unbuffered(): DefaultConnection
+    {
+        return self::connect(self::params(driverOptions: [\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY => false]));
     }
 
     #[\Override]

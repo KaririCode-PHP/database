@@ -472,6 +472,7 @@ Without them those tests are skipped.
 
 - On MySQL and MariaDB, `CREATE`, `ALTER` and other DDL commit the open transaction, and nothing can undo that ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- Two failures stay hidden, because PDO drops them: one that undoes a single statement later in a procedure of MySQL or MariaDB, so let it return its rows last; and an error among rows that you did not read on PostgreSQL with `PDO::ATTR_PREFETCH` set to 0 (PHP 8.5), after which `commit()` reports success although nothing is stored: read each result to its end there ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - `transactionIsolation()` returns the level set through this connection, and read committed before that, whatever the default of the server.
 - On PostgreSQL an advisory lock taken outside a transaction is gone when the call returns. On MySQL and MariaDB its number is shared by the whole server ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
 
@@ -495,7 +496,7 @@ Without them those tests are skipped.
 |------------|------:|-------------------------------------------|
 | Contract   | 12    | The interfaces that applications and extensions use |
 | Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
-| Core\Connection | 6     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
+| Core\Connection | 7     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
 | Query      | 3     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
@@ -507,7 +508,7 @@ Without them those tests are skipped.
 | Event      | 6     | PSR-14 connection, query and transaction events |
 | Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **97** |                                          |
+| **Total**  | **98** |                                          |
 
 ## Ecosystem
 
@@ -556,7 +557,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 23 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 24 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

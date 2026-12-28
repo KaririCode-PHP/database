@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Unit;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
+use KaririCode\Database\Core\Cache\CachedResult;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Connection\ServerTransaction;
 use KaririCode\Database\Core\Connection\TransactionBoundaries;
@@ -122,6 +123,99 @@ final class ServerTransactionTest extends TestCase
         self::mySql($session)->transactional(static fn(DefaultConnection $c): int => $c->executeStatement('INSERT'));
 
         self::assertSame(['BEGIN', 'INSERT', 'COMMIT'], $session->received);
+    }
+
+    /** @return iterable<string, array{string, bool, bool}> the statement, whether PDO buffers its rows, and whether a failure may still follow its answer */
+    public static function answers(): iterable
+    {
+        yield 'every row came with it' => ['SELECT id FROM orders', true, false];
+        yield 'in lower case, over several lines' => ["\n    (select 1)\n    union (select 2) ;\n", true, false];
+        yield 'with a common table expression' => ['WITH recent AS (SELECT 1) SELECT * FROM recent', true, false];
+        yield 'rows of an INSERT' => ['INSERT INTO orders (id) VALUES (1) RETURNING id', true, false];
+        yield 'the rows are still on the server' => ['SELECT id FROM orders', false, true];
+        yield 'a procedure goes on after its first result' => ['CALL close_the_day()', true, true];
+        yield 'so does a block of MariaDB' => ['BEGIN NOT ATOMIC SELECT 1; DELETE FROM orders; END', true, true];
+        yield 'two statements' => ['SELECT 1; DELETE FROM orders', true, true];
+    }
+
+    /** PDO drops a failure that comes after the last row somebody read, so the server is asked before anything follows. */
+    #[DataProvider('answers')]
+    #[Test]
+    public function aStatementThatMayStillFailIsFollowedByAQuestion(string $sql, bool $buffered, bool $asked): void
+    {
+        $session = self::sessionWithRows($buffered);
+
+        self::mySql($session)->transactional(static function (DefaultConnection $c) use ($sql): void {
+            $c->executeQuery($sql);
+            $c->executeStatement('UPDATE');
+        });
+
+        self::assertSame(['BEGIN', $sql, ...($asked ? ['DO 0'] : []), 'UPDATE', 'COMMIT'], $session->received);
+    }
+
+    /** @return iterable<string, array{\Closure(DefaultConnection): mixed}> */
+    public static function whatFollowsAStatement(): iterable
+    {
+        yield 'a query' => [static fn(DefaultConnection $c): mixed => $c->executeQuery('SELECT')];
+        yield 'a statement' => [static fn(DefaultConnection $c): mixed => $c->executeStatement('INSERT')];
+        yield 'a commit' => [static function (DefaultConnection $c): void {
+            $c->commit();
+        }];
+        yield 'a nested transaction' => [static function (DefaultConnection $c): void {
+            $c->beginTransaction();
+        }];
+        yield 'a savepoint' => [static function (DefaultConnection $c): void {
+            $c->createSavepoint('own');
+        }];
+        yield 'the release of a savepoint' => [static function (DefaultConnection $c): void {
+            $c->releaseSavepoint('own');
+        }];
+        yield 'the way back to a savepoint' => [static function (DefaultConnection $c): void {
+            $c->rollBackSavepoint('own');
+        }];
+        yield 'a lock' => [static function (DefaultConnection $c): void {
+            $c->advisoryLock(7);
+        }];
+        yield 'a try of a lock' => [static fn(DefaultConnection $c): mixed => $c->tryAdvisoryLock(7)];
+    }
+
+    /** @param \Closure(DefaultConnection): mixed $next */
+    #[DataProvider('whatFollowsAStatement')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function nothingFollowsAFailureThatNobodyRead(\Closure $next): void
+    {
+        $session = self::sessionWithRows(buffered: false);
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+        $connection->executeQuery('SELECT');
+        $session->open = false; // the server rolled back while it read the rows, and nobody asked for them
+
+        self::assertSame(6060, self::failureOf(static fn(): mixed => $next($connection))?->getCode());
+        self::assertSame(['BEGIN', 'SELECT', 'DO 0', 'DO 0'], $session->received);
+        self::assertSame(0, $connection->transactionNestingLevel());
+    }
+
+    /** While the rows are being read the server answers no question, so it gets the same one later. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function theQuestionWaitsUntilTheRowsAreReleased(): void
+    {
+        $session = self::sessionWithRows(buffered: false, script: array_fill_keys(['DO 0', 'UPDATE'], static function (ScriptedSession $s): void {
+            if ($s->open) {
+                throw QueryException::executeFailed();
+            }
+        }));
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+        $connection->executeQuery('SELECT');
+        self::assertSame(6039, self::failureOf(static fn(): int => $connection->executeStatement('UPDATE'))?->getCode());
+        self::assertSame(1, $connection->transactionNestingLevel());
+        $session->open = false; // the last row brought the end of the transaction, and nobody read it
+
+        self::assertSame(6060, self::failureOf(static fn(): int => $connection->executeStatement('UPDATE'))?->getCode());
     }
 
     /** The other session sees nothing until COMMIT, so a refused RELEASE is a refused operation. */
@@ -423,6 +517,15 @@ final class ServerTransactionTest extends TestCase
         self::assertSame(6060, self::failureOf(static fn() => $connection->advisoryLock(7))?->getCode());
         self::assertSame(6060, self::failureOf(static fn(): bool => $connection->tryAdvisoryLock(7))?->getCode());
         self::assertTrue($connection->releaseAdvisoryLock(7));
+    }
+
+    /** @param array<string, \Closure(ScriptedSession): void> $script */
+    private static function sessionWithRows(bool $buffered, array $script = []): ScriptedSession
+    {
+        $session = new ScriptedSession($script, new CachedResult([['id' => 1], ['id' => 2]]));
+        $session->buffered = $buffered;
+
+        return $session;
     }
 
     private static function mySql(DriverConnection $session): DefaultConnection

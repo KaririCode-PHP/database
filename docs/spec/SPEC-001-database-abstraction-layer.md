@@ -220,7 +220,7 @@ The level holds for the transactions that the session begins afterwards. SQLite 
 
 ### §4.5 The end of a transaction
 
-After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules and the questions for each server.
+After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, `ObservedResult` reports a failure that comes with the rows, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules, the questions for each server and the two failures that PDO hides.
 
 ## §5 Query Builder
 
@@ -300,7 +300,7 @@ The events are readonly value objects that implement `DataStoreEvent`. `QueryExe
 |---|---:|---|
 | `Contract/` | 12 | §2.1 |
 | `Core/Cache/` | 2 | `CacheProfile`, `CachedResult` |
-| `Core/Connection/` | 6 | `ConnectionFactory`, `ConnectionRegistry`, `DefaultConnection`, `ReadWriteConnection`, `ServerTransaction`, `TransactionBoundaries` |
+| `Core/Connection/` | 7 | `ConnectionFactory`, `ConnectionRegistry`, `DefaultConnection`, `ObservedResult`, `ReadWriteConnection`, `ServerTransaction`, `TransactionBoundaries` |
 | `Core/Driver/` | 11 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`; `ExceptionConverter/` with the abstract one and one for each driver |
 | `Core/Middleware/` | 4 | `LoggingMiddleware`, `ProfilingMiddleware`, `RetryMiddleware`, `TenancyMiddleware` |
 | `Core/Platform/` | 3 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform` |

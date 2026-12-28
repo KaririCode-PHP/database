@@ -9,7 +9,9 @@
   statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
   PostgreSQL, `commit()` is refused (6062) after a caught error that undid earlier
   statements, one of `lastInsertId()` too: put the part that may fail in a
-  `transactional()` of its own.
+  `transactional()` of its own. In a transaction of MySQL or MariaDB, `ROW_COUNT()`
+  and `FOUND_ROWS()` no longer describe a `CALL` or an unbuffered result: read them
+  inside the procedure.
 - **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
   negative or above 24 hours, and any date that does not exist are refused (6120).
   Read such columns with the `string` type. PostgreSQL needs its default
@@ -83,6 +85,9 @@
   also when the server ends the transaction itself. `transactional()` throws the first
   failure, the level is 0, and nothing runs until each open boundary is ended
   ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- That holds for a failure that comes with the rows of an unbuffered result, or after
+  the first result of a procedure, too. One that ends the transaction of MySQL or
+  MariaDB is found even when nobody reads that far.
 - A refused begin or savepoint leaves the level as it was, and a listener that throws
   neither leaves a transaction open nor rolls back the caller's.
 - A statement, begin, commit or rollback that fails is an exception in every

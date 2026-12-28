@@ -247,6 +247,25 @@ final class PostgreSqlServerTest extends ServerTestCase
         self::assertSame([], $this->storedCodes());
     }
 
+    /** PHP 8.5 can leave the rows on the server until they are read, and the error with them; PHP 8.4 reads them all at once. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function anErrorAmongTheRowsIsNotReportedAsCommitted(): void
+    {
+        $this->createTables();
+        $late = self::connect(self::params(driverOptions: [\PDO::ATTR_PREFETCH => 0]));
+
+        $failure = $this->failureOf(fn(): mixed => $late->transactional(function (DefaultConnection $c): void {
+            $c->insert('kc_parent', ['code' => 'lost']);
+            $read = static fn(): array => $c->executeQuery('SELECT 1 / (3 - n) FROM generate_series(1, 9) n')->fetchFirstColumn();
+            self::assertSame(6039, $this->failureOf($read)?->getCode());
+        }));
+
+        self::assertInstanceOf(TransactionException::class, $failure);
+        self::assertSame([6062, 6039], [$failure->getCode(), $failure->getPrevious()?->getCode()]);
+        self::assertSame([], $this->storedCodes());
+    }
+
     /** @return iterable<string, array{\Closure(DefaultConnection): mixed}> errors that take nothing with them */
     public static function errorsThatLoseNothing(): iterable
     {

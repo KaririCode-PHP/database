@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Connection;
 
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Platform;
+use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Exception\ConnectionException;
 
 /**
@@ -22,6 +23,8 @@ use KaririCode\Database\Exception\ConnectionException;
  *
  * Side effects: runs "DO 0" on MySQL and MariaDB after a failed statement,
  * since an error packet does not say whether the transaction is still open.
+ * The connection runs it too, before what follows a statement that may have
+ * failed after its answer.
  *
  * Example:
  *
@@ -36,10 +39,16 @@ use KaririCode\Database\Exception\ConnectionException;
  */
 final readonly class ServerTransaction
 {
+    /** What MySQL is asked: it does nothing, and its answer says whether a transaction is open. */
+    public const string QUESTION = 'DO 0';
+
     private const int DEADLOCK = 6035;
 
     /** MySQL rolls back the whole transaction on a deadlock, and on a lock timeout when it is configured to. */
     private const array MYSQL_ROLLBACKS = [self::DEADLOCK, 6036];
+
+    /** The statements of MySQL that end with their first result. Another one, such as CALL, or two of them may go on after it. */
+    private const string ONE_RESULT = '/\A[\s(]*+(?:SELECT|WITH|VALUES|TABLE|SHOW|INSERT|REPLACE|UPDATE|DELETE)\b[^;]*+;?\s*+\z/i';
 
     public function __construct(
         private DriverConnection $driverConnection,
@@ -59,6 +68,19 @@ final readonly class ServerTransaction
         }
 
         return $this->isClosedOnTheHandle();
+    }
+
+    /**
+     * Whether a statement of MySQL may still fail after its answer: among the rows that PDO leaves on the server
+     * until they are read, or in the next result of a procedure. PDO drops that failure when nobody reads so far.
+     */
+    public function mayFailUnread(string $sql, Result $result): bool
+    {
+        if (!$this->isMySql()) {
+            return false;
+        }
+
+        return preg_match(self::ONE_RESULT, $sql) !== 1 || $result->columnCount() > 0 && $this->leavesRowsOnTheServer();
     }
 
     /**
@@ -111,11 +133,20 @@ final readonly class ServerTransaction
         return $native instanceof \PDO && !$native->inTransaction();
     }
 
+    private function leavesRowsOnTheServer(): bool
+    {
+        $native = $this->driverConnection->nativeConnection();
+
+        return $native instanceof \PDO
+            && $native->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql'
+            && !(bool) $native->getAttribute(\Pdo\Mysql::ATTR_USE_BUFFERED_QUERY);
+    }
+
     /** Any answer without an error brings the status that the handle reads. */
     private function isClosedAfterAnAnswer(): bool
     {
         try {
-            $this->driverConnection->exec('DO 0');
+            $this->driverConnection->exec(self::QUESTION);
 
             return $this->isClosedOnTheHandle();
         } catch (ConnectionException) {

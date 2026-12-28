@@ -46,9 +46,11 @@ use Psr\SimpleCache\CacheInterface;
  * Side effects: talks to the server; dispatches QueryExecuted,
  * ConnectionError and the transaction events, whose payloads include the
  * bound values; executeCacheQuery() reads and writes the cache. A failed
- * statement is rethrown after its ConnectionError event; inside a
- * transaction, MySQL and MariaDB are asked with one more statement (DO 0)
- * whether they still have it, and PostgreSQL before a commit (SELECT 1).
+ * statement is rethrown after its ConnectionError event. Inside a
+ * transaction one more statement asks whether the server still has it:
+ * SELECT 1 on PostgreSQL, before a commit that follows an error; DO 0 on
+ * MySQL and MariaDB, after an error and before what follows a CALL or an
+ * unbuffered result. ROW_COUNT() and FOUND_ROWS() then describe DO 0.
  *
  * Example:
  *
@@ -126,7 +128,7 @@ final class DefaultConnection implements Connection
         $start = hrtime(true);
 
         try {
-            $this->boundaries->requireTransaction();
+            $this->requireTransaction();
             $result = $this->query(sql: $sql, params: $params, types: $types);
             $this->emit(new QueryExecuted(sql: $sql, params: $params, types: $types, executionTimeMs: (hrtime(true) - $start) / 1_000_000, rowCount: $result->rowCount()));
 
@@ -211,7 +213,7 @@ final class DefaultConnection implements Connection
         $start = hrtime(true);
 
         try {
-            $this->boundaries->requireTransaction();
+            $this->requireTransaction();
             $affected = empty($params) ? $this->exec($sql) : $this->query(sql: $sql, params: $params, types: $types)->rowCount();
             $duration = (hrtime(true) - $start) / 1_000_000;
             $this->emit(new QueryExecuted(sql: $sql, params: $params, types: $types, executionTimeMs: $duration, rowCount: $affected));
@@ -257,6 +259,7 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function commit(): void
     {
+        $this->askAboutUnreadFailure();
         $this->refuseCommitOfAnEndedTransaction();
 
         if ($this->boundaries->level === 1) {
@@ -352,21 +355,21 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function createSavepoint(string $name): void
     {
-        $this->boundaries->requireTransaction();
+        $this->requireTransaction();
         $this->exec('SAVEPOINT ' . $name);
     }
 
     #[\Override]
     public function releaseSavepoint(string $name): void
     {
-        $this->boundaries->requireTransaction();
+        $this->requireTransaction();
         $this->exec('RELEASE SAVEPOINT ' . $name);
     }
 
     #[\Override]
     public function rollBackSavepoint(string $name): void
     {
-        $this->boundaries->requireTransaction();
+        $this->requireTransaction();
         $this->exec('ROLLBACK TO SAVEPOINT ' . $name);
     }
 
@@ -398,7 +401,7 @@ final class DefaultConnection implements Connection
             throw PlatformException::advisoryLocksNotSupported();
         }
 
-        $this->boundaries->requireTransaction();
+        $this->requireTransaction();
 
         // SELECT-based: must use prepare+execute to consume result set
         $result = $this->query($this->platform->getAdvisoryLockSql($key));
@@ -417,7 +420,7 @@ final class DefaultConnection implements Connection
             throw PlatformException::advisoryLocksNotSupported();
         }
 
-        $this->boundaries->requireTransaction();
+        $this->requireTransaction();
         $result = $this->query($this->platform->getTryAdvisoryLockSql($key));
         // PostgreSQL's 't'/'f' as text: (bool) 'f' would be true.
         $acquired = ScalarValue::asBool($result->fetchOne() ?? false, 'boolean');
@@ -618,6 +621,27 @@ final class DefaultConnection implements Connection
         return $cached;
     }
 
+    /** @throws TransactionException 6060 */
+    private function requireTransaction(): void
+    {
+        $this->askAboutUnreadFailure();
+        $this->boundaries->requireTransaction();
+    }
+
+    /** Nobody has seen a failure that PDO dropped, so the server says whether the transaction is still open before anything follows. */
+    private function askAboutUnreadFailure(): void
+    {
+        if (!$this->boundaries->failureMayBeUnread) {
+            return;
+        }
+
+        try {
+            $this->exec(ServerTransaction::QUESTION);
+        } catch (\Throwable) {
+            // Noted. Without an answer what follows fails too: the session is lost, or the rows are still being read.
+        }
+    }
+
     /** Learns from each statement of a transaction whether the server still has it. */
     private function noteStatement(?\Throwable $failure = null): void
     {
@@ -650,7 +674,17 @@ final class DefaultConnection implements Connection
 
         $this->noteStatement();
 
-        return $result;
+        return $this->boundaries->level > 0 ? $this->observed($sql, $result) : $result;
+    }
+
+    /** The server may send a failure with the rows, when it has already answered the statement. */
+    private function observed(string $sql, Result $result): ObservedResult
+    {
+        if ($this->serverTransaction->mayFailUnread($sql, $result)) {
+            $this->boundaries->expectUnreadFailure();
+        }
+
+        return new ObservedResult($result, $this->noteStatement(...));
     }
 
     private function exec(string $sql): int

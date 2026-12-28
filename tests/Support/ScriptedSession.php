@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Support;
 
 use KaririCode\Database\Contract\DriverConnection;
+use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Exception\QueryException;
 
@@ -23,13 +24,39 @@ final class ScriptedSession implements DriverConnection
 
     public bool $openOnTheHandle = false;
 
-    /** @param array<string, \Closure(self): void> $script what happens on a statement, by its SQL; COMMIT, ROLLBACK and LAST ID too */
-    public function __construct(private readonly array $script = []) {}
+    /** Whether PDO reads every row of a result with the answer; without it, the rows stay on the server until they are read. */
+    public bool $buffered = true;
+
+    /**
+     * @param array<string, \Closure(self): void> $script what happens on a statement, by its SQL; COMMIT, ROLLBACK and LAST ID too
+     * @param ?Result $result what each prepared statement returns; without one, none can be prepared
+     */
+    public function __construct(
+        private readonly array $script = [],
+        private readonly ?Result $result = null,
+    ) {}
 
     #[\Override]
     public function prepare(string $sql): Statement
     {
-        throw QueryException::prepareFailed();
+        return new class ($this, $sql, $this->result ?? throw QueryException::prepareFailed()) implements Statement {
+            public function __construct(
+                private readonly ScriptedSession $session,
+                private readonly string $sql,
+                private readonly Result $result,
+            ) {}
+
+            #[\Override]
+            public function bindValue(int|string $param, mixed $value, int $type = 2): void {}
+
+            #[\Override]
+            public function execute(?array $params = null): Result
+            {
+                $this->session->exec($this->sql);
+
+                return $this->result;
+            }
+        };
     }
 
     #[\Override]
@@ -84,6 +111,12 @@ final class ScriptedSession implements DriverConnection
             public function inTransaction(): bool
             {
                 return $this->session->openOnTheHandle;
+            }
+
+            #[\Override]
+            public function getAttribute(int $attribute): mixed
+            {
+                return $attribute === \PDO::ATTR_DRIVER_NAME ? 'mysql' : $this->session->buffered;
             }
         };
     }

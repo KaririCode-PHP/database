@@ -54,12 +54,26 @@ the caller is intact, or nothing of it is stored and the connection says so.
 | a deadlock, a lost session | the failure says it |
 | another failed statement on MySQL or MariaDB, such as a lock timeout or DDL | `DO 0`, and then the state that the server sends back |
 | DDL that succeeded on MySQL or MariaDB, `COMMIT` or `ROLLBACK` written as SQL | the state that the server sends with each answer |
+| a failure that comes with the rows, after the answer to the statement, on a session that does not buffer them | the read that meets it |
+| the same, when nobody reads that far, or a failure after the first result of a `CALL`: PDO drops both | on MySQL and MariaDB, `DO 0` before what follows |
 | a failed statement or `lastInsertId()` on PostgreSQL, after which `COMMIT` rolls back and reports success | `SELECT 1` before the commit |
 | a commit that the server refuses | the state after it; SQLite keeps the transaction open |
 
-A failure counts wherever the server gives it: in a statement, in
+A failure counts wherever the server gives it: in a statement, among its rows, in
 `lastInsertId()`, in `setTransactionIsolation()` or in a `ping()` that only
 answers false.
+
+PDO drops two failures that the connection does not find either:
+
+- one that undoes a single statement, such as a duplicate key, after the first
+  result of a procedure on MySQL or MariaDB: the rest of the transaction is stored;
+- an error among rows that nobody read on PostgreSQL, when `PDO::ATTR_PREFETCH` is
+  0, which PHP 8.5 made possible: `COMMIT` rolls back and reports success. PDO does
+  not tell that the option is set, and the question would cost every other commit
+  a round trip.
+
+So let a procedure return its rows last, and read each result to its end with that
+option.
 
 Rules, for `transactional()` and for calls by hand:
 
@@ -87,6 +101,9 @@ Rules, for `transactional()` and for calls by hand:
 On MySQL and MariaDB, DDL commits what came before it. Nothing can undo that: the
 connection only refuses what would follow. Keep DDL out of transactions there.
 
-Rejected: opening a new transaction for the caller (the first writes are gone),
-and reading only the state that the driver keeps (after an error, mysqlnd still
-has the old one).
+Rejected: opening a new transaction for the caller (the first writes are gone);
+reading only the state that the driver keeps (after an error, mysqlnd still has
+the old one); and a question after every statement, which costs each of them a
+round trip, when only a `CALL`, several statements in one or an unbuffered result
+can fail after the answer. `ROW_COUNT()` and `FOUND_ROWS()` describe the question
+when they follow one of those.

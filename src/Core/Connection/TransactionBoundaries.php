@@ -47,6 +47,9 @@ final class TransactionBoundaries
     /** Whether a statement of the transaction succeeded, so that a refused commit loses something. */
     public private(set) bool $ranStatement = false;
 
+    /** Whether the last statement may have failed after its answer, among rows or results that nobody read. */
+    public private(set) bool $failureMayBeUnread = false;
+
     /** The boundary of the innermost callback of transactional() that is running; 0 outside one. */
     private int $ofCallback = 0;
 
@@ -88,6 +91,7 @@ final class TransactionBoundaries
     {
         if ($this->level === 0) {
             $this->ranStatement = false;
+            $this->failureMayBeUnread = false;
             $this->commitRefused = false;
         }
 
@@ -98,6 +102,7 @@ final class TransactionBoundaries
     {
         if (--$this->level === 0) {
             $this->failure = null;
+            $this->failureMayBeUnread = false;
         }
     }
 
@@ -105,6 +110,14 @@ final class TransactionBoundaries
     {
         $this->failure = $failure;
         $this->ranStatement = $this->ranStatement || $failure === null;
+        // An answer without an error says that nothing before it failed; an error leaves that open.
+        $this->failureMayBeUnread = $this->failureMayBeUnread && $failure !== null;
+    }
+
+    /** The statement that was just recorded may still fail, and nobody has to read that far. */
+    public function expectUnreadFailure(): void
+    {
+        $this->failureMayBeUnread = true;
     }
 
     /** The transaction is over: $unfinished boundaries wait for their callers. */
@@ -112,6 +125,7 @@ final class TransactionBoundaries
     {
         $this->level = 0;
         $this->failure = null;
+        $this->failureMayBeUnread = false;
         $this->unfinished = $unfinished;
         $this->cause = $cause;
         $this->rolledBack = $rolledBack;
