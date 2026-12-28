@@ -14,7 +14,8 @@ use KaririCode\Database\Exception\QueryException;
  * violations under SQLSTATE 23000 and most connect errors under HY000, so
  * the vendor code in errorInfo[1] decides: 1045 and 1044 are credentials,
  * 1049 an unknown database, 1062 a duplicate key, 1213 a deadlock, 2002 a
- * refused connection.
+ * refused connection, and 2006, 2013 and 4031, which MySQL 8 sends to a
+ * session that was idle for too long, a lost one.
  *
  * Preconditions: the PDOException carries errorInfo, which pdo_mysql
  * fills for connect and statement errors alike; without it the SQLSTATE
@@ -78,6 +79,7 @@ final class MySqlExceptionConverter extends AbstractExceptionConverter
             2002 => ConnectionException::connectionFailed(...),
             2006 => ConnectionException::connectionLost(...),
             2013 => ConnectionException::connectionLost(...),
+            4031 => ConnectionException::connectionLost(...),
         ];
     }
 }

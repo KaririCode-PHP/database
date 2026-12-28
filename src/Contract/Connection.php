@@ -109,7 +109,9 @@ interface Connection
      * A commit that the server refuses throws and ends the transaction; one
      * rollBack() after it, as in a catch block, does nothing. PostgreSQL
      * undoes a transaction in which a statement failed: its commit is refused
-     * (6062) when an earlier statement would be lost with it.
+     * (6062) when an earlier statement would be lost with it. After a session
+     * that was lost during the commit (6011) only the server knows whether the
+     * transaction is stored.
      */
     public function commit(): void;
 

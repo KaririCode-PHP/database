@@ -390,7 +390,7 @@ $factory = new ConnectionFactory([
 ]);
 ```
 
-`RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write. After a deadlock, repeat the whole `transactional()` in your code; the same policy says whether to try again and how long to wait.
+`RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write. After a deadlock, repeat the whole `transactional()` in your code; the same policy says whether to try again and how long to wait. It says yes after a lost session (6011) too: open a new connection first, and if `commit()` was the call that failed, check whether the server stored the transaction before the session ended.
 
 `ProfilingMiddleware` keeps every statement in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. For a middleware of your own, implement `Contract\Middleware`.
 

@@ -9,7 +9,6 @@ use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TransactionException;
@@ -252,16 +251,16 @@ final class MySqlServerTest extends ServerTestCase
     }
 
     #[\Override]
-    protected function assertSessionLost(?\Throwable $failure): void
-    {
-        self::assertInstanceOf(ConnectionException::class, $failure);
-        self::assertSame(6011, $failure->getCode());
-    }
-
-    #[\Override]
     protected function endSession(DefaultConnection $connection, DefaultConnection $by): void
     {
         $by->executeStatement('KILL ' . ScalarValue::asInt($connection->executeQuery('SELECT CONNECTION_ID()')->fetchOne(), 'integer'));
+    }
+
+    #[\Override]
+    protected function keepIdleForTooLong(DefaultConnection $connection): void
+    {
+        $connection->executeStatement('SET SESSION wait_timeout = 1');
+        usleep(2_300_000); // the server counts whole seconds
     }
 
     private function createRows(): void

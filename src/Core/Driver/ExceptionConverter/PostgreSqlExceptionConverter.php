@@ -15,11 +15,14 @@ use KaririCode\Database\Exception\QueryException;
  * libpq reports every refused connection as 08006, so at connect time the
  * server message decides between wrong credentials, an unknown database
  * and a full server. A missing parameter is 08P01, a protocol violation,
- * which the message tells from a broken connection.
+ * which the message tells from a broken connection. The message tells a
+ * lost session (6011) too: the server calls an error that ends it FATAL,
+ * and when it sent none, libpq says what it found under HY000.
  *
- * Preconditions: the messages are matched in English, the server's
- * default lc_messages; with translated messages a refused connection and
- * a missing parameter are connectionFailed (6010).
+ * Preconditions: the messages are matched in English, the default of the
+ * server (lc_messages) and of libpq (the locale of the process); with
+ * translated messages a refused connection and a missing parameter are
+ * connectionFailed (6010), and a lost session is executeFailed (6039).
  *
  * Thread-safety: stateless.
  *
@@ -41,17 +44,22 @@ use KaririCode\Database\Exception\QueryException;
  * References: ADR-004; SPEC-001 §3.1.
  *
  * @see https://www.postgresql.org/docs/current/errcodes-appendix.html
+ * @see https://www.postgresql.org/docs/current/runtime-config-logging.html#RUNTIME-CONFIG-SEVERITY-LEVELS
  *
  * @api
  */
 final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
 {
+    /** What libpq says of a session that ended without a word of the server: closed, in plain text or over TLS, or cut by the network. */
+    private const string LOST_SESSION = '/server closed the connection unexpectedly|SSL connection has been closed unexpectedly|SSL (?:SYSCALL )?error:'
+        . '|could not (?:receive data from|send data to) server|lost synchronization with server|no connection to the server|connection not open/';
+
     /**
      * Two states of class 08 need a rule of their own, which the class alone
      * would call a failed connection: 08006 is a lost one after the connect,
      * and 08P01 a missing parameter. The other SQLSTATEs PostgreSQL reports
      * (23505, 40P01, 28P01, 42P01) fall in the classes the base converter
-     * maps.
+     * maps, unless the error ended the session.
      */
     #[\Override]
     protected function convertFromVendorCode(\Throwable $exception, ?string $sql): ?DatabaseException
@@ -59,7 +67,7 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
         return match ($exception instanceof \PDOException ? $exception->getCode() : null) {
             '08006' => ConnectionException::connectionLost($exception),
             '08P01' => str_contains($exception->getMessage(), 'bind message supplies') ? QueryException::invalidParameterCount($exception) : null,
-            default => null,
+            default => self::endedTheSession($exception) ? ConnectionException::connectionLost($exception) : null,
         };
     }
 
@@ -74,5 +82,13 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
             str_contains($message, 'too many clients') => ConnectionException::tooManyConnections($exception),
             default => null,
         };
+    }
+
+    /** The text of an ERROR may repeat a value, so it is not searched. */
+    private static function endedTheSession(\Throwable $exception): bool
+    {
+        $text = $exception instanceof \PDOException && isset($exception->errorInfo[2]) && is_string($exception->errorInfo[2]) ? $exception->errorInfo[2] : '';
+
+        return str_starts_with($text, 'FATAL:') || $exception->getCode() === 'HY000' && preg_match(self::LOST_SESSION, $text) === 1;
     }
 }

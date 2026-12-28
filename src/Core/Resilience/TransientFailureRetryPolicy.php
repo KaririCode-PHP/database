@@ -15,7 +15,10 @@ use KaririCode\Database\Exception\QueryException;
  * database) never retry.
  *
  * Preconditions: $maxAttempts counts the first attempt (3 means two
- * retries); negative delays act as 0.
+ * retries); negative delays act as 0. A lost session (6011) needs a new
+ * connection before the next attempt. When it was lost during a commit,
+ * the server may have stored the transaction: check that before you repeat
+ * a write.
  *
  * Thread-safety: immutable; safe to share.
  *

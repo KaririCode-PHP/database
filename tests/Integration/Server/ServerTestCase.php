@@ -13,6 +13,7 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Contract\SchemaInspector;
@@ -66,10 +67,11 @@ abstract class ServerTestCase extends TestCase
     /** An explicit schema argument is read instead of the current one. */
     abstract protected function assertExplicitSchemaIsRead(SchemaInspector $inspector): void;
 
-    abstract protected function assertSessionLost(?\Throwable $failure): void;
-
     /** The server closes the session of the first connection, as an administrator would. */
     abstract protected function endSession(DefaultConnection $connection, DefaultConnection $by): void;
+
+    /** The server closes the session of the connection, which sends nothing for longer than the server waits. */
+    abstract protected function keepIdleForTooLong(DefaultConnection $connection): void;
 
     protected function setUp(): void
     {
@@ -349,8 +351,45 @@ abstract class ServerTestCase extends TestCase
             return $c->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'after']));
         }));
 
-        $this->assertSessionLost($failure);
+        self::assertLost($failure);
         self::assertSame([0, false], [$lost->transactionNestingLevel(), $lost->isTransactionActive()]);
+        self::assertSame([], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function byHandTheUsualRollBackFollowsALostSession(): void
+    {
+        $this->createTables();
+        $idle = self::connect(self::params());
+
+        $idle->beginTransaction();
+        $idle->insert('kc_parent', ['code' => 'before']);
+        $this->keepIdleForTooLong($idle);
+        self::assertLost($this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after'])));
+        self::assertSame(6060, $this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after']))?->getCode());
+        $idle->rollBack();
+
+        self::assertLost($this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after'])));
+        self::assertSame([], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aSessionThatIsLostBeforeTheCommitCommitsNothing(): void
+    {
+        $this->createTables();
+        $lost = self::connect(self::params());
+
+        $lost->beginTransaction();
+        $lost->insert('kc_parent', ['code' => 'before']);
+        $this->endSession($lost, $this->connection);
+        self::assertLost($this->failureOf(static function () use ($lost): void {
+            $lost->commit();
+        }));
+        self::assertSame(0, $lost->transactionNestingLevel());
+        $lost->rollBack();
+
         self::assertSame([], $this->storedCodes());
     }
 
@@ -519,6 +558,12 @@ abstract class ServerTestCase extends TestCase
         }
 
         return null;
+    }
+
+    private static function assertLost(?\Throwable $failure): void
+    {
+        self::assertInstanceOf(ConnectionException::class, $failure);
+        self::assertSame(6011, $failure->getCode());
     }
 
     protected function assertNoTransaction(): void

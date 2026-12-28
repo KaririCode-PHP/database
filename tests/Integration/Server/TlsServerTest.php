@@ -6,6 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Exception\ConnectionException;
@@ -74,6 +75,25 @@ final class TlsServerTest extends TestCase
 
         self::assertReachedOverTls(self::params($server, ['tls_ca_file' => self::authority()], driverOptions: $persistent));
         self::assertRefused(self::params($server, ['tls_ca_file' => self::otherAuthority()], driverOptions: $persistent));
+    }
+
+    /** PostgreSQL gives no code for it, and the message of libpq is another one over TLS. */
+    #[DataProvider('servers')]
+    #[Test]
+    public function aSessionThatTheServerClosedIsLost(string $server): void
+    {
+        $params = self::params($server, ['tls_ca_file' => self::authority()]);
+        [$closed, $administrator] = [self::connect($params), self::connect($params)];
+        [$ask, $end] = $server === self::POSTGRESQL ? ['SELECT pg_backend_pid()', 'SELECT pg_terminate_backend(%d)'] : ['SELECT CONNECTION_ID()', 'KILL %d'];
+        $administrator->executeQuery(sprintf($end, ScalarValue::asInt($closed->executeQuery($ask)->fetchOne(), 'integer')))->free();
+        usleep(100_000); // the signal is delivered after the answer
+
+        try {
+            $closed->executeQuery('SELECT 1');
+            self::fail('the session is still open');
+        } catch (ConnectionException $e) {
+            self::assertSame(6011, $e->getCode());
+        }
     }
 
     #[Test]

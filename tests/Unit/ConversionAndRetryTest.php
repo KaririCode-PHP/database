@@ -48,6 +48,7 @@ final class ConversionAndRetryTest extends TestCase
         yield 'too many connections' => [1040, ConnectionException::class, 6015];
         yield 'no access to the database' => [1044, ConfigurationException::class, 6012];
         yield 'lost during the query' => [2013, ConnectionException::class, 6011];
+        yield 'closed for being idle' => [4031, ConnectionException::class, 6011];
     }
 
     /** @return iterable<string, array{string, int}> */
@@ -79,6 +80,35 @@ final class ConversionAndRetryTest extends TestCase
 
         self::assertSame(6037, $converter->convert(self::pdo('08P01', 7, 'ERROR:  bind message supplies 1 parameters, but prepared statement "" requires 2'))->getCode());
         self::assertSame(6010, $converter->convert(self::pdo('08P01', 7, 'FATAL:  unsupported frontend protocol'))->getCode());
+    }
+
+    /** @return iterable<string, array{string, string, int}> the SQLSTATE of PDO, the message, and the code of the exception */
+    public static function failuresAfterTheConnect(): iterable
+    {
+        yield 'closed by an administrator' => ['HY000', "FATAL:  terminating connection due to administrator command\nserver closed the connection unexpectedly", 6011];
+        yield 'closed by an administrator, with the code of the server' => ['57P01', 'FATAL:  terminating connection due to administrator command', 6011];
+        yield 'a replica that has to go on' => ['40001', 'FATAL:  terminating connection due to conflict with recovery', 6011];
+        yield 'closed without a word' => ['HY000', "server closed the connection unexpectedly\n\tThis probably means the server terminated abnormally", 6011];
+        yield 'closed over TLS' => ['HY000', 'SSL connection has been closed unexpectedly', 6011];
+        yield 'cut over TLS' => ['HY000', 'SSL SYSCALL error: EOF detected', 6011];
+        yield 'broken TLS' => ['HY000', 'SSL error: unexpected eof while reading', 6011];
+        yield 'no answer from the network' => ['HY000', 'could not receive data from server: Connection timed out', 6011];
+        yield 'nothing reaches the network' => ['HY000', 'could not send data to server: Broken pipe', 6011];
+        yield 'answers out of step' => ['HY000', 'lost synchronization with server: got message type "x", length 7', 6011];
+        yield 'a statement after the loss' => ['HY000', 'no connection to the server', 6011];
+        yield 'an answer after the loss' => ['HY000', 'connection not open', 6011];
+        yield 'libpq refuses the statement, the session stays' => ['HY000', 'number of parameters must be between 0 and 65535', 6039];
+        yield 'a value that holds the words of libpq' => ['22P02', 'ERROR:  invalid input syntax for type integer: "no connection to the server"', 6039];
+        yield 'a value that holds the word of the server' => ['22P02', 'ERROR:  invalid input syntax for type integer: "FATAL:"', 6039];
+        yield 'the time of the statement is over, the session stays' => ['57014', 'ERROR:  canceling statement due to statement timeout', 6039];
+    }
+
+    /** Most of these have no SQLSTATE of the server, so the message tells: FATAL is an error that ends the session, and the rest is libpq's. */
+    #[DataProvider('failuresAfterTheConnect')]
+    #[Test]
+    public function postgreSqlTellsALostSessionFromAFailedStatement(string $sqlState, string $message, int $code): void
+    {
+        self::assertSame($code, (new PostgreSqlExceptionConverter())->convert(self::pdo($sqlState, 7, $message))->getCode());
     }
 
     #[Test]

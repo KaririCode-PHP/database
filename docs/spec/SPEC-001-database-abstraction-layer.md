@@ -162,7 +162,7 @@ A failure is an exception in every PDO error mode: `driverOptions` may set anoth
 
 ### §3.1 Exception Conversion
 
-`AbstractExceptionConverter` handles the standard SQLSTATE codes, and the converter of each driver adds the codes of its vendor (ADR-004).
+`AbstractExceptionConverter` handles the standard SQLSTATE codes, and the converter of each driver adds the codes of its vendor (ADR-004). A session that the server closed is 6011 on every server; PostgreSQL tells it in the message only, which is matched in English.
 
 ### §3.2 Transport
 

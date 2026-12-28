@@ -12,6 +12,10 @@
   `transactional()` of its own. In a transaction of MySQL or MariaDB, `ROW_COUNT()`
   and `FOUND_ROWS()` no longer describe a `CALL` or an unbuffered result: read them
   inside the procedure.
+- **Lost sessions:** a session that PostgreSQL closed, or MySQL 8 because it was idle,
+  is `ConnectionException` 6011; it was `QueryException` 6039.
+  `TransientFailureRetryPolicy` says to try again after it: open a new connection
+  first, and when `commit()` failed with it, check whether the transaction is stored.
 - **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
   negative or above 24 hours, and any date that does not exist are refused (6120).
   Read such columns with the `string` type. PostgreSQL needs its default

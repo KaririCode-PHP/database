@@ -10,7 +10,6 @@ use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
@@ -310,9 +309,10 @@ final class PostgreSqlServerTest extends ServerTestCase
     }
 
     #[\Override]
-    protected function assertSessionLost(?\Throwable $failure): void
+    protected function keepIdleForTooLong(DefaultConnection $connection): void
     {
-        self::assertInstanceOf(DatabaseException::class, $failure);
+        $connection->executeStatement("SET idle_in_transaction_session_timeout = '100ms'");
+        usleep(400_000);
     }
 
     #[\Override]
