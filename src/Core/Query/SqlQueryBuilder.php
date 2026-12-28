@@ -20,7 +20,10 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Preconditions: those of QueryBuilder. Table and column names are written
  * unquoted, except in a bulk insert, which quotes them through the
- * platform. values() replaces the parameters set before it.
+ * platform. values() replaces the parameters set before it. Each builder
+ * numbers its named parameters from 1, so those of a builder given to
+ * with(), union() or addUnion() are created on the builder that runs. On
+ * SQLite a parameter that nobody set is NULL, without an error.
  *
  * Thread-safety: mutable; one builder per statement.
  *

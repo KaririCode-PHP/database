@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Tests\Support\HostileValues;
 use KaririCode\Database\Tests\Support\Sqlite;
@@ -48,6 +49,28 @@ final class QueryBuilderTest extends TestCase
     {
         $qb = $this->c->createQueryBuilder()->with('nums', 'SELECT 1 AS n UNION ALL SELECT n + 1 FROM nums WHERE n < 5', true)->select('n')->from('nums');
         self::assertSame([1, 2, 3, 4, 5], array_map(static fn(mixed $v): int => ScalarValue::asInt($v, 'integer'), $qb->executeQuery()->fetchFirstColumn()));
+    }
+
+    /** @return iterable<string, array{\Closure(QueryBuilder, QueryBuilder): mixed}> how the outer builder takes the inner one, which finds row 2 */
+    public static function waysToTakeAnotherBuilder(): iterable
+    {
+        yield 'with()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->with('found', $inner)->select('name')->from('found')];
+        yield 'union()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->union($inner)];
+        yield 'addUnion()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->union("SELECT name FROM t WHERE name = 'b'")->addUnion($inner)];
+    }
+
+    /** Another builder gives its SQL only, so its parameters are created on the one that runs. */
+    #[DataProvider('waysToTakeAnotherBuilder')]
+    #[Test]
+    public function theParametersOfAnInnerBuilderAreCreatedOnTheOuterOne(\Closure $take): void
+    {
+        $outer = $this->c->createQueryBuilder();
+        $inner = $this->c->createQueryBuilder()->select('name')->from('t');
+        $inner->where('id = ' . $outer->createNamedParameter(2))->andWhere('name = ' . $outer->createNamedParameter('b'));
+
+        $take($outer, $inner);
+
+        self::assertSame(['b'], $outer->executeQuery()->fetchFirstColumn());
     }
 
     #[Test]

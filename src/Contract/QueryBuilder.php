@@ -15,7 +15,9 @@ use KaririCode\Database\Enum\UnionType;
  * second argument of set() are SQL written in code, not request input;
  * values go through setParameter(), createNamedParameter(), values() or
  * bulkValues(), as in set('name', $qb->createNamedParameter($name)). A
- * builder serves one statement.
+ * builder serves one statement. with(), union() and addUnion() take the SQL
+ * of another builder and none of its parameters: create them on the builder
+ * that runs, as in $inner->where('id > ' . $qb->createNamedParameter(7)).
  *
  * Thread-safety: mutable; one per statement.
  *
