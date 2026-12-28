@@ -96,7 +96,7 @@ sets them chooses the server or the file, so they never come from a request.
 
 | Input | Rule | Otherwise |
 |---|---|---|
-| DSN | a URI whose scheme is `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite`, a `pdo_*` name or an alias given to `DsnParser`; user, password, options and SQLite path are percent-decoded once; a raw `#` in the DSN of a server is refused | 6016, 6017 |
+| DSN | a URI whose scheme is `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite`, a `pdo_*` name or an alias given to `DsnParser`; user, password, options and SQLite path are percent-decoded once, the database name of a server is taken as written; a raw `#` in the DSN of a server is refused | 6016, 6017 |
 | Driver | `pdo_mysql`, `pdo_pgsql` or `pdo_sqlite` | 6020 |
 | Database name | any name that the driver can carry: no NUL byte, and on PostgreSQL no `;`, `user=` or `password=` | 6013 |
 | Tenant of `TenancyMiddleware` | a string; null and an empty one mean no tenant | 6013 |
@@ -157,7 +157,7 @@ what is left to the application or its deployment. Requirement texts:
 
 | Requirement | Level | What the package does | Left to the application | Evidence |
 |---|---|---|---|---|
-| V1.1.1 decode once | 2 | each part of a DSN is decoded once, after the DSN is split and before a check | percent-encode the parts of a DSN, `#` as `%23` | `DsnParserTest::eachPartIsDecodedOnce` |
+| V1.1.1 decode once | 2 | the user, the password, the options and the path of an SQLite file are decoded once, after the DSN is split and before a check; the database name of a server is taken as written | percent-encode those parts of a DSN, `#` as `%23` and `+` as `%2B` | `DsnParserTest::eachPartIsDecodedOnce`, `DsnParserTest::aPlusSignIsPercentEncoded` |
 | V1.1.2 encode last | 2 | values are bound by the server's own prepared statements; a name is quoted where the statement or the driver's string is written | — | `ServerTestCase::driverOptionsReplaceTheDefaultsAndPreparesAreNative`, `PlatformAndSchemaTest::identifiersDoubleTheirQuotes`, `ServerTestCase::ADatabaseNameAddsNoConnectionParameter` |
 | V1.2.4 SQL injection | 1 | a value is a bound parameter in `executeQuery()`, `insert()`, `update()`, `delete()`, and in `values()`, `bulkValues()`, `setParameter()` and `createNamedParameter()` of the query builder | SQL text, table and column names, savepoint names, sort directions, and the second argument of `set()` and of the comparisons of `ExpressionBuilder` are SQL: written in code, or a placeholder, never taken from a request | `ServerTestCase::aValueIsDataWhateverItHolds`, `QueryBuilderTest::aValueIsDataWhateverItHolds`, `SchemaInspectorTest::injectionAttemptIsJustAnUnknownTable` |
 | V1.3.2 no dynamic code | 1 | no `eval()`, no included file, no command | — | `ForbiddenConstructsTest::theSourceRunsNoCodeOrCommandAndPrintsNothing` |

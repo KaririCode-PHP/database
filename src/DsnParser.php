@@ -18,10 +18,12 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * sqlite:////var/app.db is absolute, sqlite:///app.db relative and
  * sqlite:///:memory: in memory.
  *
- * Preconditions: a DSN starts with a scheme; a password with "@", ":",
- * "/" or "#" is percent-encoded, and a raw "#" in the DSN of a server is
- * refused (6016). A custom alias may map to any name, and an
- * unsupported one fails later, in ConnectionParams::driverType() (6020).
+ * Preconditions: a DSN starts with a scheme; "@", ":", "/", "?", "#", "%"
+ * and "+" in a user name or a password are percent-encoded: a raw "+" is
+ * read as a space, and a raw "#" in the DSN of a server is refused (6016).
+ * The database name of a server is taken as written. A custom alias may map
+ * to any name, and an unsupported one fails later, in
+ * ConnectionParams::driverType() (6020).
  * So does a TLS option that the driver cannot apply, when it connects
  * (6021). A charset that is not text is refused (6019).
  *

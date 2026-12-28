@@ -76,6 +76,16 @@ final class DsnParserTest extends TestCase
 
         self::assertSame(['app%40ops', 'p%25w', '%2Fca.pem'], [$params->username, $params->password, $params->tlsCaFile]);
         self::assertSame('/srv/my%20data.db', (new DsnParser())->parse('sqlite:////srv/my%2520data.db')->database);
+        self::assertSame('my%20shop', (new DsnParser())->parse('mysql://app@db/my%20shop')->database, 'the name of a database is taken as written');
+    }
+
+    /** The user, the password and the options are read as a form is, where a plus sign is a space. */
+    #[Test]
+    public function aPlusSignIsPercentEncoded(): void
+    {
+        $params = (new DsnParser())->parse('mysql://' . 'app+ops:12+34%2B56@db/shop?note=a+b%2Bc');
+
+        self::assertSame(['app ops', '12 34+56', 'a b+c'], [$params->username, $params->password, $params->options['note']]);
     }
 
     #[Test]

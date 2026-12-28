@@ -267,7 +267,7 @@ $registry = new ConnectionRegistry([
 The same in one variable is
 `DATABASE_URL=pgsql://shop:secret@db.internal/shop?tls_ca_file=/etc/ssl/db-ca.pem`, given to
 the registry as text; a DSN without a port uses the one of its database. Percent-encode `@`,
-`:`, `/` and `#` in the password.
+`:`, `/`, `?`, `#`, `%` and `+` in the user name and the password: a raw `+` is read as a space.
 
 ## Connection management
 
@@ -638,4 +638,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](https://github.com/KaririCode-PHP/devkit/blob/main/LICENSE) © Walmir Silva / KaririCode Framework
+[MIT](LICENSE) © Walmir Silva / KaririCode Framework
