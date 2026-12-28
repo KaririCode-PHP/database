@@ -127,6 +127,25 @@ $analytics = $manager->get('analytics');
 
 With a PSR-14 dispatcher on the factory, each connect is reported as `ConnectionEstablished` (with the registry name) or `ConnectionError`.
 
+### Encrypted connections
+
+Name the authority that signed the server's certificate for every server that is not on the same machine:
+
+```php
+// illustrative — needs a server with a certificate
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
+use KaririCode\Database\ValueObject\ConnectionParams;
+
+$manager = new ConnectionRegistry([
+    'primary' => new ConnectionParams(driver: 'pdo_pgsql', host: 'db.internal', ..., tlsCaFile: '/etc/ssl/db-ca.pem'),
+    'analytics' => 'mysql://app:pw@analytics.internal/events?tls_ca_file=/etc/ssl/db-ca.pem',
+]);
+```
+
+The session then runs over TLS, with a server whose certificate that authority signed for the configured host, or it does not open: a server without TLS, another authority and another host name are refused (6010). A public authority is in the bundle of the system, such as `/etc/ssl/certs/ca-certificates.crt`.
+
+Without `tlsCaFile` the PHP driver decides, and it does not check the server: `pdo_mysql` connects in plain text, and `pdo_pgsql` uses TLS when the server offers it. A PostgreSQL DSN also takes the TLS parameters of libpq (`sslmode`, `sslrootcert`, `sslcert`, `channel_binding` and the rest, except `sslpassword`, which a stack trace would show). A request for TLS that the driver cannot apply, such as `sslmode` in a MySQL DSN or `tlsCaFile` for a Unix socket of PostgreSQL, is refused before it connects (6021); it is never dropped ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
+
 ## Read/Write splitting
 
 Transparent routing to read replicas:
@@ -252,7 +271,7 @@ Without them those tests are skipped.
 | Layer      | Files | Purpose                                   |
 |------------|------:|-------------------------------------------|
 | Contract   | 12    | Interfaces (promoted to kariricode/contract in Phase 2) |
-| Driver     | 10    | PDO drivers, wrappers and exception converters |
+| Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
 | Core\Connection | 4     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
 | Query      | 3     | Entity-agnostic SQL query builder         |
@@ -263,9 +282,9 @@ Without them those tests are skipped.
 | ValueObject| 8     | Immutable configuration and metadata objects |
 | Enum       | 7     | Driver, parameter, column and isolation types |
 | Event      | 6     | PSR-14 connection, query and transaction events |
-| Exception  | 8     | Semantic exception hierarchy with factories |
+| Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **92** |                                          |
+| **Total**  | **94** |                                          |
 
 ## Ecosystem
 
@@ -287,9 +306,9 @@ Every exception implements `KaririCode\Database\Exception\DatabaseException` and
 | Family | Classes | HTTP |
 |---|---|---|
 | `Runtime` | `ConnectionException`, `TransactionException`, `QueryException`, `TypeConversionException` | 503 or 500 |
-| `Configuration` | `ConfigurationException`, `PlatformException`, `SchemaException` (and `NotFound`, its 5.0 family, until 6.0.0) | 500 |
+| `Configuration` | `ConfigurationException`, `UnusableTlsOptionException`, `PlatformException`, `SchemaException` (and `NotFound`, its 5.0 family, until 6.0.0) | 500 |
 
-The application's code or its migrations name a table and a column, so a missing one is a fault of the setup, and `Category::of()` of `kariricode/exception` reads `Configuration` first. `PlatformException::$feature` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
+The application's code or its migrations name a table and a column, so a missing one is a fault of the setup, and `Category::of()` of `kariricode/exception` reads `Configuration` first. `PlatformException::$feature`, `UnusableTlsOptionException::$option` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
 Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: SPEC §12.
 
@@ -311,7 +330,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 73 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 19 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 20 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -362,6 +381,7 @@ one grows more than 1% over the baseline committed in
 | [ADR-015](docs/adr/ADR-015-spec-v433-migration.md) | Spec V4.3.3 migration |
 | [ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md) | Gates through KaririCode Devkit; mutation floor |
 | [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: typed failure data, families, names, instruction lanes |
+| [ADR-018](docs/adr/ADR-018-verified-tls.md) | Verified TLS to the server |
 | [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | vs Doctrine DBAL, Laravel DB |
 | [Critical Review](docs/CRITICAL-REVIEW.md) | 14 issues found and resolved |
 

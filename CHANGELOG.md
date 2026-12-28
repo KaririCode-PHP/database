@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- `ConnectionParams::$tlsCaFile`, or `tls_ca_file` in a DSN, names the file of
+  the authority that signed the server's certificate. With it PostgreSQL, MySQL
+  and MariaDB connect only over TLS, and only to a server whose certificate
+  that authority signed for the configured host
+  ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
+- `UnusableTlsOptionException` (6021, family `Configuration`), with the option
+  in `$option`: a request for TLS that the driver cannot apply is refused
+  before it connects.
+
 ### Changed
 
 - Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099
@@ -42,6 +53,21 @@
   cannot carry is refused before connecting (6013). **Upgrade note:** driver
   parameters no longer fit in `database`; `host` is unchanged and comes from
   configuration.
+- A DSN that asks for TLS gets it or is refused. The drivers dropped its
+  options, so `sslmode=verify-full` accepted any certificate and connected in
+  plain text to a server without TLS (CWE-319, CWE-295). PostgreSQL now applies
+  the `ssl*`, `channel_binding` and `gssencmode` parameters of libpq, with
+  `verify-full` when no `sslmode` that needs TLS comes with them. **Upgrade
+  note:** `sslmode=require` no longer reaches a PostgreSQL server without TLS,
+  and `verify-full` needs the authority in `tls_ca_file` or `sslrootcert`; they
+  use TLS where Kerberos encryption is there too, unless `gssencmode=require`. A
+  MySQL DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused (6021),
+  as is `ATTR_SSL_VERIFY_SERVER_CERT` alone, which starts no TLS: use
+  `tls_ca_file`. `sslpassword` is refused on both servers, since a stack trace
+  would show it, and so is a request for a Unix socket of PostgreSQL, where
+  libpq ignores it. Values such as `disable` and `prefer` change nothing. A
+  persistent MySQL session (`PDO::ATTR_PERSISTENT`) with TLS attributes has a
+  pool of its own: PDO handed over one in plain text to the same account.
 
 ## [5.1.0] — 2026-12-17
 

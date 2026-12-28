@@ -135,6 +135,7 @@ SQL-only DBAL foundation layer. Replaces duplicated PDO wrappers in ORM, DataFlo
 - `parse(string $dsn): ConnectionParams`
 - Supports `mysql://`, `pgsql://`, `sqlite://`, `mariadb://` schemes
 - Follows RFC 3986 URI syntax: `driver://user@host:port/database?charset=utf8mb4`, the user optionally followed by `:password`
+- `tls_ca_file` in the query string fills `ConnectionParams::$tlsCaFile` (§3.2); `charset` fills `$charset`, and it and the other parameters stay in `$options`, of which the drivers read those that ask for TLS
 - Custom scheme mapping: `new DsnParser(['custom' => 'pdo_mysql'])`
 
 ### §2.3 Event VOs ← **GAP-DB-07**
@@ -177,6 +178,21 @@ Version detection: Driver queries `SELECT VERSION()` (MySQL/MariaDB) or `SHOW se
 ### §3.1 Exception Conversion
 
 `AbstractExceptionConverter` handles standard SQLSTATE codes. Per-driver converters add vendor-specific codes. Unchanged from v2.
+
+### §3.2 Transport
+
+`TlsOptions` turns what `ConnectionParams` ask of the transport into the terms of each driver; a request is applied or refused (6021), never dropped (ADR-018):
+
+| Request | PostgreSQL | MySQL and MariaDB |
+|---|---|---|
+| `tlsCaFile` | `sslmode=verify-full`, `sslrootcert` and `gssencmode=disable`, over any other value | `ATTR_SSL_CA` and `ATTR_SSL_VERIFY_SERVER_CERT`, over any other value |
+| `ssl*` in `options` | to libpq as written, except `sslpassword`, which is refused; `verify-full` when no `sslmode` that needs TLS comes with it, and `gssencmode=disable` when no other comes | refused |
+| `channel_binding`, `gssencmode` in `options` | to libpq as written | refused |
+| `tls*`, `useSSL`, `requiressl` and other spellings in `options` | refused | refused |
+| `ATTR_SSL_*` in `driverOptions` | – | to PDO as written; `ATTR_SSL_VERIFY_SERVER_CERT` alone, which starts no TLS, is refused; with `ATTR_PERSISTENT` they name the pool |
+| any of them, for a Unix socket or a `host` that could hide one | refused: libpq would ignore it | `tlsCaFile` fails to connect (6010) |
+| a value such as `disable`, `prefer` or `false` | no change | no change |
+| nothing | libpq's `prefer`: TLS if offered, server not checked | plain text |
 
 ## §4 Connection Layer
 
@@ -433,6 +449,7 @@ Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest
 | 6018 | `ConfigurationException` | `connectionNotConfigured()` | Configuration | No connection is configured under the requested name. |
 | 6019 | `ConfigurationException` | `invalidCharset()` | Configuration | Invalid charset: only letters, digits, hyphen and underscore are allowed. |
 | 6020 | `ConfigurationException` | `unknownDriver()` | Configuration | Unknown driver: the supported drivers are pdo_mysql, pdo_pgsql and pdo_sqlite. |
+| 6021 | `UnusableTlsOptionException` | `named()` (`$option`) | Configuration | The driver cannot apply the TLS option named in $option: over a network set tlsCaFile, or tls_ca_file in a DSN, to a readable CA file; a Unix socket takes none. |
 | 6030 | `QueryException` | `syntaxError()` | Runtime | The statement has a syntax error or violates an access rule. |
 | 6031 | `QueryException` | `constraintViolation()` | Runtime | An integrity constraint was violated. |
 | 6032 | `QueryException` | `uniqueViolation()` | Runtime | A unique constraint was violated. |

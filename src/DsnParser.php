@@ -12,14 +12,17 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * configures a connection: mysql://user:pw@host:3306/shop?charset=utf8mb4.
  * The scheme picks the driver (mysql, mariadb, pgsql, postgres,
  * postgresql, sqlite, or a pdo_* name, plus custom aliases); the user name
- * and password are URL-decoded; the query string gives the charset and
- * free options. For SQLite only the first slash after "sqlite://" is a
- * separator: sqlite:////var/app.db is absolute, sqlite:///app.db relative
- * and sqlite:///:memory: in memory.
+ * and password are URL-decoded; the query string gives the charset, the
+ * authority of the server's certificate (tls_ca_file) and free options.
+ * For SQLite only the first slash after "sqlite://" is a separator:
+ * sqlite:////var/app.db is absolute, sqlite:///app.db relative and
+ * sqlite:///:memory: in memory.
  *
  * Preconditions: a DSN starts with a scheme; a password with "@", ":" or
  * "/" is percent-encoded. A custom alias may map to any name, and an
  * unsupported one fails later, in ConnectionParams::driverType() (6020).
+ * So does a TLS option that the driver cannot apply, when it connects
+ * (6021).
  *
  * Thread-safety: immutable; safe to share.
  *
@@ -31,7 +34,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *     $params = (new DsnParser())->parse((string) getenv('DATABASE_URL'));
  *     $connection = (new ConnectionFactory())->createConnection($params);
  *
- * References: ADR-011 (DSN parser); SPEC-001 §7.
+ * References: ADR-011 (DSN parser); ADR-018 (verified TLS); SPEC-001 §7.
  *
  * @see https://www.rfc-editor.org/rfc/rfc3986
  *
@@ -83,6 +86,9 @@ final class DsnParser
             parse_str($parts['query'], $query);
         }
 
+        $caFile = $this->caFile($query);
+        unset($query['tls_ca_file']);
+
         return new ConnectionParams(
             driver: $driver,
             host: $parts['host'] ?? 'localhost',
@@ -92,6 +98,7 @@ final class DsnParser
             password: isset($parts['pass']) ? urldecode($parts['pass']) : '',
             charset: $this->charset($query),
             options: $this->options($query),
+            tlsCaFile: $caFile,
         );
     }
 
@@ -145,6 +152,20 @@ final class DsnParser
     private function charset(array $query): string
     {
         return isset($query['charset']) && is_string($query['charset']) ? $query['charset'] : 'utf8mb4';
+    }
+
+    /**
+     * A value that is no path becomes an empty one, which the driver refuses: the DSN asked for TLS.
+     *
+     * @param array<array-key, mixed> $query
+     */
+    private function caFile(array $query): ?string
+    {
+        if (!array_key_exists('tls_ca_file', $query)) {
+            return null;
+        }
+
+        return is_string($query['tls_ca_file']) ? $query['tls_ca_file'] : '';
     }
 
     /**

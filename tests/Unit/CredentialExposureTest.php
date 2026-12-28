@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Unit;
 
 use KaririCode\Database\Core\Connection\ConnectionRegistry;
+use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
+use KaririCode\Database\Core\Driver\TlsOptions;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\UnusableTlsOptionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -23,6 +26,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DsnParser::class)]
 #[CoversClass(ConnectionRegistry::class)]
 #[CoversClass(ConnectionParams::class)]
+#[CoversClass(TlsOptions::class)]
 #[Group('fail-closed')]
 final class CredentialExposureTest extends TestCase
 {
@@ -101,11 +105,31 @@ final class CredentialExposureTest extends TestCase
     public function ADumpOfTheParametersMasksThePassword(): void
     {
         $password = bin2hex(random_bytes(8));
-        $params = new ConnectionParams(driver: 'pdo_mysql', password: $password);
+        $params = new ConnectionParams(driver: 'pdo_mysql', host: 'db.example', port: 3307, database: 'shop', username: 'app', password: $password, charset: 'utf8', options: ['sslpassword' => $password], driverOptions: [\PDO::ATTR_TIMEOUT => $password], tlsCaFile: '/ca.pem');
 
         self::assertStringNotContainsString($password, print_r($params, true));
-        self::assertSame('********', $params->__debugInfo()['password']);
+        self::assertSame(
+            ['driver' => 'pdo_mysql', 'host' => 'db.example', 'port' => 3307, 'database' => 'shop', 'username' => 'app', 'password' => '********', 'charset' => 'utf8', 'tlsCaFile' => '/ca.pem'],
+            $params->__debugInfo(),
+            'the options may hold a secret too, so the dump leaves them out',
+        );
         self::assertSame($password, $params->password, 'the driver reads it');
+    }
+
+    /** PDO hides its password from a trace, and shows the connection string that would carry this one. */
+    #[Test]
+    public function thePassphraseOfAClientKeyIsRefusedInsteadOfShown(): void
+    {
+        $passphrase = bin2hex(random_bytes(8));
+        $params = new ConnectionParams(driver: 'pdo_pgsql', host: '127.0.0.1', port: 1, options: ['sslkey' => '/k.pem', 'sslpassword' => $passphrase]);
+
+        try {
+            (new PdoPgSqlDriver())->connect($params);
+            self::fail('the driver connected');
+        } catch (UnusableTlsOptionException $e) {
+            self::assertSame('sslpassword', $e->option);
+            self::assertStringNotContainsString($passphrase, print_r([self::argumentsOfThePackage($e), $e->getMessage(), $params], true));
+        }
     }
 
     /** @return list<mixed> the arguments of the calls into src/ */

@@ -21,7 +21,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * chooses the server. The database name is sent as one value, whatever it
  * holds; one with a NUL byte is refused (ConfigurationException 6013). The
  * charset may hold only letters, digits, "-" and "_" (6019), since it is
- * part of the DSN.
+ * part of the DSN. tlsCaFile, or the ATTR_SSL_* attributes of pdo_mysql,
+ * ask for TLS (ADR-018); an option that would be dropped is refused (6021),
+ * and without any the session is in plain text.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -35,7 +37,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *         driver: 'pdo_mysql', host: 'db', database: 'shop', username: 'app', password: $secret,
  *     ));
  *
- * References: ADR-001; ADR-004; SPEC-001 §3.
+ * References: ADR-001; ADR-004; ADR-018 (verified TLS); SPEC-001 §3.
  *
  * @see https://www.php.net/manual/en/ref.pdo-mysql.connection.php
  *
@@ -70,7 +72,7 @@ final class PdoMySqlDriver implements Driver
 
         try {
             $pdo = class_exists(\Pdo\Mysql::class)
-                ? new \Pdo\Mysql(dsn: $dsn, username: $params->username, password: $params->password, options: $options)
+                ? new \Pdo\Mysql(dsn: $dsn, username: $params->username, password: $params->password, options: TlsOptions::forMySql($params, $options))
                 : new \PDO(dsn: $dsn, username: $params->username, password: $params->password, options: $options);
 
             return new PdoConnection($pdo, $converter);

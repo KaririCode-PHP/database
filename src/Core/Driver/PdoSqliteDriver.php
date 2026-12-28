@@ -18,7 +18,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * block the writer.
  *
  * Preconditions: the directory of a file database exists and is writable;
- * host, port and credentials are ignored.
+ * host, port, credentials and TLS options are ignored, since there is no
+ * server.
  *
  * Thread-safety: stateless; each connect() opens a new handle, and two
  * handles on ":memory:" are two separate databases.

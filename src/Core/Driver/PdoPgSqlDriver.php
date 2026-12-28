@@ -23,7 +23,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * whatever it holds; one with ";" or a NUL byte, which pdo_pgsql cannot
  * carry, is refused (ConfigurationException 6013). The charset may hold
  * only letters, digits, "-" and "_" (6019); an empty charset keeps the
- * server's client_encoding.
+ * server's client_encoding. tlsCaFile, or the ssl* options of libpq, ask
+ * for TLS (ADR-018); one the driver cannot apply is refused (6021), and
+ * without any libpq decides (sslmode prefer), which verifies nothing.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -38,7 +40,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *         driver: 'pdo_pgsql', host: 'db', port: 5432, database: 'shop', username: 'app', password: $secret,
  *     ));
  *
- * References: ADR-001; ADR-004; SPEC-001 §3.
+ * References: ADR-001; ADR-004; ADR-018 (verified TLS); SPEC-001 §3.
  *
  * @see https://www.postgresql.org/docs/current/multibyte.html
  *
@@ -54,10 +56,11 @@ final class PdoPgSqlDriver implements Driver
         }
 
         $dsn = sprintf(
-            'pgsql:host=%s;port=%d;dbname=%s',
+            'pgsql:host=%s;port=%d;dbname=%s%s',
             $params->host,
             $params->port,
             self::databaseValue($params->database),
+            self::tlsParameters($params),
         );
 
         // array_replace() keeps the integer keys of the PDO attributes: the spread (...)
@@ -95,7 +98,24 @@ final class PdoPgSqlDriver implements Driver
             throw ConfigurationException::databaseNotFound();
         }
 
-        return "'" . addcslashes($database, "'\\") . "'";
+        return self::quoted($database);
+    }
+
+    /** They close the string: libpq keeps the last value of a parameter, so nothing before them can undo one. */
+    private static function tlsParameters(ConnectionParams $params): string
+    {
+        $parameters = '';
+
+        foreach (TlsOptions::forPostgreSql($params) as $name => $value) {
+            $parameters .= ";{$name}=" . self::quoted($value);
+        }
+
+        return $parameters;
+    }
+
+    private static function quoted(string $value): string
+    {
+        return "'" . addcslashes($value, "'\\") . "'";
     }
 
     /** utf8mb4 is the default of ConnectionParams; PostgreSQL rejects that name. */

@@ -16,7 +16,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Thread-safety: implementations are stateless.
  *
  * Side effects: connect() opens a session; a refused connection arrives as
- * ConfigurationException or ConnectionException.
+ * ConfigurationException or ConnectionException. A driver applies the TLS
+ * the params ask for or refuses to connect; it never falls back to plain
+ * text (ADR-018).
  *
  * Example:
  *
