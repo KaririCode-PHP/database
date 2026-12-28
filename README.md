@@ -565,7 +565,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 25 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.8.1 §32.3). The exceptions are inputs that 5.1.1 took for something else and 5.2.0 refuses, for security or because the value came out wrong; [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them. The 25 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
@@ -615,6 +615,7 @@ one grows more than 1% over the baseline committed in
 | [ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md) | Gates through KaririCode Devkit; mutation floor |
 | [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: typed failure data, families, names, instruction lanes |
 | [ADR-018](docs/adr/ADR-018-verified-tls.md) | Verified TLS to the server |
+| [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) | Inputs refused since 5.2.0 |
 | [Quality records](docs/quality) | The measurements of each release |
 | [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | The design of March 2026 beside Doctrine DBAL and Laravel |
 | [Gap Analysis](docs/GAP-ANALYSIS-BEST-IN-CLASS.md) | What that design lacked, for this package and NoSQL |

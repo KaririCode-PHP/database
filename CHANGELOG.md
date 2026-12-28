@@ -4,6 +4,9 @@
 
 ### Before you update
 
+This version refuses some inputs that 5.1.1 took for something else;
+[ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them with their reasons.
+
 - **Transactions:** a callback that catches a deadlock, a lost session or another
   failure that ended the transaction gets `TransactionException` 6060 from its next
   statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
@@ -23,9 +26,10 @@
   `2026-11-27 10:11:12 UTC`. A text column of SQLite may have them. Read such columns
   with the `string` type, and write `2026-11-27 10:11:12+00:00`. PostgreSQL needs its
   default `DateStyle`, `ISO`.
-- **Other types:** `json` throws `TypeConversionException` (6120) instead of
-  `\JsonException`, and `decimal`, `bigint` and `boolean` refuse a text that is
-  none of theirs.
+- **Other types:** `json` and `dateinterval` throw `TypeConversionException` (6120)
+  instead of an exception of PHP. `decimal` and `bigint` refuse a text that is no
+  number, an empty one too, `float` a number beyond its range, and `boolean`, when it
+  reads, a word that it does not know.
 - **Integers:** the `integer` and `smallint` types and `ResultRow::int()` refuse a
   number beyond the range of PHP (6120). Read it with the `bigint` type, which
   returns text.
@@ -135,6 +139,9 @@
 
 ### Documentation
 
+- [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) names the inputs that this
+  version refuses as exceptions to the promise of *Compatibility* (Specification 4.8.1
+  §32.3).
 - The README opens with what the library is for, its use cases and its feature
   families, with a table to choose the database (Specification 4.11.0 §17.2,
   E-101). *Limits* now names the routing of replicas, the missing reconnect, where to
