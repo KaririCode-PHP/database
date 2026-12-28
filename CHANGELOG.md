@@ -87,8 +87,9 @@ This version refuses some inputs that 5.1.1 took for something else;
   schema `$user`. Before you update an application that has such a name, run
   `SELECT current_schema(), current_database()` in a session of that tenant, and
   configure the names that it answers. When two tenants get the same answer, give each a
-  schema of its own first. On MySQL and MariaDB a `database` of more than 192 bytes of
-  UTF-8 is refused; `SELECT DATABASE()` tells its name there
+  schema of its own first. A server that is built with a higher limit answers the long
+  name: rename the schema or the database there. On MySQL and MariaDB a `database` of
+  more than 192 bytes of UTF-8 is refused; `SELECT DATABASE()` tells its name there
   ([ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md),
   [SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)).
 - With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens

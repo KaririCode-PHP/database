@@ -15,7 +15,8 @@ use KaririCode\Database\Exception\ConfigurationException;
  *
  * Preconditions: the server is a standard build, where SHOW
  * max_identifier_length says 63. One that is built with another limit is
- * not covered, nor is a database whose encoding needs more bytes for a
+ * not covered: a lower one still cuts names, and a higher one gets no
+ * longer name. Nor is a database whose encoding needs more bytes for a
  * character than UTF-8, such as EUC_JP. "pg_temp" is not refused: it holds
  * only the temporary tables of the session.
  *

@@ -192,7 +192,7 @@ The name of a schema or a database decides which rows a session reads. PostgreSQ
 | `database` of `ConnectionParams` | refused: more than 63 bytes, and what the driver cannot carry: a NUL byte, `;`, `user=` and `password=` | refused: a NUL byte, and more than 192 bytes of UTF-8, where MySQL would cut it; the server refuses the others of more than 64 characters (6010) |
 
 - Bytes are counted, not characters: 31 characters of two bytes fit in 63, and 32 do not. With an empty `charset`, or another one than UTF-8, the middleware counts three for each byte that is not ASCII, the most that it can take on the server. `getSetSchemaPathSql()` and the inspector do not know the charset and take the name as UTF-8.
-- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered, nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a `database` in another `charset` than UTF-8 is not counted.
+- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered: a lower limit still cuts names, and a higher one gets no longer name. Nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a `database` in another `charset` than UTF-8 is not counted.
 - Left to the application: PostgreSQL also cuts the name of an account, where the password decides, and that of a table, so a table name that is made of a tenant's has to fit. MySQL reads a character beyond U+FFFF, such as an emoji, as `?` in a tenant and in a `database`; MariaDB refuses it.
 
 ## §4 Connection Layer
