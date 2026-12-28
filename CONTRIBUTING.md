@@ -12,7 +12,7 @@ kcode init        # the toolchain pinned in devkit.php (KaririCode Devkit, ADR-0
 composer check
 ```
 
-Use the admitted [DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0).
+Use [DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0).
 Verify its signed tag, PHAR and attestation bundle SHA-256, and exact source
 provenance before installation, following the [official consumer verification
 procedure](https://github.com/KaririCode-PHP/devkit/blob/bc3bd674e5ec4aa685ead489cbe4174bf8d12015/docs/RELEASES.md).
@@ -33,12 +33,12 @@ behavior; it does not certify a live release.
 | `composer complexity` | cyclomatic ≤ 10, cognitive ≤ 15, nesting ≤ 3, parameters ≤ 4, named arguments at 3+ arguments; exceptions only with a written reason in `tools/complexity-baseline.json` |
 | `composer test` / `composer test-conformance` | green; risky tests, warnings, notices and deprecations fail |
 | `composer infection` | MSI and covered MSI ≥ 80, as committed in `infection.json5` |
-| `composer security` | valid manifest, no advisories in the runtime or the toolchain, no secrets |
+| `composer security` | valid manifest, no advisories in the runtime or the toolchain, no secrets, and the cases that must be refused are (`kcode test --group=fail-closed`) |
 | `kcode --no-docker spec:check` | Specification declarations and root configurations conform; Database requires ASVS level 2 under §22 |
 | `composer perf-cachegrind` | reviewed instruction lanes stay within the committed tolerance when the recorded toolchain and PHP build match |
 
-Preserve earlier quality records; record new results and unresolved gates
-against the exact candidate. Development checks are not a release admission.
+Keep earlier quality records as they are, and record new results against the
+exact commit they were measured on.
 
 ## Rules
 

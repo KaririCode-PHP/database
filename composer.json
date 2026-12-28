@@ -11,6 +11,7 @@
     ],
     "require": {
         "php": "^8.4",
+        "ext-pdo": "*",
         "kariricode/contract": "^2.11",
         "psr/event-dispatcher": "^1.0",
         "psr/log": "^3.0",
@@ -50,7 +51,8 @@
             "@composer audit --locked",
             "@composer audit --locked --working-dir=.kcode",
             "kcode secret:scan",
-            "kcode secret:scan --self-test"
+            "kcode secret:scan --self-test",
+            "kcode test --group=fail-closed"
         ],
         "sbom": "kcode sbom sbom.cdx.json",
         "check": [
