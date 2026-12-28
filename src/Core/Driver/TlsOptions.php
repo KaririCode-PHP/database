@@ -123,8 +123,8 @@ final class TlsOptions
         $caFile = self::caFile($params, usable: $verification !== []);
 
         if ($caFile !== null) {
-            unset($attributes[\Pdo\Mysql::ATTR_SSL_CAPATH]); // mysqlnd would trust those authorities too
-            $attributes = array_replace($attributes, [\Pdo\Mysql::ATTR_SSL_CA => $caFile], $verification);
+            // Empty, not missing: PHP would then trust the authorities in openssl.capath of php.ini too.
+            $attributes = array_replace($attributes, [\Pdo\Mysql::ATTR_SSL_CA => $caFile, \Pdo\Mysql::ATTR_SSL_CAPATH => ''], $verification);
         }
 
         if (array_intersect_key($attributes, self::STARTS_MYSQL_TLS) !== []) {

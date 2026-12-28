@@ -92,9 +92,10 @@ final class TlsOptionsTest extends TestCase
         $attributes = [\PDO::ATTR_TIMEOUT => 3, Mysql::ATTR_SSL_CA => '/other.pem', Mysql::ATTR_SSL_CAPATH => '/others', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => false, Mysql::ATTR_SSL_CERT => '/c.pem'];
 
         self::assertSame(
-            [\PDO::ATTR_TIMEOUT => 3, Mysql::ATTR_SSL_CA => self::CA, Mysql::ATTR_SSL_VERIFY_SERVER_CERT => true, Mysql::ATTR_SSL_CERT => '/c.pem'],
+            [\PDO::ATTR_TIMEOUT => 3, Mysql::ATTR_SSL_CA => self::CA, Mysql::ATTR_SSL_CAPATH => '', Mysql::ATTR_SSL_VERIFY_SERVER_CERT => true, Mysql::ATTR_SSL_CERT => '/c.pem'],
             TlsOptions::forMySql($params, $attributes),
         );
+        self::assertSame('', TlsOptions::forMySql($params, [])[Mysql::ATTR_SSL_CAPATH] ?? null, 'without it PHP takes the directory of php.ini');
     }
 
     /** @return iterable<string, array{array<int, mixed>}> */

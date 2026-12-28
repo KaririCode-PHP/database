@@ -132,6 +132,52 @@ final class TlsServerTest extends TestCase
         }
     }
 
+    /** php.ini cannot change while PHP runs, so another process connects, with the right authority in its openssl.capath. */
+    #[DataProvider('servers')]
+    #[Test]
+    public function theAuthoritiesOfPhpIniAreNotTrusted(string $server): void
+    {
+        $directory = self::hashedDirectoryOf(self::authority());
+
+        try {
+            self::assertSame('refused 6010', self::connectWithTheAuthoritiesOf($directory, $server, self::otherAuthority()));
+            self::assertSame('open', self::connectWithTheAuthoritiesOf($directory, $server, self::authority()));
+        } finally {
+            foreach (scandir($directory) ?: [] as $file) {
+                if (is_file("{$directory}/{$file}")) {
+                    unlink("{$directory}/{$file}");
+                }
+            }
+            rmdir($directory);
+        }
+    }
+
+    /** OpenSSL finds an authority in a directory by the hash of its name. */
+    private static function hashedDirectoryOf(string $authority): string
+    {
+        $certificate = openssl_x509_parse((string) file_get_contents($authority));
+        self::assertIsArray($certificate);
+        self::assertIsString($certificate['hash']);
+        $directory = sys_get_temp_dir() . '/kcdb-' . bin2hex(random_bytes(8));
+        mkdir($directory, 0o700);
+        copy($authority, "{$directory}/{$certificate['hash']}.0");
+
+        return $directory;
+    }
+
+    private static function connectWithTheAuthoritiesOf(string $directory, string $server, string $authority): string
+    {
+        $child = proc_open(
+            [PHP_BINARY, '-d', "openssl.capath={$directory}", dirname(__DIR__, 2) . '/Fixture/connect.php'],
+            [1 => ['pipe', 'w']],
+            $pipes,
+            env_vars: [...getenv(), 'KC_DSN' => self::variable($server) . '?' . http_build_query(['tls_ca_file' => $authority])],
+        );
+        self::assertIsResource($child);
+
+        return (string) stream_get_contents($pipes[1]);
+    }
+
     /**
      * @param array<string, string> $parameters of the DSN
      * @param array<int, mixed> $driverOptions

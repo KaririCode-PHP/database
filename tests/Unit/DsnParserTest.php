@@ -78,12 +78,25 @@ final class DsnParserTest extends TestCase
         self::assertSame('/srv/my%20data.db', (new DsnParser())->parse('sqlite:////srv/my%2520data.db')->database);
     }
 
+    #[Test]
+    public function aNumberSignIsPercentEncoded(): void
+    {
+        $params = (new DsnParser())->parse('mysql://' . 'app:12%2334@db/shop?note=a%23b&tls_ca_file=/ca.pem');
+
+        self::assertSame(['12#34', ['note' => 'a#b'], '/ca.pem'], [$params->password, $params->options, $params->tlsCaFile]);
+        self::assertSame('/srv/a#b.db', (new DsnParser())->parse('sqlite:////srv/a#b.db')->database, 'the path of a file has no fragment');
+    }
+
     /** @return iterable<string, array{string, int}> */
     public static function invalid(): iterable
     {
         yield 'no scheme' => ['//db/shop', 6016];
         yield 'unknown scheme' => ['oracle://db/x', 6017];
         yield 'not a uri' => ['mysql://:80', 6016];
+        yield 'a "#" before a request for TLS' => ['mysql://db/shop?note=a#b&tls_ca_file=/ca.pem', 6016];
+        yield 'a "#" before a request for TLS of libpq' => ['pgsql://db/shop?application_name=job#1&sslmode=verify-full', 6016];
+        yield 'a "#" in the password' => ['mysql://app:' . '12#34@db/shop', 6016];
+        yield 'a "#" at the end' => ['mysql://db/shop#', 6016];
         yield 'a charset that is a list' => ['mysql://db/shop?charset[]=utf8mb4', 6019];
         yield 'a charset that is a list, for SQLite' => ['sqlite:///app.db?charset[]=utf8', 6019];
     }

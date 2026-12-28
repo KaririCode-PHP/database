@@ -38,7 +38,9 @@ without a word.
    `sslrootcert` and `gssencmode=disable`, and MySQL `ATTR_SSL_CA` and
    `ATTR_SSL_VERIFY_SERVER_CERT`, whatever the other options say: the session
    runs over TLS, with a server whose certificate that authority signed for the
-   configured host, or it does not open.
+   configured host, or it does not open. MySQL also gets an empty
+   `ATTR_SSL_CAPATH`: without the attribute PHP trusts the authorities in
+   `openssl.capath` of php.ini as well.
 2. **A request is applied or refused, never dropped.** The options `ssl*`,
    `channel_binding` and `gssencmode` go to libpq as written; `ssl*` options
    without an `sslmode` that needs TLS mean `verify-full`, since libpq falls
@@ -53,6 +55,9 @@ without a word.
      ignores `sslmode`: `verify-full` opened a session in plain text. The host
      has to be a name, an address or a list of them, since a blank, a quote or
      `;` is syntax to libpq and could hide a socket.
+
+   A raw `#` in the DSN of a server is refused too (6016): what follows it is
+   not part of a URI, and a request for TLS there would be lost.
 3. **A persistent session keeps its transport.** PDO finds one by the
    connection string, the account and the name of a pool. On MySQL none of them
    says how the session travels, and one in plain text was handed to a

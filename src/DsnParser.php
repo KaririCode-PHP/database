@@ -18,8 +18,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * sqlite:////var/app.db is absolute, sqlite:///app.db relative and
  * sqlite:///:memory: in memory.
  *
- * Preconditions: a DSN starts with a scheme; a password with "@", ":" or
- * "/" is percent-encoded. A custom alias may map to any name, and an
+ * Preconditions: a DSN starts with a scheme; a password with "@", ":",
+ * "/" or "#" is percent-encoded, and a raw "#" in the DSN of a server is
+ * refused (6016). A custom alias may map to any name, and an
  * unsupported one fails later, in ConnectionParams::driverType() (6020).
  * So does a TLS option that the driver cannot apply, when it connects
  * (6021). A charset that is not text is refused (6019).
@@ -77,7 +78,8 @@ final class DsnParser
         // parse_url() rejects an empty authority (mysql:///shop), which means localhost.
         $parts = parse_url((string) preg_replace('#\A([a-zA-Z][a-zA-Z0-9+._-]*:)///#', '$1//localhost/', $dsn));
 
-        if ($parts === false) {
+        // What follows a raw "#" is no part of the URI to parse_url(), and a request for TLS would be lost.
+        if ($parts === false || isset($parts['fragment'])) {
             throw ConfigurationException::invalidDsn();
         }
 

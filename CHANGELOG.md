@@ -97,6 +97,12 @@
   too ([ADR-010](docs/adr/ADR-010-result-cache.md)). Entries of the default key
   are read again once after the upgrade, and each replica keeps its own; a `key`
   of the caller is unchanged.
+- With `tlsCaFile`, a MySQL or MariaDB server is verified against that authority
+  only. The directory in `openssl.capath` of php.ini was trusted as well
+  (CWE-295).
+- A raw `#` in the DSN of a server is refused (6016). What followed it was
+  dropped, options for TLS included. **Upgrade note:** write it `%23` in the user,
+  the password or an option.
 - A DSN that asks for TLS gets it or is refused. The drivers dropped its
   options, so `sslmode=verify-full` accepted any certificate and connected in
   plain text to a server without TLS (CWE-319, CWE-295). PostgreSQL now applies
