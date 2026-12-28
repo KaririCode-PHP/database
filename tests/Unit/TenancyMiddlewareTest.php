@@ -48,6 +48,38 @@ final class TenancyMiddlewareTest extends TestCase
         self::assertSame($statements, $executed);
     }
 
+    /** @return iterable<string, array{string, mixed, list<string>}> */
+    public static function sessionsWithoutATenant(): iterable
+    {
+        yield 'PostgreSQL' => ['pdo_pgsql', true, ['SET search_path TO DEFAULT']];
+        yield 'MySQL' => ['pdo_mysql', true, ['USE `shop``s`']];
+        yield 'SQLite' => ['pdo_sqlite', true, []];
+        yield 'a persistent session with an id' => ['pdo_pgsql', 'reports', ['SET search_path TO DEFAULT']];
+        yield 'a session of its own' => ['pdo_pgsql', false, []];
+    }
+
+    /**
+     * PDO hands a persistent session over as the last request left it.
+     *
+     * @param list<string> $statements
+     */
+    #[DataProvider('sessionsWithoutATenant')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function APersistentSessionGoesBackToTheConfiguration(string $driver, mixed $persistent, array $statements): void
+    {
+        $executed = [];
+        $session = $this->createMock(DriverConnection::class);
+        $session->method('exec')->willReturnCallback(static function (string $sql) use (&$executed): int {
+            $executed[] = $sql;
+
+            return 0;
+        });
+
+        $this->middleware(null)->wrap($this->driver($session))->connect(new ConnectionParams(driver: $driver, database: 'shop`s', driverOptions: [\PDO::ATTR_PERSISTENT => $persistent]));
+        self::assertSame($statements, $executed);
+    }
+
     #[Group('fail-closed')]
     #[Test]
     public function ASwitchThatFailsGivesNoSession(): void

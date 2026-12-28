@@ -6,6 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
@@ -42,6 +43,9 @@ abstract class ServerTestCase extends TestCase
 
     /** Environment variable that holds the DSN, e.g. pgsql://user:pw@127.0.0.1:5432/db. */
     abstract protected static function urlVariable(): string;
+
+    /** @return array<int, mixed> the server's id of the session, and the schema or database it is in */
+    abstract protected function sessionAndSchema(DefaultConnection $connection): array;
 
     abstract protected function autoIncrementKey(): string;
 
@@ -139,6 +143,23 @@ abstract class ServerTestCase extends TestCase
     {
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELEC 1')->fetchOne());
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELECT * FROM kc_missing_table')->fetchOne());
+    }
+
+    /** PDO hands a persistent session over as the last request left it: the one without a tenant found the tables of the one before. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function APersistentSessionDoesNotKeepTheLastTenant(): void
+    {
+        $params = self::params(persistent: true);
+        [, $configured] = $this->sessionAndSchema($this->connection);
+        $opened = [];
+
+        foreach (['information_schema', null] as $schema) {
+            $opened[] = $this->sessionAndSchema((new ConnectionFactory([new TenancyMiddleware(static fn(): ?string => $schema)]))->createConnection($params));
+        }
+
+        self::assertSame($opened[0][0], $opened[1][0], 'PDO opened another session');
+        self::assertSame(['information_schema', $configured], array_column($opened, 1));
     }
 
     #[DataProvider('valuesThatReadAsSql')]

@@ -6,6 +6,7 @@ namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
@@ -120,6 +121,12 @@ final class PostgreSqlServerTest extends ServerTestCase
     protected function unknownDatabaseCode(): int
     {
         return 6013;
+    }
+
+    #[\Override]
+    protected function sessionAndSchema(DefaultConnection $connection): array
+    {
+        return $connection->executeQuery('SELECT pg_backend_pid(), current_schema()')->fetchNumeric() ?: [];
     }
 
     #[\Override]

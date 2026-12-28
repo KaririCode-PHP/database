@@ -62,6 +62,11 @@
   cannot carry is refused before connecting (6013). **Upgrade note:** driver
   parameters no longer fit in `database`; `host` is unchanged and comes from
   configuration.
+- `TenancyMiddleware` sends a persistent session (`PDO::ATTR_PERSISTENT`) that
+  opens without a tenant back to the configured schema or database. PDO hands
+  such a session over as the last request left it, so it read the tables of that
+  request's tenant (CWE-668). A MySQL session with no configured database to go
+  back to is refused.
 - A cached result stays with the connection that may read it. The default key of
   `executeCacheQuery()` held only the SQL and its parameters, so two tenants, or
   two databases, that shared a PSR-16 store read each other's rows (CWE-668). It

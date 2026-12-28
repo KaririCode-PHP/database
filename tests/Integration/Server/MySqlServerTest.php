@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Server;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\DatabaseException;
@@ -106,6 +107,12 @@ final class MySqlServerTest extends ServerTestCase
     protected function unknownDatabaseCode(): int
     {
         return 6012;
+    }
+
+    #[\Override]
+    protected function sessionAndSchema(DefaultConnection $connection): array
+    {
+        return $connection->executeQuery('SELECT CONNECTION_ID(), DATABASE()')->fetchNumeric() ?: [];
     }
 
     #[\Override]

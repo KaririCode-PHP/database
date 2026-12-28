@@ -19,13 +19,15 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Preconditions: the resolver returns the tenant's schema or database
  * name, or null or '' for none, which leaves the session where the
  * configuration points. It runs on every connect, so it must be cheap. A
- * session keeps the tenant it was opened for: open one for each. MySQL
- * refuses a database that does not exist; PostgreSQL does not, and the
- * session then finds only the tables of "public".
+ * session keeps the tenant it was opened for: open one for each, and put
+ * no pooler in between that shares a session (PgBouncer's transaction
+ * mode). MySQL refuses a database that does not exist; PostgreSQL does
+ * not, and the session then finds only the tables of "public".
  *
  * Thread-safety: holds only the resolver; as safe as the resolver.
  *
- * Side effects: runs one statement per connect.
+ * Side effects: runs one statement per connect; without a tenant, only on
+ * a persistent session, which may still hold the tenant of another request.
  *
  * Example:
  *
@@ -55,36 +57,44 @@ final class TenancyMiddleware implements Middleware
     #[\Override]
     public function wrap(Driver $driver): Driver
     {
-        return new class ($driver, $this->schema(...)) implements Driver {
-            /** @param \Closure(): ?string $schemaResolver */
+        return new class ($driver, $this->statement(...)) implements Driver {
+            /** @param \Closure(ConnectionParams): ?string $statement */
             public function __construct(
                 private readonly Driver $inner,
-                private readonly \Closure $schemaResolver,
+                private readonly \Closure $statement,
             ) {}
 
             #[\Override]
             public function connect(ConnectionParams $params): DriverConnection
             {
                 $conn = $this->inner->connect($params);
+                $sql = ($this->statement)($params);
 
-                $schema = ($this->schemaResolver)();
-
-                if ($schema !== null) {
-                    $driverType = $params->driverType()->value;
-                    // Escape identifiers to prevent SQL injection via schema name
-                    $sql = match (true) {
-                        str_contains($driverType, 'pgsql') => 'SET search_path TO "' . str_replace('"', '""', $schema) . '", public',
-                        str_contains($driverType, 'mysql') => 'USE `' . str_replace('`', '``', $schema) . '`',
-                        default => null,
-                    };
-
-                    if ($sql !== null) {
-                        $conn->exec($sql);
-                    }
+                if ($sql !== null) {
+                    $conn->exec($sql);
                 }
 
                 return $conn;
             }
+        };
+    }
+
+    /** The statement that points the session at the tenant, or back at the configuration; the name is quoted, so it stays one name. */
+    private function statement(ConnectionParams $params): ?string
+    {
+        $schema = $this->schema();
+        $persistent = (bool) ($params->driverOptions[\PDO::ATTR_PERSISTENT] ?? false);
+
+        if ($schema === null && !$persistent) {
+            return null;
+        }
+
+        $driver = $params->driverType()->value;
+
+        return match (true) {
+            str_contains($driver, 'pgsql') => 'SET search_path TO ' . ($schema === null ? 'DEFAULT' : '"' . str_replace('"', '""', $schema) . '", public'),
+            str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? $params->database) . '`',
+            default => null,
         };
     }
 }
