@@ -144,6 +144,8 @@ This version refuses some inputs that 5.1.1 took for something else;
 - [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) names the inputs that this
   version refuses as exceptions to the promise of *Compatibility* (Specification 4.8.1
   §32.3).
+- [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
+  come from, and that PostgreSQL uses its first 63 bytes only.
 - The README opens with what the library is for, its use cases and its feature
   families, with a table to choose the database (Specification 4.11.0 §17.2,
   E-101). *Limits* now names the routing of replicas, the missing reconnect, where to

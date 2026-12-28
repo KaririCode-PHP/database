@@ -26,7 +26,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * for: open one for each, and put no pooler in between that shares a
  * session (PgBouncer's transaction mode). MySQL refuses a database that
  * does not exist; PostgreSQL does not, and the session then finds only the
- * tables of "public".
+ * tables of "public". It also uses the first 63 bytes of a name only, so
+ * longer ones must differ in those.
  *
  * Persistent sessions: with PDO::ATTR_PERSISTENT in the driverOptions each
  * tenant has a pool of its own, so each process keeps one session for each
@@ -46,7 +47,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * use KaririCode\Database\Core\Middleware\TenancyMiddleware;
  * use KaririCode\Database\ValueObject\ConnectionParams;
  *
- * $tenant = 'tenant_42';   // in an application, read from the request
+ * $tenant = 'tenant_42';   // in an application, from its list of tenants, for each request
  * $tenancy = new TenancyMiddleware(static function () use (&$tenant): ?string {
  *     return $tenant;
  * });

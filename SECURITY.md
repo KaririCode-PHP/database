@@ -109,6 +109,10 @@ sets them chooses the server or the file, so they never come from a request.
 Names of tables and columns, SQL text, sort directions and the value given to
 `set()` of the query builder are not checked: they are code.
 
+The name of a tenant chooses the data, so take it from your own list of tenants,
+never from the text of a request. PostgreSQL uses its first 63 bytes only, so longer
+names must differ in those, and `$user` there is the schema named after the account.
+
 ## What costs time or memory
 
 | Operation | Cost | Limit |
