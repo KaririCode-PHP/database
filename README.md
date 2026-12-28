@@ -369,6 +369,9 @@ one grows more than 1% over the baseline committed in
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
 please do not open a public issue.
+The component-level ASVS applicability and evidence are recorded in that policy.
+Run the existing rejection tests with `kcode test --group=fail-closed`; the
+server cases require the PostgreSQL and MySQL/MariaDB integration services.
 
 ## Contributing
 

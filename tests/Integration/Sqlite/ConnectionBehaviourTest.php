@@ -31,6 +31,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -225,6 +226,7 @@ final class ConnectionBehaviourTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function ATamperedCacheEntryCountsAsAMiss(): void
     {
         $cache = new ArrayCache();

@@ -18,6 +18,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -131,6 +132,7 @@ final class DialectAndTypeFixesTest extends TestCase
 
     /** The charset is part of the DSN (MySQL) or of SET NAMES (PostgreSQL): it is checked before connecting. */
     #[Test]
+    #[Group('fail-closed')]
     public function ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting(): void
     {
         foreach ([new PdoMySqlDriver(), new PdoPgSqlDriver()] as $driver) {

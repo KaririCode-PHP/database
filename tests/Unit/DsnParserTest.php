@@ -8,6 +8,7 @@ use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -83,6 +84,7 @@ final class DsnParserTest extends TestCase
 
     #[DataProvider('invalid')]
     #[Test]
+    #[Group('fail-closed')]
     public function invalidDsns(string $dsn, int $code): void
     {
         $this->expectException(ConfigurationException::class);

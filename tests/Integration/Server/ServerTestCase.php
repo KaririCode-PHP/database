@@ -19,6 +19,7 @@ use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -134,6 +135,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRejectedBeginNotificationClosesTheServerTransaction(): void
     {
         $failure = new \LogicException('Synthetic begin listener failure.');
@@ -154,6 +156,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRejectedNestedBeginNotificationPreservesTheCallerBoundary(): void
     {
         $this->createTables();
@@ -179,6 +182,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRejectedCommitNotificationDoesNotUndoAVisibleServerWrite(): void
     {
         $this->createTables();
@@ -199,6 +203,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function aRejectedSavepointReleaseNotificationDoesNotRollBackTheCaller(): void
     {
         $this->createTables();
@@ -234,6 +239,7 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function anAdvisoryLockExcludesOtherSessions(): void
     {
         $other = self::connect(self::params());

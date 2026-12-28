@@ -10,6 +10,7 @@ use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Tests\Support\Sqlite;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -18,6 +19,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 final class TransactionEventFailureTest extends TestCase
 {
     #[Test]
+    #[Group('fail-closed')]
     public function failedBeginNotificationDoesNotLeaveOwnedTransactionOpen(): void
     {
         $failure = new \LogicException('Synthetic listener failure.');
@@ -37,6 +39,7 @@ final class TransactionEventFailureTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function failedCommitNotificationPreservesCommittedWriteAndOriginalFailure(): void
     {
         $failure = new \LogicException('Synthetic listener failure.');
@@ -55,6 +58,7 @@ final class TransactionEventFailureTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function failedNestedCommitNotificationDoesNotRollBackCallerTransaction(): void
     {
         $failure = new \LogicException('Synthetic listener failure.');

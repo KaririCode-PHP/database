@@ -17,6 +17,7 @@ use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -100,6 +101,7 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function transactionCallsOnTheDriverAreConverted(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
@@ -112,6 +114,7 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function AFileThatCannotBeOpenedIsAConnectionFailure(): void
     {
         try {
@@ -124,6 +127,7 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function pdoErrorModeSilentStillFails(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));

@@ -10,6 +10,7 @@ use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -17,6 +18,7 @@ use PHPUnit\Framework\TestCase;
 final class TransactionBeginFailureTest extends TestCase
 {
     #[Test]
+    #[Group('fail-closed')]
     public function failedDriverBeginDoesNotInventAnOpenTransaction(): void
     {
         $failure = TransactionException::savepointFailed();
@@ -35,6 +37,7 @@ final class TransactionBeginFailureTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function failedSavepointDoesNotInventAnInnerTransaction(): void
     {
         $failure = TransactionException::savepointFailed();

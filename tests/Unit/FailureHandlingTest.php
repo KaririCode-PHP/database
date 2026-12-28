@@ -16,12 +16,14 @@ use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\Tests\Support\FlakyDriver;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 final class FailureHandlingTest extends TestCase
 {
     #[Test]
+    #[Group('fail-closed')]
     public function dsnErrorsNeverEchoTheDsn(): void
     {
         // Fake credentials that prove the password never leaks, split at the
@@ -38,6 +40,7 @@ final class FailureHandlingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function mySqlUnknownDatabaseIsConfigurationWithoutSql(): void
     {
         $e = (new MySqlExceptionConverter())->convert($this->pdo('HY000', 1049, "Unknown database 'shop'"), 'SELECT secret FROM t');
@@ -47,6 +50,7 @@ final class FailureHandlingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function mySqlDuplicateIsUniqueViolationWithoutTheValue(): void
     {
         $e = (new MySqlExceptionConverter())->convert($this->pdo('23000', 1062, "Duplicate entry 'joao@x.com' for key 'users.email'"));
@@ -72,6 +76,7 @@ final class FailureHandlingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function retryNeverRepeatsConfigurationErrors(): void
     {
         $driver = new FlakyDriver(5, ConfigurationException::authenticationFailed());
@@ -84,6 +89,7 @@ final class FailureHandlingTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function retryGivesUpAfterMaxAttempts(): void
     {
         $driver = new FlakyDriver(9, ConnectionException::connectionLost());
