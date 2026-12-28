@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Support;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ParameterType;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Exception\TypeConversionException;
 use PHPUnit\Framework\Assert;
@@ -25,6 +26,7 @@ trait TypeRoundTrip
         yield 'bigint' => ['bigint', '9007199254740993'];
         yield 'smallint' => ['smallint', 7];
         yield 'float' => ['float', 1.5];
+        yield 'float of 17 digits' => ['float', 0.1 + 0.2];
         yield 'decimal' => ['decimal', '12.34'];
         yield 'string' => ['string', 'olá, mundo'];
         yield 'ascii_string' => ['ascii_string', 'abc-123'];
@@ -40,6 +42,36 @@ trait TypeRoundTrip
         yield 'uuid' => ['uuid', '0190a5c4-7b7e-7cc1-9d3e-2f4b5a6c7d8e'];
         yield 'binary' => ['binary', "\x00\x01\xfe\xff"];
         yield 'blob' => ['blob', "\x00blob\xff" . str_repeat("\x7f", 300)];
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function floats(): iterable
+    {
+        yield 'an amount of 15 digits' => [1234567890123.45];
+        yield 'a sum that is not 0.3' => [0.1 + 0.2];
+        yield 'a large number' => [1.0e25];
+        yield 'a small number' => [-2.5e-7];
+    }
+
+    /** PDO leaves the text of a float to PHP, which keeps 14 digits of it by default. */
+    private static function assertFloatKeepsItsDigits(Connection $connection, float $value): void
+    {
+        $connection->executeStatement('DROP TABLE IF EXISTS kc_types');
+        $connection->executeStatement('CREATE TABLE kc_types (d DOUBLE PRECISION, n NUMERIC(50, 20))');
+
+        [$row, $found] = PhpSettings::during(['precision' => '14'], static function () use ($connection, $value): array {
+            $connection->insert('kc_types', ['d' => $value, 'n' => $value]);
+
+            return [
+                $connection->executeQuery('SELECT d, n FROM kc_types')->fetchNumeric(),
+                $connection->executeQuery('SELECT COUNT(*) FROM kc_types WHERE d = ? AND n = ?', [$value, $value])->fetchOne(),
+            ];
+        });
+        $connection->executeStatement('DROP TABLE kc_types');
+
+        Assert::assertIsArray($row);
+        Assert::assertSame([$value, $value], array_map(static fn(mixed $stored): float => ScalarValue::asFloat($stored, 'float'), $row));
+        Assert::assertSame(1, ScalarValue::asInt($found, 'integer'));
     }
 
     private static function assertTypeRoundTrips(Connection $connection, Platform $platform, string $type, mixed $value): void
@@ -102,12 +134,6 @@ trait TypeRoundTrip
             return;
         }
 
-        if (is_float($expected)) {
-            Assert::assertIsFloat($actual);
-            Assert::assertEqualsWithDelta($expected, $actual, 1e-9);
-
-            return;
-        }
 
         Assert::assertSame($expected, $actual);
     }

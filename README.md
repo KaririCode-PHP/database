@@ -485,6 +485,7 @@ Without them those tests are skipped.
 
 - Rows hold what the driver returns; the type converters run only when you call them ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
 - A value without a type is bound as text, so `false` becomes an empty string. Give `ParameterType::BOOLEAN->value` in the types ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
+- A float is sent with all its digits, so `0.1 + 0.2` is `0.30000000000000004` and equals no `DECIMAL` of 0.30. Give an amount as text, or round it first ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - Reading one row at a time saves PHP arrays, not the driver's memory: it still keeps the whole result ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
 - `setFirstResult()` has no effect without `setMaxResults()`.
 - `with()`, `union()` and `addUnion()` take the SQL of another builder, not its parameters: set them on the outer builder, each under its own name, as `$inner->where('id > ' . $outer->createNamedParameter(7))` does. On SQLite a missing one is read as NULL, without an error.

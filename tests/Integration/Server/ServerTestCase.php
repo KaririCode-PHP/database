@@ -582,6 +582,13 @@ abstract class ServerTestCase extends TestCase
         self::assertTypeRoundTrips($this->connection, $this->connection->platform, $type, $value);
     }
 
+    #[DataProvider('floats')]
+    #[Test]
+    public function aFloatKeepsItsDigits(float $value): void
+    {
+        self::assertFloatKeepsItsDigits($this->connection, $value);
+    }
+
     /** driverOptions replace the defaults, the error mode too: PDO then answers false and throws nothing. */
     #[Group('fail-closed')]
     #[Test]

@@ -129,6 +129,8 @@ They go to a PSR-14 `EventDispatcherInterface` (§8).
 | `ColumnType` | – | 16 cases, `Integer` to `Uuid` |
 | `UnionType` | – | `Distinct`, `All` |
 
+A value without a type is bound as `STRING`, where PDO writes `false` as an empty string. A float bound as `STRING`, `ASCII` or `BINARY` is the shortest text that gives the same float back, such as `1234567890123.45`, `0.30000000000000004` or `1.0E+25`, whatever `precision` and `serialize_precision` are set to; the types that return text and the array keys write a float the same way. `INF` and `NAN` go as these words. SQLite may read a text of 16 or 17 digits as the float next to it.
+
 `TypeRegistry` holds 18 converters, and `register()` adds others or replaces them. A text that is no value of its type is refused with 6120 (ADR-007):
 
 | Type | What it reads | PHP value |

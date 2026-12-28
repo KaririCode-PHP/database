@@ -29,6 +29,9 @@
 - **Integers:** the `integer` and `smallint` types and `ResultRow::int()` refuse a
   number beyond the range of PHP (6120). Read it with the `bigint` type, which
   returns text.
+- **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
+  most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
+  `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
 - **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
   `CacheProfile::generateCacheKey()` alone is no longer its key, unless the profile
   names one. Every entry of a default key is read again once after the update. While
@@ -117,6 +120,10 @@
 - The date, time, interval, JSON and number types refuse a text that is no value of
   theirs (6120) without repeating it, and `boolean` reads `f` and `false` as false
   ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- A float keeps its digits, whatever `precision` and `serialize_precision` are in
+  php.ini: 1234567890123.45 was stored as 1234567890123.4. That goes for one bound as
+  text, for the text that a type, `ResultRow::string()` or an array key makes of it, and
+  for the key of a cached result.
 - A date of PostgreSQL before our era or after the year 9999 is read as written, a time
   with a fraction falls on 1970-01-01, and an instant of MySQL with a fraction is in
   UTC, as those without one.

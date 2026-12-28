@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Cache;
 
+use KaririCode\Database\Core\Type\ScalarValue;
 use Psr\SimpleCache\CacheInterface;
 
 /**
@@ -80,7 +81,10 @@ final readonly class CacheProfile
 
         // serialize() only feeds the hash and is never unserialized (CWE-502 is the risk
         // of unserialize()). json_encode() returned false for invalid binary bytes, and
-        // queries with different parameters shared one key.
-        return hash('sha256', serialize([$scope, $sql, $params, $types]));
+        // queries with different parameters shared one key. serialize() cuts a float to
+        // the digits of a setting, so its text goes in, marked as a float by its list.
+        $values = array_map(static fn(mixed $value): mixed => is_float($value) ? [ScalarValue::floatText($value)] : $value, $params);
+
+        return hash('sha256', serialize([$scope, $sql, $values, $types]));
     }
 }

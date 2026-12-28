@@ -7,6 +7,7 @@ namespace KaririCode\Database\Core\Driver\Pdo;
 use KaririCode\Database\Contract\ExceptionConverter;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Exception\QueryException;
 
@@ -14,6 +15,7 @@ use KaririCode\Database\Exception\QueryException;
  * One prepared statement over PDOStatement: binds values with the PDO
  * type that matches each ParameterType and executes, converting driver
  * errors (a constraint violation surfaces here) into package exceptions.
+ * A float bound as text keeps all its digits, whatever the settings of PHP.
  *
  * Preconditions: positional parameters are 1-based, as in PDO; a type
  * outside ParameterType binds as a string.
@@ -61,9 +63,10 @@ final class PdoStatement implements Statement
             ParameterType::BOOLEAN->value => \PDO::PARAM_BOOL,
             default => \PDO::PARAM_STR,
         };
+        $asText = $pdoType === \PDO::PARAM_STR || $pdoType === \PDO::PARAM_LOB;
 
         try {
-            $bound = $this->stmt->bindValue(param: $param, value: $value, type: $pdoType);
+            $bound = $this->stmt->bindValue(param: $param, value: $asText ? self::withAllDigits($value) : $value, type: $pdoType);
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
         }
@@ -80,7 +83,7 @@ final class PdoStatement implements Statement
     public function execute(?array $params = null): Result
     {
         try {
-            $executed = $this->stmt->execute($params);
+            $executed = $this->stmt->execute($params === null ? null : array_map(self::withAllDigits(...), $params));
         } catch (\PDOException $e) {
             throw $this->converter->convert($e, $this->stmt->queryString);
         }
@@ -90,5 +93,11 @@ final class PdoStatement implements Statement
         }
 
         return new PdoResult($this->stmt, $this->converter);
+    }
+
+    /** PDO would cast a float, and a cast keeps 14 digits by default. */
+    private static function withAllDigits(mixed $value): mixed
+    {
+        return is_float($value) ? ScalarValue::floatText($value) : $value;
     }
 }

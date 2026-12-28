@@ -11,6 +11,7 @@ use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\IndexMetadata;
@@ -110,6 +111,18 @@ final class ValuesAndDefaultsTest extends TestCase
         $key = (new CacheProfile())->generateCacheKey("SELECT ?\r\nflush_all\r\n", ["\r\nset x 0 0 1\r\n", "\0\xff"], []);
 
         self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $key);
+    }
+
+    /** serialize() writes the digits of the setting "serialize_precision"; all of them are bound. */
+    #[Test]
+    public function theDefaultCacheKeyTellsTwoFloatsApartWhateverTheSettings(): void
+    {
+        $key = static fn(float|string $value): string => (new CacheProfile())->generateCacheKey('SELECT ?', [$value], []);
+        $short = static fn(float|string $value): string => PhpSettings::during(['serialize_precision' => '14'], static fn(): string => $key($value));
+
+        self::assertNotSame($short(1234567890123.4), $short(1234567890123.45));
+        self::assertSame($key(1234567890123.45), $short(1234567890123.45));
+        self::assertNotSame($short('0.5'), $short(0.5));
     }
 
     #[Test]

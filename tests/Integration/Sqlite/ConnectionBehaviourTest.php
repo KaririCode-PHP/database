@@ -11,6 +11,8 @@ use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
+use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Core\Driver\Pdo\PdoStatement;
 use KaririCode\Database\Core\Driver\PdoSqliteDriver;
@@ -24,6 +26,7 @@ use KaririCode\Database\Core\Middleware\LoggingMiddleware;
 use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Tests\Support\ArrayCache;
+use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
@@ -189,6 +192,32 @@ final class ConnectionBehaviourTest extends TestCase
         $statement->bindValue(1, $value, $type);
 
         self::assertSame($sqliteType, $statement->execute()->fetchOne());
+    }
+
+    /** @return iterable<string, array{\Closure(Statement, float): Result}> */
+    public static function waysToBindAFloatAsText(): iterable
+    {
+        $bound = static fn(int ...$type): \Closure => static function (Statement $statement, float $value) use ($type): Result {
+            $statement->bindValue(1, $value, ...$type);
+
+            return $statement->execute();
+        };
+
+        yield 'without a type' => [$bound()];
+        yield 'as a string' => [$bound(ParameterType::STRING->value)];
+        yield 'as ASCII' => [$bound(ParameterType::ASCII->value)];
+        yield 'as bytes' => [$bound(ParameterType::BINARY->value)];
+        yield 'given to execute()' => [static fn(Statement $statement, float $value): Result => $statement->execute([$value])];
+    }
+
+    /** @param \Closure(Statement, float): Result $execute */
+    #[DataProvider('waysToBindAFloatAsText')]
+    #[Test]
+    public function aFloatBoundAsTextHasAllItsDigits(\Closure $execute): void
+    {
+        $statement = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))->prepare('SELECT CAST(? AS TEXT)');
+
+        self::assertSame('1234567890123.45', PhpSettings::during(['precision' => '14'], static fn(): mixed => $execute($statement, 1234567890123.45)->fetchOne()));
     }
 
     #[Test]

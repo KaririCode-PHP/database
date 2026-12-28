@@ -11,7 +11,7 @@ use KaririCode\Database\Exception\TypeConversionException;
  * catalog rows) become PHP scalars. A value that cannot be represented
  * fails with TypeConversionException instead of being silently coerced
  * ((int) 'abc' used to become 0, and a BIGINT UNSIGNED above PHP_INT_MAX
- * became PHP_INT_MAX).
+ * became PHP_INT_MAX), and a float becomes a text with all its digits.
  *
  * Preconditions: $dbType names the target type for the error message.
  *
@@ -39,11 +39,21 @@ final class ScalarValue
     {
         return match (true) {
             is_string($value) => $value,
-            is_int($value), is_float($value) => (string) $value,
+            is_int($value) => (string) $value,
+            is_float($value) => self::floatText($value),
             is_bool($value) => $value ? '1' : '0',
             $value instanceof \Stringable => (string) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
         };
+    }
+
+    /**
+     * The shortest text that gives the same float back. A cast keeps the digits of the setting "precision", 14 by
+     * default, and json_encode() those of "serialize_precision". INF and NAN are written as a cast writes them.
+     */
+    public static function floatText(float $value): string
+    {
+        return is_finite($value) ? sprintf('%.*H', -1, $value) : (string) $value;
     }
 
     public static function asInt(mixed $value, string $dbType): int
