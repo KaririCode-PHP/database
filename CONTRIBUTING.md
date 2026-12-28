@@ -12,16 +12,12 @@ kcode init        # the toolchain pinned in devkit.php (KaririCode Devkit, ADR-0
 composer check
 ```
 
-Use [DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0).
-Verify its signed tag, PHAR and attestation bundle SHA-256, and exact source
-provenance before installation, following the [official consumer verification
-procedure](https://github.com/KaririCode-PHP/devkit/blob/bc3bd674e5ec4aa685ead489cbe4174bf8d12015/docs/RELEASES.md).
-The hosted CI uses `tools/ci/install-admitted-devkit.sh` with reviewed pins.
-Only the tag metadata requests use the existing stage-local read-only GitHub
-token, without redirects or unauthenticated fallback; artifact downloads and
-attestation verification do not receive it. The offline fixture
-`tools/ci/test-install-admitted-devkit.sh` checks confinement and fail-closed
-behavior; it does not certify a live release.
+The tools come from [KaririCode Devkit](https://github.com/KaririCode-PHP/devkit)
+(`kcode`): install once the release that [ci.yml](.github/workflows/ci.yml) pins
+by version and SHA-256. CI installs it with
+`tools/ci/install-admitted-devkit.sh`, which also verifies its signed tag and the
+provenance of its build; `tools/ci/test-install-admitted-devkit.sh` tests, offline,
+that a forged or failed download is refused.
 
 ## Gates (KaririCode Specification 4.10.1 §29.1)
 

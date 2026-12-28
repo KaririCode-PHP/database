@@ -98,6 +98,14 @@
 - A `charset` that ends with a line break, or is a list in a DSN, is refused (6019).
 - Two SQLite databases in memory share no cached result.
 
+### Documentation
+
+- The README opens with what the library is for, its use cases and its feature
+  families, with a table to choose the database (Specification 4.11.0 §17.2,
+  E-101). *Limits* now names the routing of replicas, the missing reconnect and
+  what the query builder does not do. *Ecosystem* names the packages that use this
+  one; the ORM and DataFlow do not.
+
 ## [5.1.1] — 2026-12-21
 
 ### Changed
