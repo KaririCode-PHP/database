@@ -35,7 +35,7 @@ final class WholePredicateTest extends TestCase
         yield 'a text with a quote' => ["note = 'it''s this OR that'"];
         yield 'a text with a parenthesis' => ["note = ':( OR :)'"];
         yield 'a text with the operator' => ["note = 'a || b'"];
-
+        yield 'a backslash, and none of the words' => ["path LIKE 'C:\\\\%'"];
         yield 'a text with a comment, dollars and brackets' => ["note = '-- or /* or # or \$\$ or [or]'"];
         yield 'quotes of both kinds' => ['note = "it\'s OR" AND other = \'say "OR"\''];
         yield 'other operators' => ['price / 2 - 1 > :floor AND flags | 2 = 3'];

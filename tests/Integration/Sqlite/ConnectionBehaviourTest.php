@@ -13,6 +13,7 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
+use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Core\Driver\Pdo\PdoStatement;
 use KaririCode\Database\Core\Driver\PdoSqliteDriver;
@@ -218,6 +219,24 @@ final class ConnectionBehaviourTest extends TestCase
         $statement = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'))->prepare('SELECT CAST(? AS TEXT)');
 
         self::assertSame('1234567890123.45', PhpSettings::during(['precision' => '14'], static fn(): mixed => $execute($statement, 1234567890123.45)->fetchOne()));
+    }
+
+    /** @return iterable<string, array{ParameterType, int}> */
+    public static function typesThatAreNoText(): iterable
+    {
+        yield 'integer' => [ParameterType::INTEGER, \PDO::PARAM_INT];
+        yield 'boolean' => [ParameterType::BOOLEAN, \PDO::PARAM_BOOL];
+    }
+
+    /** Each driver of PDO reads a float of these types in its own way, and MySQL sends it as a float. */
+    #[DataProvider('typesThatAreNoText')]
+    #[Test]
+    public function aFloatOfATypeThatIsNoTextReachesPdoAsAFloat(ParameterType $type, int $pdoType): void
+    {
+        $native = $this->createMock(\PDOStatement::class);
+        $native->expects(self::once())->method('bindValue')->with(1, self::identicalTo(2.5), $pdoType)->willReturn(true);
+
+        (new PdoStatement($native, new SqliteExceptionConverter()))->bindValue(1, 2.5, $type->value);
     }
 
     #[Test]
