@@ -66,7 +66,8 @@ final class ErrorConversionTest extends TestCase
         try {
             $connection->executeQuery($sql)->fetchAllAssociative();
         } catch (QueryException $e) {
-            self::assertSame('SQLSTATE[HY000]: malformed JSON', $e->getPrevious()?->getMessage(), 'the cause carries the driver text from errorInfo()');
+            // PHP 8.4 leaves the text in errorInfo(), and PHP 8.5 throws it.
+            self::assertMatchesRegularExpression('/\ASQLSTATE\[HY000\]: (General error: 1 )?malformed JSON\z/', $e->getPrevious()?->getMessage() ?? '', 'the cause carries the text of the driver');
         }
         self::assertConverted(6039, static fn(): array => $connection->executeQuery($sql)->fetchAllNumeric());
         self::assertConverted(6039, static fn(): array => $connection->executeQuery($sql)->fetchFirstColumn());
