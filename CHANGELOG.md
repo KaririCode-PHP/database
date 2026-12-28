@@ -40,7 +40,9 @@
 - **Database names:** `database` holds a name only, so parameters of the driver no
   longer fit in it.
 - **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a
-  numeric id (6013). Null and an empty string still mean no tenant.
+  numeric id (6013). Null and an empty string still mean no tenant. With
+  `PDO::ATTR_PERSISTENT` each PHP process keeps a session for each tenant that it
+  served, so check the connection limit of the server.
 
 ### Security
 
@@ -54,8 +56,10 @@
 - A persistent MySQL session over TLS is never one that was opened in plain text.
 - `ConnectionParams::$database` reaches the server as one name, or is refused before
   the connect (6013).
-- `TenancyMiddleware` points a persistent session that opens without a tenant back at
-  the configured schema or database, and refuses a MySQL session that has none.
+- With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens
+  without a tenant goes back to the configured schema or database, and a MySQL
+  session that has none is refused
+  ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
 - A cached result stays with the server, database, user, charset and tenant that it
   was read for ([ADR-010](docs/adr/ADR-010-result-cache.md)).
 - A DSN stays out of stack traces, and the dump of a `ConnectionRegistry` shows the

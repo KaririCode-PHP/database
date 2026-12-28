@@ -394,7 +394,7 @@ $factory = new ConnectionFactory([
 
 `ProfilingMiddleware` keeps every statement in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. For a middleware of your own, implement `Contract\Middleware`.
 
-`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
+`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
 
 ## Query builder
 
@@ -464,6 +464,7 @@ Without them those tests are skipped.
 **Connections**
 
 - There is no pool, other than the persistent sessions of PDO (`driverOptions`), and a lost session does not reconnect. In a long-running worker, call `disconnect()` on the registry and ask for the connection again; until then the health check reports it as down.
+- PDO shares a persistent session between the connections of one process that have the same parameters and tenant, and with it the transaction: open one of them, not two ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
 - `ReadWriteConnection` takes connections, not configurations: asking the registry for each replica opens them all. When the chosen replica fails, the read fails; no other one is tried ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
 - It takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
 - A DSN option such as `connect_timeout` is not read by any driver. Use the PDO attributes of `driverOptions` ([SPEC-001 §7](docs/spec/SPEC-001-database-abstraction-layer.md#7-dsn-parser)).

@@ -380,6 +380,12 @@ final class MySqlServerTest extends ServerTestCase
     }
 
     #[\Override]
+    protected function switchTo(string $schema): string
+    {
+        return "USE {$schema}";
+    }
+
+    #[\Override]
     protected function sessionIsolation(): string
     {
         $variable = $this->connection->platform->version->isMariaDb() ? '@@SESSION.tx_isolation' : '@@SESSION.transaction_isolation';

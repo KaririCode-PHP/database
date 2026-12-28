@@ -22,16 +22,20 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * name, or null or '' for none, which leaves the session where the
  * configuration points; anything else, such as a numeric id, is refused
  * before the connect (ConfigurationException 6013). It runs on every
- * connect, so it must be cheap. A
- * session keeps the tenant it was opened for: open one for each, and put
- * no pooler in between that shares a session (PgBouncer's transaction
- * mode). MySQL refuses a database that does not exist; PostgreSQL does
- * not, and the session then finds only the tables of "public".
+ * connect, so it must be cheap. A session keeps the tenant it was opened
+ * for: open one for each, and put no pooler in between that shares a
+ * session (PgBouncer's transaction mode). MySQL refuses a database that
+ * does not exist; PostgreSQL does not, and the session then finds only the
+ * tables of "public".
+ *
+ * Persistent sessions: with PDO::ATTR_PERSISTENT in the driverOptions each
+ * tenant has a pool of its own, so each process keeps one session for each
+ * tenant that it served. The server needs that many connections.
  *
  * Thread-safety: holds only the resolver; as safe as the resolver.
  *
  * Side effects: runs one statement per connect; without a tenant, only on
- * a persistent session, which may still hold the tenant of another request.
+ * a persistent session, which goes back to the configuration.
  *
  * Example:
  *
@@ -91,17 +95,17 @@ final class TenancyMiddleware implements Middleware
     #[\Override]
     public function wrap(Driver $driver): Driver
     {
-        return new class ($driver, $this->statement(...)) implements Driver {
-            /** @param \Closure(ConnectionParams): ?string $statement */
+        return new class ($driver, $this->sessionOfTheTenant(...)) implements Driver {
+            /** @param \Closure(ConnectionParams): array{ConnectionParams, ?string} $sessionOfTheTenant */
             public function __construct(
                 private readonly Driver $inner,
-                private readonly \Closure $statement,
+                private readonly \Closure $sessionOfTheTenant,
             ) {}
 
             #[\Override]
             public function connect(ConnectionParams $params): DriverConnection
             {
-                $sql = ($this->statement)($params);
+                [$params, $sql] = ($this->sessionOfTheTenant)($params);
                 $conn = $this->inner->connect($params);
 
                 if ($sql !== null) {
@@ -113,16 +117,19 @@ final class TenancyMiddleware implements Middleware
         };
     }
 
-    /** The statement that points the session at the tenant, or back at the configuration; the name is quoted, so it stays one name. */
-    private function statement(ConnectionParams $params): ?string
+    /** @return array{ConnectionParams, ?string} how the session opens, and the statement that it runs first */
+    private function sessionOfTheTenant(ConnectionParams $params): array
     {
         $schema = $this->schema();
         $persistent = (bool) ($params->driverOptions[\PDO::ATTR_PERSISTENT] ?? false);
+        $sql = $schema === null && !$persistent ? null : self::statement($params, $schema);
 
-        if ($schema === null && !$persistent) {
-            return null;
-        }
+        return [$sql !== null && $schema !== null && $persistent ? self::pooledApart($params, $schema) : $params, $sql];
+    }
 
+    /** The statement that points the session at the tenant, or back at the configuration; the name is quoted, so it stays one name. */
+    private static function statement(ConnectionParams $params, ?string $schema): ?string
+    {
         $driver = $params->driverType()->value;
 
         return match (true) {
@@ -130,5 +137,28 @@ final class TenancyMiddleware implements Middleware
             str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? $params->database) . '`',
             default => null,
         };
+    }
+
+    /**
+     * PDO gives one persistent session to all connections of a process with the same connection string, account and
+     * name of the pool, also while another one uses it. So the name holds the tenant, and the pool that the
+     * configuration asks for. PDO ignores a name that is a number and reads another up to its first NUL: hence the hash.
+     */
+    private static function pooledApart(ConnectionParams $params, string $schema): ConnectionParams
+    {
+        $pool = 'tenant ' . hash('sha256', serialize([$params->driverOptions[\PDO::ATTR_PERSISTENT] ?? null, $schema]));
+
+        return new ConnectionParams(
+            driver: $params->driver,
+            host: $params->host,
+            port: $params->port,
+            database: $params->database,
+            username: $params->username,
+            password: $params->password,
+            charset: $params->charset,
+            options: $params->options,
+            driverOptions: array_replace($params->driverOptions, [\PDO::ATTR_PERSISTENT => $pool]),
+            tlsCaFile: $params->tlsCaFile,
+        );
     }
 }

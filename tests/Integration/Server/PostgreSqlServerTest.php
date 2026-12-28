@@ -23,6 +23,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /** Runs when KARIRICODE_DATABASE_PGSQL_URL holds a DSN such as pgsql://user:pw@127.0.0.1:5432/db. */
 final class PostgreSqlServerTest extends ServerTestCase
@@ -51,24 +52,31 @@ final class PostgreSqlServerTest extends ServerTestCase
         $this->connection->executeStatement('DROP SCHEMA "kc_tenant_a" CASCADE');
     }
 
-    /** The two sessions differ in their search path only: the SQL, the user and the store are the same. */
+    /** The two sessions differ in their search path only: the SQL, the user and the store are the same, and both are open at once. */
     #[Group('fail-closed')]
     #[Test]
-    public function aCachedResultStaysWithItsTenant(): void
+    #[TestWith([false], 'sessions that end with their connection')]
+    #[TestWith([true], 'persistent sessions')]
+    public function aCachedResultStaysWithItsTenant(bool $persistent): void
     {
-        $cache = new ArrayCache();
-        $rows = [];
+        $schemas = ['kc_tenant_a', 'kc_tenant_b'];
 
-        foreach (['kc_tenant_a', 'kc_tenant_b'] as $schema) {
+        foreach ($schemas as $schema) {
             $this->connection->executeStatement("DROP SCHEMA IF EXISTS {$schema} CASCADE");
             $this->connection->executeStatement("CREATE SCHEMA {$schema}");
             $this->connection->executeStatement("CREATE TABLE {$schema}.kc_marker AS SELECT '{$schema}' AS tenant");
-            $tenant = (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $schema)]))->createConnection(self::params());
-            $rows[] = $tenant->executeCacheQuery('SELECT tenant FROM kc_marker', [], [], new CacheProfile(cache: $cache))->fetchOne();
-            $this->connection->executeStatement("DROP SCHEMA {$schema} CASCADE");
         }
 
-        self::assertSame(['kc_tenant_a', 'kc_tenant_b'], $rows);
+        $profile = new CacheProfile(cache: new ArrayCache());
+        $open = static fn(string $schema): DefaultConnection => (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $schema)]))->createConnection(self::params(persistent: $persistent));
+        $read = static fn(DefaultConnection $tenant): mixed => $tenant->executeCacheQuery('SELECT tenant FROM kc_marker', [], [], $profile)->fetchOne();
+
+        self::assertSame($schemas, array_map($read, array_map($open, $schemas)));
+        self::assertSame($schemas, array_map($read, array_map($open, $schemas)), 'read from the store');
+
+        foreach ($schemas as $schema) {
+            $this->connection->executeStatement("DROP SCHEMA {$schema} CASCADE");
+        }
     }
 
     #[Test]
@@ -376,6 +384,12 @@ final class PostgreSqlServerTest extends ServerTestCase
     protected function sessionAndSchema(DefaultConnection $connection): array
     {
         return $connection->executeQuery('SELECT pg_backend_pid(), current_schema()')->fetchNumeric() ?: [];
+    }
+
+    #[\Override]
+    protected function switchTo(string $schema): string
+    {
+        return "SET search_path TO {$schema}";
     }
 
     #[\Override]

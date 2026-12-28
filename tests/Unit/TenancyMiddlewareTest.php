@@ -82,6 +82,74 @@ final class TenancyMiddlewareTest extends TestCase
         self::assertSame($statements, $executed);
     }
 
+    /** PDO gives one persistent session to every connection of a process that names the same pool. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function eachTenantHasAPoolOfItsOwn(): void
+    {
+        $pools = [
+            $this->poolOf('acme', true),
+            $this->poolOf('globex', true),
+            $this->poolOf("acme\0", true),
+            $this->poolOf('7', true),
+            $this->poolOf('acme', 'reports'),
+        ];
+
+        self::assertSame($pools[0], $this->poolOf('acme', true), 'the next connection of the tenant finds its session');
+        self::assertCount(5, array_unique($pools));
+        // PDO reads a number as the pool without a name, and any other name up to its first NUL.
+        self::assertSame([], array_filter($pools, static fn(string $pool): bool => is_numeric($pool) || str_contains($pool, "\0")));
+    }
+
+    #[Test]
+    public function thePoolIsAllThatChanges(): void
+    {
+        $params = new ConnectionParams(
+            driver: 'pdo_pgsql',
+            host: 'db.internal',
+            port: 5433,
+            database: 'shop',
+            username: 'app',
+            password: 'fixture',
+            charset: 'LATIN1',
+            options: ['sslmode' => 'require'],
+            driverOptions: [\PDO::ATTR_TIMEOUT => 5, \PDO::ATTR_PERSISTENT => true],
+            tlsCaFile: '/etc/ssl/db-ca.pem',
+        );
+        $received = $this->receivedFor('acme', $params);
+
+        foreach ((new \ReflectionMethod(ConnectionParams::class, '__construct'))->getParameters() as $parameter) {
+            $name = $parameter->getName();
+            $given = (new \ReflectionProperty(ConnectionParams::class, $name))->getValue($params);
+            self::assertTrue(!$parameter->isDefaultValueAvailable() || $parameter->getDefaultValue() !== $given, "the test gives no {$name}");
+
+            if ($name !== 'driverOptions') {
+                self::assertSame($given, (new \ReflectionProperty(ConnectionParams::class, $name))->getValue($received), $name);
+            }
+        }
+
+        self::assertSame(5, $received->driverOptions[\PDO::ATTR_TIMEOUT]);
+    }
+
+    /** @return iterable<string, array{string, ?string, array<int, mixed>}> */
+    public static function sessionsWithoutAPoolOfTheTenant(): iterable
+    {
+        yield 'it ends with its connection' => ['pdo_pgsql', 'acme', []];
+        yield 'persistence is off' => ['pdo_mysql', 'acme', [\PDO::ATTR_PERSISTENT => false]];
+        yield 'no tenant' => ['pdo_pgsql', null, [\PDO::ATTR_PERSISTENT => true]];
+        yield 'SQLite has no schemas' => ['pdo_sqlite', 'acme', [\PDO::ATTR_PERSISTENT => true]];
+    }
+
+    /** @param array<int, mixed> $driverOptions */
+    #[DataProvider('sessionsWithoutAPoolOfTheTenant')]
+    #[Test]
+    public function otherSessionsOpenAsConfigured(string $driver, ?string $tenant, array $driverOptions): void
+    {
+        $params = new ConnectionParams(driver: $driver, driverOptions: $driverOptions);
+
+        self::assertSame($params, $this->receivedFor($tenant, $params));
+    }
+
     /** @return iterable<string, array{mixed}> */
     public static function tenantsThatAreNoName(): iterable
     {
@@ -122,6 +190,30 @@ final class TenancyMiddlewareTest extends TestCase
 
         $this->expectException(QueryException::class);
         $this->middleware('acme')->wrap($this->driver($session))->connect(new ConnectionParams(driver: 'pdo_mysql'));
+    }
+
+    private function poolOf(string $tenant, bool|string $persistent): string
+    {
+        $pool = $this->receivedFor($tenant, new ConnectionParams(driver: 'pdo_pgsql', driverOptions: [\PDO::ATTR_PERSISTENT => $persistent]))->driverOptions[\PDO::ATTR_PERSISTENT];
+        self::assertIsString($pool);
+
+        return $pool;
+    }
+
+    /** What the driver gets when a session opens for the tenant. */
+    private function receivedFor(?string $tenant, ConnectionParams $params): ConnectionParams
+    {
+        $received = null;
+        $driver = $this->createMock(Driver::class);
+        $driver->method('connect')->willReturnCallback(function (ConnectionParams $given) use (&$received): DriverConnection {
+            $received = $given;
+
+            return $this->createStub(DriverConnection::class);
+        });
+        $this->middleware($tenant)->wrap($driver)->connect($params);
+        self::assertInstanceOf(ConnectionParams::class, $received);
+
+        return $received;
     }
 
     private function middleware(?string $tenant): TenancyMiddleware

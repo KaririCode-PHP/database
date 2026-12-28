@@ -49,6 +49,9 @@ abstract class ServerTestCase extends TestCase
     /** @return array<int, mixed> the server's id of the session, and the schema or database it is in */
     abstract protected function sessionAndSchema(DefaultConnection $connection): array;
 
+    /** The statement that moves a session to another schema or database. */
+    abstract protected function switchTo(string $schema): string;
+
     abstract protected function autoIncrementKey(): string;
 
     /** Code for a database the server does not have (MySQL hides it behind 1044 for a user without global grants). */
@@ -162,21 +165,36 @@ abstract class ServerTestCase extends TestCase
         self::assertQueryError(6037, fn(): mixed => $this->connection->executeQuery('SELECT ? AS a, ? AS b', $parameters)->fetchOne());
     }
 
-    /** PDO hands a persistent session over as the last request left it: the one without a tenant found the tables of the one before. */
+    /** PDO gives one persistent session to every connection that looks the same to it, also while another one uses it. */
     #[Group('fail-closed')]
     #[Test]
-    public function APersistentSessionDoesNotKeepTheLastTenant(): void
+    public function persistentSessionsOfTwoTenantsStayApart(): void
     {
-        $params = self::params(persistent: true);
+        $configured = ScalarValue::asString($this->sessionAndSchema($this->connection)[1], 'string');
+        $tenants = ['information_schema', $configured, null];
+        $connections = array_map(self::openedFor(...), $tenants);
+
+        $seen = array_map($this->sessionAndSchema(...), $connections);
+        self::assertSame(['information_schema', $configured, $configured], array_column($seen, 1));
+        self::assertCount(3, array_unique(array_column($seen, 0), SORT_REGULAR));
+
+        $later = array_map(fn(?string $tenant): array => $this->sessionAndSchema(self::openedFor($tenant)), $tenants);
+        self::assertSame($seen, $later, 'the next connection of a tenant gets its session, and leaves the others where they are');
+        self::assertSame($seen, array_map($this->sessionAndSchema(...), $connections));
+    }
+
+    /** PDO hands a persistent session over as the last connection left it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function APersistentSessionThatWasMovedGoesBackToTheConfiguration(): void
+    {
         [, $configured] = $this->sessionAndSchema($this->connection);
-        $opened = [];
+        $moved = self::openedFor(null);
+        $moved->executeStatement($this->switchTo('information_schema'));
+        [$session, $schema] = $this->sessionAndSchema($moved);
+        self::assertSame('information_schema', $schema);
 
-        foreach (['information_schema', null] as $schema) {
-            $opened[] = $this->sessionAndSchema((new ConnectionFactory([new TenancyMiddleware(static fn(): ?string => $schema)]))->createConnection($params));
-        }
-
-        self::assertSame($opened[0][0], $opened[1][0], 'PDO opened another session');
-        self::assertSame(['information_schema', $configured], array_column($opened, 1));
+        self::assertSame([$session, $configured], $this->sessionAndSchema(self::openedFor(null)));
     }
 
     #[DataProvider('valuesThatReadAsSql')]
@@ -614,6 +632,12 @@ abstract class ServerTestCase extends TestCase
     protected static function connect(ConnectionParams $params): DefaultConnection
     {
         return (new ConnectionFactory())->createConnection($params);
+    }
+
+    /** A connection of the tenant with a persistent session. */
+    private static function openedFor(?string $tenant): DefaultConnection
+    {
+        return (new ConnectionFactory([new TenancyMiddleware(static fn(): ?string => $tenant)]))->createConnection(self::params(persistent: true));
     }
 
     /** @param class-string<TransactionBegun|TransactionCommitted> $eventType */

@@ -40,3 +40,13 @@ All use duck-typed callables or lightweight interfaces — zero hard dependency 
 **Negative:**
 - Deep decoration chains can obscure stack traces (mitigated by exception conversion at each layer)
 - Middleware ordering is critical — required order (outermost → innermost): Logging → Profiling → Retry → Tenancy → Driver. RetryMiddleware MUST wrap TenancyMiddleware so reconnections re-execute `SET search_path`. Ref: PostgreSQL §13.3.5 — advisory locks and schema paths are connection-scoped state that must be re-established on reconnect
+
+## Amendment — 2026-12-28: a persistent session belongs to one tenant
+
+PDO gives a persistent session to every connection of a process with the same connection string, account and pool name, also while another connection uses it. `TenancyMiddleware` moves the session that it gets, so two tenants need two sessions. It names the pool after the tenant and after the pool that the configuration asks for, as `TlsOptions` names one after the transport (ADR-018). The name is a hash, because PDO ignores a name that is a number and reads another one up to its first NUL.
+
+- The statement that points the session at the tenant still runs on each connect: the application may have moved the session by hand. A session without a tenant goes back to the configured schema or database for the same reason.
+- Each process keeps one session for each tenant that it served, until the process ends. The server needs that many connections.
+- Two connections of the same tenant in one process still share a session, and its transaction, as PDO has it.
+
+Rejected: refusing `PDO::ATTR_PERSISTENT` with the middleware, which works well with a few tenants; and moving a shared session before each statement, which costs a round trip and changes the schema under a transaction of the other connection.
