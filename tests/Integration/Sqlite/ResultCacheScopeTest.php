@@ -125,6 +125,61 @@ final class ResultCacheScopeTest extends TestCase
         self::assertSame(20, $connection->executeCacheQuery($sql, [7], [], $profile)->fetchOne());
     }
 
+    /** @return iterable<string, array{list<string>, list<string>}> the calls, or the SQL, that open and undo the transaction */
+    public static function transactions(): iterable
+    {
+        yield 'of the connection' => [['beginTransaction'], ['rollBack']];
+        yield 'a nested one' => [['beginTransaction', 'beginTransaction'], ['rollBack', 'rollBack']];
+        yield 'written as SQL' => [['BEGIN'], ['ROLLBACK']];
+    }
+
+    /**
+     * @param list<string> $open
+     * @param list<string> $undo
+     */
+    #[DataProvider('transactions')]
+    #[Test]
+    public function rowsReadInATransactionStayOutOfTheStore(array $open, array $undo): void
+    {
+        $cache = new ArrayCache();
+        $profile = new CacheProfile(ttl: 60, cache: $cache);
+        $connection = $this->connect(null);
+        $connection->executeStatement('CREATE TABLE products (id INTEGER, price INTEGER)');
+        $prices = static fn(DefaultConnection $c): array => $c->executeCacheQuery('SELECT price FROM products', [], [], $profile)->fetchFirstColumn();
+
+        self::follow($connection, $open);
+        $connection->insert('products', ['id' => 7, 'price' => 10]);
+        self::assertSame([10], $prices($connection), 'the transaction sees its own rows');
+        self::follow($connection, $undo);
+
+        self::assertSame([], $cache->items);
+        self::assertSame([], $prices($this->connect(null)));
+        self::assertCount(1, $cache->items, 'rows read outside a transaction are stored');
+    }
+
+    #[Test]
+    public function aTransactionReadsTheEntryThatIsThere(): void
+    {
+        $profile = new CacheProfile(ttl: 60, cache: new ArrayCache());
+        $connection = $this->connect(null);
+        $random = static fn(DefaultConnection $c): mixed => $c->executeCacheQuery('SELECT hex(randomblob(16))', [], [], $profile)->fetchOne();
+        $stored = $random($connection);
+
+        self::assertSame($stored, $connection->transactional($random));
+    }
+
+    /** @param list<string> $steps */
+    private static function follow(DefaultConnection $connection, array $steps): void
+    {
+        foreach ($steps as $step) {
+            match ($step) {
+                'beginTransaction' => $connection->beginTransaction(),
+                'rollBack' => $connection->rollBack(),
+                default => $connection->executeStatement($step),
+            };
+        }
+    }
+
     private function connect(?string $tenant): DefaultConnection
     {
         return (new ConnectionFactory([new TenancyMiddleware(static fn(): ?string => $tenant)]))->createConnection($this->params());

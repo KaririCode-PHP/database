@@ -141,6 +141,10 @@ final class DefaultConnection implements Connection
     }
 
     /**
+     * While a transaction is open an entry is read, but none is stored: what
+     * this session sees may be undone, or older than what another one has
+     * committed since the transaction began.
+     *
      * @param array<int|string, int> $types
      * @param array<int|string, mixed> $params
      */
@@ -166,8 +170,12 @@ final class DefaultConnection implements Connection
             return new CachedResult($rows);
         }
 
+        $inTransaction = $this->boundaries->level > 0 || $this->serverTransaction->isOpenOnTheHandle();
         $rows = $this->executeQuery(sql: $sql, params: $params, types: $types)->fetchAllAssociative();
-        $cache->set(key: $cacheKey, value: $rows, ttl: $cacheProfile->ttl > 0 ? $cacheProfile->ttl : null);
+
+        if (!$inTransaction) {
+            $cache->set(key: $cacheKey, value: $rows, ttl: $cacheProfile->ttl > 0 ? $cacheProfile->ttl : null);
+        }
 
         return new CachedResult($rows);
     }

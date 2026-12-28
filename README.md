@@ -485,6 +485,7 @@ Without them those tests are skipped.
 - `setFirstResult()` has no effect without `setMaxResults()`.
 - A bulk insert may be several statements: run it in a transaction, or those before a failed one stay. It quotes the table as one name, so `schema.table` does not work there ([ADR-012](docs/adr/ADR-012-bulk-insert.md)).
 - A write does not clear the result cache: delete the entry after the commit, or accept rows as old as its `ttl` ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- While a transaction is open, `executeCacheQuery()` stores nothing, because its rows may be undone. It still reads an entry that is there, so use `executeQuery()` for rows that the transaction has changed ([ADR-010](docs/adr/ADR-010-result-cache.md)).
 - The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
 
 **Tested servers**

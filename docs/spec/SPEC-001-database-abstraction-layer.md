@@ -195,7 +195,7 @@ $rows = $conn->executeCacheQuery($sql, ['active'], [], $profile)->fetchAllAssoci
 $psr16Cache->delete($conn->resultCacheKey($sql, ['active'], [], $profile));
 ```
 
-The default key is `sha256(serialize([scope, sql, params, types]))`, where the scope is the driver, server, database, user, charset and `TenancyMiddleware` schema that the connection opened with, so connections that may see other rows never share an entry (ADR-010). On a hit the rows come back in a `CachedResult`. On a miss, or when the entry is not a list of rows, the query runs and its rows are stored. Without a store in the profile or in the connection, the query runs each time.
+The default key is `sha256(serialize([scope, sql, params, types]))`, where the scope is the driver, server, database, user, charset and `TenancyMiddleware` schema that the connection opened with, so connections that may see other rows never share an entry (ADR-010). On a hit the rows come back in a `CachedResult`. On a miss, or when the entry is not a list of rows, the query runs and its rows are stored, unless a transaction is open on the session: they may be undone. Without a store in the profile or in the connection, the query runs each time.
 
 ### §4.2 Transaction Isolation
 

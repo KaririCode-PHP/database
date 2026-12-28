@@ -81,6 +81,11 @@ interface Connection
     ): Result;
 
     /**
+     * The rows from the store of the profile or, when they are not there, from
+     * the server. Those are stored, unless a transaction is open: they may be
+     * undone. An entry is read in a transaction too, also when it changed those
+     * rows: use executeQuery() after a write.
+     *
      * @param array<int|string, int> $types
      * @param array<int|string, mixed> $params
      */

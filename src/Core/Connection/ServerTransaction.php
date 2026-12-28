@@ -126,6 +126,15 @@ final readonly class ServerTransaction
         }
     }
 
+    /** Whether the session is in a transaction, also in one that the application opened with SQL of its own. */
+    public function isOpenOnTheHandle(): bool
+    {
+        $native = $this->driverConnection->nativeConnection();
+
+        return $native instanceof \PDO && $native->inTransaction();
+    }
+
+    /** Without a \PDO nobody knows, which is neither open nor closed. */
     private function isClosedOnTheHandle(): bool
     {
         $native = $this->driverConnection->nativeConnection();

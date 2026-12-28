@@ -50,6 +50,15 @@ own entry unless the profile names a `key`. An SQLite database in memory belongs
 to one connection, so its scope holds a random value and nothing else reads its
 entries.
 
+While a transaction is open on the session, `executeCacheQuery()` stores nothing.
+What the session sees there may be undone, and the other connections of the store
+would read it; or it is older than what another session has committed since the
+transaction began. The handle of PDO knows of a transaction written as SQL too. An
+entry that is there is still read, as outside a transaction, so after a write of
+its own the transaction asks with `executeQuery()`. Keeping the rows until the
+commit was rejected: by then they may be older than an entry that another session
+has stored or deleted.
+
 Invalidation stays with the application, which needs the key for it:
 `DefaultConnection::resultCacheKey(string $sql, array $params, array $types, CacheProfile $cacheProfile)`
 returns the one that `executeCacheQuery()` uses for the same arguments.

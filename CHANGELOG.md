@@ -28,7 +28,9 @@
   returns text.
 - **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
   `CacheProfile::generateCacheKey()` alone is no longer its key, unless the profile
-  names one. Every entry of a default key is read again once after the update.
+  names one. Every entry of a default key is read again once after the update. While
+  a transaction is open an entry is read, but none is stored: rows that are rolled
+  back never reach another connection.
 - **PostgreSQL over TLS:** `sslmode=require` in a DSN no longer reaches a server
   without TLS, and `verify-full` needs the authority in `tls_ca_file` or
   `sslrootcert`. Both use TLS where Kerberos encryption is there too, unless the

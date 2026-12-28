@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
@@ -17,6 +18,7 @@ use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Contract\SchemaInspector;
+use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\HostileValues;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
@@ -195,6 +197,27 @@ abstract class ServerTestCase extends TestCase
         self::assertSame('information_schema', $schema);
 
         self::assertSame([$session, $configured], $this->sessionAndSchema(self::openedFor(null)));
+    }
+
+    /** The server says whether a transaction is open, also one that the connection did not open. */
+    #[Group('fail-closed')]
+    #[Test]
+    #[TestWith([true], 'a transaction of the connection')]
+    #[TestWith([false], 'a transaction written as SQL')]
+    public function rowsReadInATransactionStayOutOfTheStore(bool $ofTheConnection): void
+    {
+        $this->createTables();
+        $cache = new ArrayCache();
+        $codes = static fn(DefaultConnection $c): array => $c->executeCacheQuery('SELECT code FROM kc_parent', [], [], new CacheProfile(ttl: 60, cache: $cache))->fetchFirstColumn();
+
+        $ofTheConnection ? $this->connection->beginTransaction() : $this->connection->executeStatement('BEGIN');
+        $this->connection->insert('kc_parent', ['code' => 'undone']);
+        self::assertSame(['undone'], $codes($this->connection), 'the transaction sees its own rows');
+        $ofTheConnection ? $this->connection->rollBack() : $this->connection->executeStatement('ROLLBACK');
+
+        self::assertSame([], $cache->items);
+        self::assertSame([], $codes(self::connect(self::params())));
+        self::assertCount(1, $cache->items, 'rows read outside a transaction are stored');
     }
 
     #[DataProvider('valuesThatReadAsSql')]
