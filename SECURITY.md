@@ -32,22 +32,19 @@ fixed in private and disclosed with the reporter.
 
 ## Dependency remediation
 
-These times start when an advisory that applies to this package is known. They
-cover `composer.lock`, `devkit.lock`, their transitive packages and the tools
-that produce the release evidence.
+These times start when a vulnerability is confirmed to apply to this package.
+They cover `composer.lock`, `devkit.lock`, their transitive packages and the
+tools that build and check a release.
 
-| Risk | Triage | Fixed or replaced within |
-|---|---|---|
-| Critical, or exploited | at once | 7 calendar days |
-| High | 14 calendar days | 30 calendar days |
-| Medium | 14 calendar days | 90 calendar days |
-| Low, and maintenance updates | 14 calendar days | 180 calendar days |
+| Risk | Fixed or replaced within |
+|---|---|
+| Critical, or exploited | 7 days |
+| High | 30 days |
+| Medium | 90 days |
+| Low | 180 days |
 
-A shorter time set by the incident, by an upstream project or by law wins. When
-a time cannot be met, the maintainer records the reason, the affected versions,
-the mitigation in place, its owner and the date it expires. An exception never
-turns a failed check into a passed one. These are engineering targets, not a
-guarantee to third parties.
+They are targets, not guarantees. A shorter time wins when an incident, a
+stricter policy or the law sets one.
 
 ## Threat model
 
@@ -187,7 +184,7 @@ what is left to the application or its deployment. Requirement texts:
 | V15.1.2 inventory of components | 2 | `composer.lock` and `devkit.lock`, from Packagist and GitHub, and a CycloneDX SBOM in each CI run | its own inventory | `composer sbom`, `DevKitProvenanceTest::verifiedToolchainPrecedesAllGatesAndSpecificationFailureRemainsMandatory` |
 | V15.1.3 costly operations documented | 2 | [What costs time or memory](#what-costs-time-or-memory) | the limits of its own operations | this policy |
 | V15.2.1 components up to date | 1 | both locks are audited in each CI run, and an advisory fails it | its own audits | `composer security` |
-| V15.2.2 availability | 2 | the attempts and waits of a retry are bounded; a bulk insert is split; a lock can be tried without waiting | the limits in the table above | `FailureHandlingTest::retryGivesUpAfterMaxAttempts`, `FailureHandlingTest::fullJitterStaysUnderTheCeiling`, `BulkInsertTest::chunksRowsByPlaceholderLimit`, `ServerTestCase::anAdvisoryLockExcludesOtherSessions` |
+| V15.2.2 availability | 2 | the attempts and waits of a retry are bounded; a bulk insert is split; a lock can be tried without waiting | the limits in the table above | `FailureHandlingTest::retryGivesUpAfterMaxAttempts`, `FailureHandlingTest::fullJitterStaysUnderTheCeiling`, `QueryBuilderSqlTest::bulkInsertSplitsByThePlaceholderLimit`, `ServerTestCase::anAdvisoryLockExcludesOtherSessions` |
 | V15.2.3 no extra functionality | 2 | an installation holds `src/` and the documents: no test, tool or lock | leave `ProfilingMiddleware` out of production | `ProjectStructureTest::anInstallationHoldsTheSourceAndItsDocuments` |
 | V15.3.5 types and strict comparison | 2 | strict types in every file and strict comparisons only | — | `ArfaConformanceTest::everyFileDeclaresStrictTypes`, `ForbiddenConstructsTest::comparisonsAreStrict` |
 | V16.1.1 inventory of logs | 2 | [What it logs](#what-it-logs) | where its logs go, who reads them and for how long | this policy |
@@ -261,11 +258,13 @@ what is left to the application or its deployment. Requirement texts:
 
 - `kcode test --group=fail-closed` runs the cases that must be refused.
 - The server cases need `KARIRICODE_DATABASE_PGSQL_URL` and
-  `KARIRICODE_DATABASE_MYSQL_URL`, and those of `TlsServerTest` the servers with
-  a certificate that `tools/ci/tls-servers.sh start` opens. A skipped case
-  verifies nothing.
-- `composer security` validates the manifest, audits both locks and scans the
-  repository for secrets.
+  `KARIRICODE_DATABASE_MYSQL_URL`. A skipped case verifies nothing.
+- `TlsServerTest`, the evidence for TLS against real servers, runs only where
+  servers with a certificate are started, and is skipped elsewhere, in CI too.
+  `eval "$(tools/ci/tls-servers.sh start)"` starts them in Docker and sets the
+  variables of the test; `tools/ci/tls-servers.sh stop` removes them.
+- `composer security` validates the manifest, audits both locks, scans the
+  repository for secrets and runs the cases that must be refused.
 
 ## Supply chain
 
@@ -280,5 +279,5 @@ logging and cache.
 - CI actions are pinned by full commit SHA. The installation of the DevKit
   verifies its digest, its signed tag and the provenance of its build.
 - `composer sbom` writes a CycloneDX 1.5 SBOM from the locks.
-- A release is a signed tag of the admitted revision, with its evidence
-  (KaririCode Specification §32.2).
+- A release is a signed tag of a commit that passed CI (KaririCode Specification
+  §32.2).

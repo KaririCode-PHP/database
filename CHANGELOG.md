@@ -2,144 +2,109 @@
 
 ## [Unreleased]
 
-### Added
+### Before you update
 
-- `DefaultConnection::resultCacheKey()`, the key under which `executeCacheQuery()`
-  stores a result, to delete it from the store after a write.
-- `ConnectionParams::$tlsCaFile`, or `tls_ca_file` in a DSN, names the file of
-  the authority that signed the server's certificate. With it PostgreSQL, MySQL
-  and MariaDB connect only over TLS, and only to a server whose certificate
-  that authority signed for the configured host
-  ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
-- `UnusableTlsOptionException` (6021, family `Configuration`), with the option
-  in `$option`: a request for TLS that the driver cannot apply is refused
-  before it connects.
-- `LoggingMiddleware` logs a failed connect, a refused certificate among them,
-  at error level with the exception. It logged only the successful ones.
-- `TenancyMiddleware::schema()`, the tenant's schema as its resolver gives it,
-  and an optional `$scope` of `CacheProfile::generateCacheKey()`.
-
-### Changed
-
-- `devkit.lock` stays out of the installed package, as the other development
-  files do.
-- Adopt the signed, admitted DevKit 1.14.0 and its first-party E-099
-  cognitive complexity checks without weakening the existing thresholds.
-  Remove the abandoned cognitive complexity tool from the engineering lock.
-
-- Confine the existing read-only CI token to fixed DevKit tag-metadata
-  requests and test failed, redirected and forged metadata with offline controls.
-- Verify and pin the signed, attested DevKit 1.13.0 for development CI,
-  retaining all quality thresholds and the required Specification 4.10.0
-  check, including its ASVS level-2 minimum for Database.
-
-### Fixed
-
-- After a failure, the transaction of the caller is intact or nothing of it is
-  stored, also when the server ends the transaction itself: a deadlock, a refused
-  commit, DDL on MySQL, a lost session. `transactional()` throws the first
-  failure (6035, 6033), the level is 0, and nothing runs until each open
-  boundary is ended. It counted on, and statements committed one by one
-  ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
-  **Upgrade note:** a callback that catches such a failure and goes on gets
-  `TransactionException` 6060, and so does the code after DDL in a MySQL
-  transaction. On PostgreSQL, `commit()` after a caught error that undid earlier
-  statements is 6062; put the part that may fail in a `transactional()` of its
-  own.
-- The date, time, interval, JSON, `decimal`, `bigint` and `boolean` types refuse a
-  text that is no value of theirs with `TypeConversionException` (6120), which does
-  not repeat it. They let an exception of PHP through, or read another value:
-  2026-02-31 as 3 March, `tomorrow` as a date, `false` as true. `float` refuses a
-  number beyond its range instead of reading `INF`. **Upgrade note:** a zero date of
-  MySQL (`0000-00-00`), which became a day of the year -1, is refused, and so is a
-  `TIME` that is negative or above 24 hours; read such columns with the `string`
-  type. PostgreSQL needs its default `DateStyle`, `ISO`. The JSON type threw
-  `\JsonException` before.
-- A date of PostgreSQL before our era or after the year 9999 is read as written, a
-  time with a fraction falls on 1970-01-01 as one without, and an instant of MySQL
-  with a fraction is in UTC as one without.
-- Two SQLite databases in memory no longer share the cached results of a PSR-16
-  store.
-- With `PDO::ATTR_ERRMODE` set to silent in `driverOptions`, a bound statement,
-  a begin, a commit or a rollback that fails is an exception (6039), as a failed
-  `exec()` already was, so `transactional()` undoes the operation. A session
-  whose first settings are refused does not open (6010).
-- Preserve the transaction nesting level when a driver rejects a begin or
-  savepoint. Clean up the wrapper's own transaction when its begin notification
-  fails, and never roll back the caller's transaction after a successful
-  savepoint release. Preserve a post-commit listener's exception rather than
-  replacing it with an inactive-transaction error.
-- An integer beyond the range of PHP is refused with `TypeConversionException`
-  (6120) by the `integer` and `smallint` types and by `ResultRow::int()`. It
-  became another number without a word: a `BIGINT UNSIGNED` above
-  `PHP_INT_MAX` read as `PHP_INT_MAX`, a float above 2^63 wrapped around and
-  `INF` read as 0. Read such a column with the `bigint` type, which returns
-  text.
-- A statement given another number of parameters than it has placeholders is
-  `QueryException` 6037, the code documented for it. It was 6039, and on
-  PostgreSQL a missing one was a failed connection (6010), which a retry policy
-  tries again. SQLite reads a missing parameter as NULL.
-- An empty `database` on PostgreSQL opens the database named after the user,
-  libpq's default. libpq read the next parameter as the name.
-- A `charset` that ends with a line break is refused (6019), as every other
-  character outside letters, digits, `_` and `-` already was. So is one that is
-  not text in a DSN (`charset[]=x`), which became `utf8mb4`.
+- **Transactions:** a callback that catches a deadlock, a lost session or another
+  failure that ended the transaction gets `TransactionException` 6060 from its next
+  statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
+  PostgreSQL, `commit()` is refused (6062) after a caught error that undid earlier
+  statements: put the part that may fail in a `transactional()` of its own.
+- **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
+  negative or above 24 hours, and any date that does not exist are refused (6120).
+  Read such columns with the `string` type. PostgreSQL needs its default
+  `DateStyle`, `ISO`.
+- **Other types:** `json` throws `TypeConversionException` (6120) instead of
+  `\JsonException`, and `decimal`, `bigint` and `boolean` refuse a text that is
+  none of theirs.
+- **Integers:** the `integer` and `smallint` types and `ResultRow::int()` refuse a
+  number beyond the range of PHP (6120). Read it with the `bigint` type, which
+  returns text.
+- **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
+  `CacheProfile::generateCacheKey()` alone is no longer its key, unless the profile
+  names one. Every entry of a default key is read again once after the update.
+- **PostgreSQL over TLS:** `sslmode=require` in a DSN no longer reaches a server
+  without TLS, and `verify-full` needs the authority in `tls_ca_file` or
+  `sslrootcert`. Both use TLS where Kerberos encryption is there too, unless the
+  DSN says `gssencmode=require`.
+- **MySQL over TLS:** a DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused
+  (6021), and so is `ATTR_SSL_VERIFY_SERVER_CERT` alone. Use `tls_ca_file`.
+- **DSN:** a raw `#` in the DSN of a server is refused (6016). Write it `%23` in the
+  user, the password or an option.
+- **Database names:** `database` holds a name only, so parameters of the driver no
+  longer fit in it.
+- **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a
+  numeric id (6013). Null and an empty string still mean no tenant.
 
 ### Security
 
-- The package declares ASVS 5.0 level 2, the minimum that Specification §22 asks
-  of it; it declared level 1. [SECURITY.md](SECURITY.md) goes through each
-  requirement of levels 1 and 2: what the package does, the test that shows it
-  and what is left to the application or the deployment.
-- A DSN stays out of the arguments of a stack trace, and `var_dump()` or
-  `print_r()` of a `ConnectionRegistry` shows the names of its connections
-  only. Both showed the password of the DSN (CWE-532).
-- `ConnectionParams::$database` reaches the server as one name. A `;`, or a
-  space on PostgreSQL, ended the name and added parameters to the driver's
-  string, so a name taken from a tenant's record could open another database
-  or choose the server: `missing;dbname=shop` opened `shop`. A name that PDO
-  cannot carry, on PostgreSQL also one with `user=` or `password=`, is refused
-  before connecting (6013). **Upgrade note:** driver
-  parameters no longer fit in `database`; `host` is unchanged and comes from
-  configuration.
-- `TenancyMiddleware` refuses a tenant that is no string, such as a numeric id
-  (6013). It opened the session in the configured schema. Null and an empty string
-  still mean no tenant.
-- `TenancyMiddleware` sends a persistent session (`PDO::ATTR_PERSISTENT`) that
-  opens without a tenant back to the configured schema or database. PDO hands
-  such a session over as the last request left it, so it read the tables of that
-  request's tenant (CWE-668). A MySQL session with no configured database to go
-  back to is refused.
-- A cached result stays with the connection that may read it. The default key of
-  `executeCacheQuery()` held only the SQL and its parameters, so two tenants, or
-  two databases, that shared a PSR-16 store read each other's rows (CWE-668). It
-  now holds the server, database, user, charset and `TenancyMiddleware` schema
-  too ([ADR-010](docs/adr/ADR-010-result-cache.md)). Entries of the default key
-  are read again once after the upgrade, and each replica keeps its own; a `key`
-  of the caller is unchanged. **Upgrade note:** delete an entry by the new
-  `DefaultConnection::resultCacheKey()`; `CacheProfile::generateCacheKey()` without
-  the scope is no longer its key.
-- With `tlsCaFile`, a MySQL or MariaDB server is verified against that authority
-  only. The directory in `openssl.capath` of php.ini was trusted as well
-  (CWE-295).
-- A raw `#` in the DSN of a server is refused (6016). What followed it was
-  dropped, options for TLS included. **Upgrade note:** write it `%23` in the user,
-  the password or an option.
-- A DSN that asks for TLS gets it or is refused. The drivers dropped its
-  options, so `sslmode=verify-full` accepted any certificate and connected in
-  plain text to a server without TLS (CWE-319, CWE-295). PostgreSQL now applies
-  the `ssl*`, `channel_binding` and `gssencmode` parameters of libpq, with
-  `verify-full` when no `sslmode` that needs TLS comes with them. **Upgrade
-  note:** `sslmode=require` no longer reaches a PostgreSQL server without TLS,
-  and `verify-full` needs the authority in `tls_ca_file` or `sslrootcert`; they
-  use TLS where Kerberos encryption is there too, unless `gssencmode=require`. A
-  MySQL DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused (6021),
-  as is `ATTR_SSL_VERIFY_SERVER_CERT` alone, which starts no TLS: use
-  `tls_ca_file`. `sslpassword` is refused on both servers, since a stack trace
-  would show it, and so is a request for a Unix socket of PostgreSQL, where
-  libpq ignores it. Values such as `disable` and `prefer` change nothing. A
-  persistent MySQL session (`PDO::ATTR_PERSISTENT`) with TLS attributes has a
-  pool of its own: PDO handed over one in plain text to the same account.
+- The package declares ASVS 5.0 level 2; it declared level 1.
+  [SECURITY.md](SECURITY.md) goes through each requirement of levels 1 and 2.
+- With `tlsCaFile` the server is verified against that authority only, whatever
+  php.ini names.
+- A DSN that asks for TLS gets it or is refused, and is read whole. `sslpassword` is
+  refused, since a stack trace would show it, and so is a request for a Unix socket
+  of PostgreSQL ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
+- A persistent MySQL session over TLS is never one that was opened in plain text.
+- `ConnectionParams::$database` reaches the server as one name, or is refused before
+  the connect (6013).
+- `TenancyMiddleware` points a persistent session that opens without a tenant back at
+  the configured schema or database, and refuses a MySQL session that has none.
+- A cached result stays with the server, database, user, charset and tenant that it
+  was read for ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- A DSN stays out of stack traces, and the dump of a `ConnectionRegistry` shows the
+  names of its connections only.
+
+### Added
+
+- `ConnectionParams::$tlsCaFile`, or `tls_ca_file` in a DSN: the authority that signed
+  the server's certificate. With it a server driver connects only over TLS, to a
+  server that the authority signed for the configured host.
+- `UnusableTlsOptionException` (6021, family `Configuration`), with the option in
+  `$option`.
+- `DefaultConnection::resultCacheKey()`, the key under which `executeCacheQuery()`
+  stores a result, to delete it after a write.
+- `TenancyMiddleware::schema()`, and an optional `$scope` of
+  `CacheProfile::generateCacheKey()`.
+- `LoggingMiddleware` logs a failed connect at error level, with the exception.
+
+### Changed
+
+- `composer.json` requires `ext-pdo`, which every driver needs.
+- `devkit.lock` stays out of the installed package.
+- The quality gates run with DevKit 1.14.0, whose signed tag and build CI verifies.
+- `composer security` also runs the tests of what must be refused, group
+  `fail-closed`.
+- SPEC-001 describes the source as it is, with the DSN options that each driver reads.
+
+### Fixed
+
+- After a failure, the transaction of the caller is intact or nothing of it is stored,
+  also when the server ends the transaction itself. `transactional()` throws the first
+  failure, the level is 0, and nothing runs until each open boundary is ended
+  ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- A refused begin or savepoint leaves the level as it was, and a listener that throws
+  neither leaves a transaction open nor rolls back the caller's.
+- A statement, begin, commit or rollback that fails is an exception in every
+  `PDO::ATTR_ERRMODE`.
+- The date, time, interval, JSON and number types refuse a text that is no value of
+  theirs (6120) without repeating it, and `boolean` reads `f` and `false` as false
+  ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- A date of PostgreSQL before our era or after the year 9999 is read as written, a time
+  with a fraction falls on 1970-01-01, and an instant of MySQL with a fraction is in
+  UTC, as those without one.
+- A statement given another number of parameters than it has placeholders is
+  `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
+- An empty `database` on PostgreSQL opens the database named after the user.
+- A `charset` that ends with a line break, or is a list in a DSN, is refused (6019).
+- Two SQLite databases in memory share no cached result.
+
+## [5.1.1] — 2026-12-21
+
+### Changed
+
+- [SECURITY.md](SECURITY.md) says what the policy covers and what stays with the
+  application, how to report without real data and to which address, and that it
+  promises no service level or warranty. The code is that of 5.1.0.
 
 ## [5.1.0] — 2026-12-17
 

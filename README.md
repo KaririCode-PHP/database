@@ -45,7 +45,7 @@ Three KaririCode packages (ORM, DataFlow, Tenancy) independently reimplemented P
 
 ## Requirements
 
-Requires PHP 8.4+ and at least one database extension:
+Requires PHP 8.4+ with `ext-pdo`, and at least one database extension:
 
 ```bash
 # MySQL/MariaDB (most common)
@@ -252,7 +252,7 @@ The ORM extends this builder with entity-aware features (hydration, relations). 
 | PostgreSQL 12+ | `pdo_pgsql`     | `PostgreSqlPlatform`|
 | SQLite 3.8+    | `pdo_sqlite`    | `SqlitePlatform`    |
 
-CI runs the server suites (`tests/Integration/Server`) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
+CI runs the server suites (`tests/Integration/Server`, except `TlsServerTest`, which needs servers with a certificate) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
 
 ```bash
 export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pw@127.0.0.1:5432/test'
@@ -320,7 +320,7 @@ Driver errors are converted where they happen (ADR-004): a duplicate key is `Que
 
 ## Conformance
 
-The package manifest declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, the minimum that Section 22 of the Specification asks of Database (`composer.json`, `extra.kariricode`). [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) records an earlier measured revision; it is not admission evidence for a new candidate. The current development target is [Specification 4.10.1](https://github.com/KaririCode-PHP/specification/tree/365d2b1a5f37f0fce8b7a4ce09591a8107ae6b1e); the Specification declaration is not advanced until the corresponding evidence is approved.
+The package manifest declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 2, the minimum that Section 22 of the Specification asks of Database (`composer.json`, `extra.kariricode`). [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md) records the measurements of 5.1.0.
 
 | Standard | Declared in `composer.json` |
 |---|---|
@@ -338,7 +338,7 @@ The 74 public types tagged `@api` are covered: within a major version, a release
 
 ## Development
 
-The quality gates run through the [admitted KaririCode DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0), with
+The quality gates run through the [KaririCode DevKit 1.14.0](https://github.com/KaririCode-PHP/devkit/releases/tag/v1.14.0), with
 the configs committed at the root; the package has no `require-dev`,
 Docker or Makefile. CI verifies the signed tag, exact source, PHAR and bundle
 digests, and the attested official build before using the tool. The
@@ -350,7 +350,7 @@ Specification is not met.
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, refusal tests
 composer perf-cachegrind  # instruction lanes of a query and of the builder (needs Valgrind)
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
