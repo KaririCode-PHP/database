@@ -589,14 +589,31 @@ final class SqlQueryBuilder implements QueryBuilder
         return $this->wheres === [] ? '' : ' WHERE ' . self::joined($this->wheres);
     }
 
-    /** @param array<int, array{predicate: string, connector: string}> $predicates in the order of the calls */
+    /**
+     * A predicate alone keeps its text; beside others each one stays whole.
+     *
+     * @param array<int, array{predicate: string, connector: string}> $predicates
+     */
     private static function joined(array $predicates): string
     {
-        $alone = count($predicates) === 1;
-        $sql = '';
+        $sql = self::inOrder($predicates);
+        if (count($predicates) === 1 || !WholePredicate::mayComeApart($sql)) {
+            return $sql;
+        }
 
         foreach ($predicates as $i => $part) {
-            $sql .= ($i === 0 ? '' : " {$part['connector']} ") . ($alone ? $part['predicate'] : WholePredicate::of($part['predicate']));
+            $predicates[$i]['predicate'] = WholePredicate::of($part['predicate']);
+        }
+
+        return self::inOrder($predicates);
+    }
+
+    /** @param array<int, array{predicate: string, connector: string}> $predicates in the order of the calls */
+    private static function inOrder(array $predicates): string
+    {
+        $sql = '';
+        foreach ($predicates as $i => $part) {
+            $sql .= $i === 0 ? $part['predicate'] : " {$part['connector']} {$part['predicate']}";
         }
 
         return $sql;

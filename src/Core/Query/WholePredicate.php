@@ -53,9 +53,15 @@ final class WholePredicate
 
     private function __construct() {}
 
+    /** Whether the text holds one of the operators at all, in a name or a quoted text too: a cheap answer for most queries. */
+    public static function mayComeApart(string $sql): bool
+    {
+        return stripos($sql, 'or') !== false || str_contains($sql, '||');
+    }
+
     public static function of(string $predicate): string
     {
-        if (stripos($predicate, 'or') === false && !str_contains($predicate, '||')) {
+        if (!self::mayComeApart($predicate)) {
             return $predicate;
         }
 
