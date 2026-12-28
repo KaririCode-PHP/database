@@ -85,6 +85,23 @@ abstract class ServerTestCase extends TestCase
         $this->expectRefusal(self::params(database: 'kc_missing_' . bin2hex(random_bytes(3))), $this->unknownDatabaseCode());
     }
 
+    /** The name can come from a tenant's record: it names one database and adds no parameter to the driver's string. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function ADatabaseNameAddsNoConnectionParameter(): void
+    {
+        $database = self::params()->database;
+
+        foreach (["kc_missing;dbname={$database}", "kc_missing dbname={$database}", "kc_missing' dbname='{$database}", "kc_missing\\' dbname='{$database}"] as $name) {
+            try {
+                self::connect(self::params(database: $name));
+                self::fail("the server accepted the connection: {$name}");
+            } catch (ConfigurationException $e) {
+                self::assertSame($this->unknownDatabaseCode(), $e->getCode(), $name);
+            }
+        }
+    }
+
     #[Test]
     public function integrityViolationsKeepTheirMeaning(): void
     {

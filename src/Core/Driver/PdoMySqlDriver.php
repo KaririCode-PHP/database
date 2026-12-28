@@ -17,9 +17,11 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * scalar types, with the user's driverOptions replacing those defaults
  * key by key.
  *
- * Preconditions: host, database and charset come from configuration, not
- * from request input; the charset may hold only letters, digits, "-" and
- * "_" (ConfigurationException 6019), since it is part of the DSN.
+ * Preconditions: the host comes from configuration, since who sets it
+ * chooses the server. The database name is sent as one value, whatever it
+ * holds; one with a NUL byte is refused (ConfigurationException 6013). The
+ * charset may hold only letters, digits, "-" and "_" (6019), since it is
+ * part of the DSN.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -52,7 +54,7 @@ final class PdoMySqlDriver implements Driver
             'mysql:host=%s;port=%d;dbname=%s;charset=%s',
             $params->host,
             $params->port,
-            $params->database,
+            self::databaseValue($params->database),
             $params->charset,
         );
 
@@ -75,5 +77,15 @@ final class PdoMySqlDriver implements Driver
         } catch (\PDOException $e) {
             throw $converter->convertConnectFailure($e);
         }
+    }
+
+    /** PDO ends a value at ";" and reads ";;" as the character; a NUL byte would cut the DSN short, charset included. */
+    private static function databaseValue(string $database): string
+    {
+        if (str_contains($database, "\0")) {
+            throw ConfigurationException::databaseNotFound();
+        }
+
+        return str_replace(';', ';;', $database);
     }
 }

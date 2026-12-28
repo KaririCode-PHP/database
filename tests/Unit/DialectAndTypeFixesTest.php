@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
+use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\DsnParser;
@@ -143,6 +144,27 @@ final class DialectAndTypeFixesTest extends TestCase
                 self::assertSame(6019, $e->getCode());
             }
         }
+    }
+
+    /** @return iterable<string, array{Driver, string}> */
+    public static function namesADriverCannotCarry(): iterable
+    {
+        yield 'MySQL, a NUL byte' => [new PdoMySqlDriver(), "shop\0"];
+        yield 'PostgreSQL, a NUL byte' => [new PdoPgSqlDriver(), "shop\0"];
+        yield 'PostgreSQL, a semicolon' => [new PdoPgSqlDriver(), 'shop;eu'];
+    }
+
+    /** PDO would cut or change the name, and the server would open another database. */
+    #[DataProvider('namesADriverCannotCarry')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function ADatabaseNameTheDriverWouldChangeIsRefusedBeforeConnecting(Driver $driver, string $database): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionCode(6013);
+
+        // Nothing listens on port 1: a connection attempt would fail with 6010.
+        $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: $database));
     }
 
     private static function mySql(): MySqlPlatform

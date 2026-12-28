@@ -18,9 +18,12 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * default, and utf8) are sent as UTF8, the only spelling PostgreSQL
  * accepts for it.
  *
- * Preconditions: host and database come from configuration; the charset
- * may hold only letters, digits, "-" and "_" (ConfigurationException
- * 6019); an empty charset keeps the server's client_encoding.
+ * Preconditions: the host comes from configuration, since who sets it
+ * chooses the server. The database name is sent as one quoted value,
+ * whatever it holds; one with ";" or a NUL byte, which pdo_pgsql cannot
+ * carry, is refused (ConfigurationException 6013). The charset may hold
+ * only letters, digits, "-" and "_" (6019); an empty charset keeps the
+ * server's client_encoding.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
@@ -54,7 +57,7 @@ final class PdoPgSqlDriver implements Driver
             'pgsql:host=%s;port=%d;dbname=%s',
             $params->host,
             $params->port,
-            $params->database,
+            self::databaseValue($params->database),
         );
 
         // array_replace() keeps the integer keys of the PDO attributes: the spread (...)
@@ -79,6 +82,20 @@ final class PdoPgSqlDriver implements Driver
         } catch (\PDOException $e) {
             throw $converter->convertConnectFailure($e);
         }
+    }
+
+    /**
+     * The name quoted for libpq, so that a space does not start another
+     * parameter. pdo_pgsql turns every ";" into a space, quoted or not, and
+     * a NUL byte ends the string: the server would get another name.
+     */
+    private static function databaseValue(string $database): string
+    {
+        if (strpbrk($database, ";\0") !== false) {
+            throw ConfigurationException::databaseNotFound();
+        }
+
+        return "'" . addcslashes($database, "'\\") . "'";
     }
 
     /** utf8mb4 is the default of ConnectionParams; PostgreSQL rejects that name. */

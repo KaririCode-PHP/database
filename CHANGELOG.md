@@ -27,12 +27,21 @@
   `PHP_INT_MAX` read as `PHP_INT_MAX`, a float above 2^63 wrapped around and
   `INF` read as 0. Read such a column with the `bigint` type, which returns
   text.
+- An empty `database` on PostgreSQL opens the database named after the user,
+  libpq's default. libpq read the next parameter as the name.
 
 ### Security
 
 - A DSN stays out of the arguments of a stack trace, and `var_dump()` or
   `print_r()` of a `ConnectionRegistry` shows the names of its connections
   only. Both showed the password of the DSN (CWE-532).
+- `ConnectionParams::$database` reaches the server as one name. A `;`, or a
+  space on PostgreSQL, ended the name and added parameters to the driver's
+  string, so a name taken from a tenant's record could open another database
+  or choose the server: `missing;dbname=shop` opened `shop`. A name that PDO
+  cannot carry is refused before connecting (6013). **Upgrade note:** driver
+  parameters no longer fit in `database`; `host` is unchanged and comes from
+  configuration.
 
 ## [5.1.0] — 2026-12-17
 
