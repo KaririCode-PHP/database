@@ -238,7 +238,7 @@ The ORM extends this builder with entity-aware features (hydration, relations). 
 |---|---|---|
 | Events | PSR-14 `EventDispatcherInterface` | `new ConnectionFactory($middlewares, $dispatcher)` |
 | Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` |
-| Query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs SQL and parameter count, never values |
+| Connection and query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs each connect, a failed one at error level, and SQL with the parameter count, never values |
 | Retry | `Contract\Resilience\RetryPolicy` | `new RetryMiddleware(new TransientFailureRetryPolicy())` |
 
 ## Platform support

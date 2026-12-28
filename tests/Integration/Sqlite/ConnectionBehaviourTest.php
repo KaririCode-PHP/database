@@ -34,6 +34,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LogLevel;
 
 /**
  * Pins what DefaultConnection, its drivers and middleware do around a
@@ -99,6 +100,29 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame(2, $statement['parameter_count']);
         self::assertGreaterThanOrEqual(0.0, $statement['duration_ms']);
         self::assertLessThan(self::MAX_PLAUSIBLE_MS, $statement['duration_ms']);
+    }
+
+    /** A refused certificate arrives the same way (Server\TlsServerTest). */
+    #[Test]
+    public function theLoggerSeesARefusedConnectionButNotThePassword(): void
+    {
+        $logger = new RecordingLogger();
+        $password = bin2hex(random_bytes(8));
+        $params = new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, database: 'shop', username: 'app', password: $password); // nothing listens on port 1
+
+        try {
+            (new ConnectionFactory([new LoggingMiddleware($logger)]))->createConnection($params);
+            self::fail('the server accepted the connection');
+        } catch (ConnectionException $e) {
+            self::assertCount(1, $logger->records);
+            [$level, $message, $context] = $logger->records[0];
+            self::assertSame([LogLevel::ERROR, 'Database connection failed.'], [$level, $message]);
+            self::assertSame(['driver', 'host', 'port', 'database', 'duration_ms', 'exception'], array_keys($context));
+            self::assertSame(['pdo_mysql', '127.0.0.1', 1, 'shop', $e], [$context['driver'], $context['host'], $context['port'], $context['database'], $context['exception']]);
+            self::assertGreaterThanOrEqual(0.0, $context['duration_ms']);
+            self::assertLessThan(self::MAX_PLAUSIBLE_MS, $context['duration_ms']);
+            self::assertStringNotContainsString($password, print_r($context, true));
+        }
     }
 
     #[Test]

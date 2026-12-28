@@ -12,6 +12,8 @@
 - `UnusableTlsOptionException` (6021, family `Configuration`), with the option
   in `$option`: a request for TLS that the driver cannot apply is refused
   before it connects.
+- `LoggingMiddleware` logs a failed connect, a refused certificate among them,
+  at error level with the exception. It logged only the successful ones.
 
 ### Changed
 
