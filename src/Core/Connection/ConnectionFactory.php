@@ -41,7 +41,8 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  * with the connection name, or ConnectionError when the connect fails,
  * when a PSR-14 dispatcher is given. The connection gets the same
  * dispatcher for its query and transaction events, and a cache scope of its
- * own, so connections to other databases or tenants never share cached rows.
+ * own, so connections to other databases or tenants never share cached rows;
+ * two SQLite databases in memory are always other databases.
  *
  * Example:
  *
@@ -97,6 +98,10 @@ final class ConnectionFactory
     {
         $scope = [$params->driver, $params->host, $params->port, $params->database, $params->username, $params->charset];
 
+        if ($params->driver === DriverType::PdoSqlite->value && self::isInMemory($params->database)) {
+            $scope[] = random_bytes(16); // a database of its own for each connection, whatever its name
+        }
+
         foreach ($this->middlewares as $middleware) {
             if ($middleware instanceof TenancyMiddleware) {
                 $scope[] = $middleware->schema();
@@ -104,6 +109,12 @@ final class ConnectionFactory
         }
 
         return serialize($scope);
+    }
+
+    /** The names that SQLite and PdoSqliteDriver read as memory. */
+    private static function isInMemory(string $database): bool
+    {
+        return in_array($database, ['', '0', ':memory:'], true) || preg_match('/\Afile:(?::memory:|.*[?&](?:mode=memory|vfs=memdb))/s', $database) === 1;
     }
 
     private function createDriver(DriverType $type): Driver

@@ -4,6 +4,8 @@
 
 ### Added
 
+- `DefaultConnection::resultCacheKey()`, the key under which `executeCacheQuery()`
+  stores a result, to delete it from the store after a write.
 - `ConnectionParams::$tlsCaFile`, or `tls_ca_file` in a DSN, names the file of
   the authority that signed the server's certificate. With it PostgreSQL, MySQL
   and MariaDB connect only over TLS, and only to a server whose certificate
@@ -56,6 +58,8 @@
 - A date of PostgreSQL before our era or after the year 9999 is read as written, a
   time with a fraction falls on 1970-01-01 as one without, and an instant of MySQL
   with a fraction is in UTC as one without.
+- Two SQLite databases in memory no longer share the cached results of a PSR-16
+  store.
 - With `PDO::ATTR_ERRMODE` set to silent in `driverOptions`, a bound statement,
   a begin, a commit or a rollback that fails is an exception (6039), as a failed
   `exec()` already was, so `transactional()` undoes the operation. A session
@@ -108,7 +112,9 @@
   now holds the server, database, user, charset and `TenancyMiddleware` schema
   too ([ADR-010](docs/adr/ADR-010-result-cache.md)). Entries of the default key
   are read again once after the upgrade, and each replica keeps its own; a `key`
-  of the caller is unchanged.
+  of the caller is unchanged. **Upgrade note:** delete an entry by the new
+  `DefaultConnection::resultCacheKey()`; `CacheProfile::generateCacheKey()` without
+  the scope is no longer its key.
 - With `tlsCaFile`, a MySQL or MariaDB server is verified against that authority
   only. The directory in `openssl.capath` of php.ini was trusted as well
   (CWE-295).

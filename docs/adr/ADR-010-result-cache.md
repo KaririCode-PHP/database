@@ -44,4 +44,13 @@ An application that serves several tenants on one session gives each tenant its
 own store (kariricode/tenancy decorates one) or its own `key`.
 
 The replicas of a `ReadWriteConnection` are different servers, so each keeps its
-own entry unless the profile names a `key`.
+own entry unless the profile names a `key`. An SQLite database in memory belongs
+to one connection, so its scope holds a random value and nothing else reads its
+entries.
+
+Invalidation stays with the application, which needs the key for it:
+`DefaultConnection::resultCacheKey(string $sql, array $params, array $types, CacheProfile $cacheProfile)`
+returns the one that `executeCacheQuery()` uses for the same arguments.
+`CacheProfile::generateCacheKey()` does not know the connection, so without the
+scope it gives the key of no entry. Delete after the commit: before it, another
+session can store the old rows again.

@@ -11,7 +11,9 @@ use Psr\SimpleCache\CacheInterface;
  * key and in which PSR-16 store. The default key is a SHA-256 of the SQL,
  * the parameters, their types and the scope of the connection (its server,
  * database, user and tenant), so different parameters or tenants never
- * share an entry.
+ * share an entry. The connection knows that scope:
+ * DefaultConnection::resultCacheKey() gives the key of an entry that has to
+ * be deleted from the store.
  *
  * Preconditions: ttl in seconds, 0 for the store's default lifetime; a
  * fixed key is the caller's to keep unique, among tenants too. The scope is
@@ -49,6 +51,9 @@ final readonly class CacheProfile
     ) {}
 
     /**
+     * Without the scope of a connection this is the key of no stored result:
+     * use DefaultConnection::resultCacheKey().
+     *
      * @param array<int|string, int> $types
      * @param array<int|string, mixed> $params
      * @param string $scope What tells the rows of this connection from another's

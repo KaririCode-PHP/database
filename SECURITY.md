@@ -235,7 +235,7 @@ what is left to the application or its deployment. Requirement texts:
 | V3, V4, V17 | no browser, HTTP service, GraphQL, WebSocket or WebRTC |
 | V5, other than V5.3.2 | no upload or download |
 | V6, V7, V9, V10 | no user, session, token or OAuth: the database server authenticates its own accounts |
-| V11.3, V11.4.2–V11.4.4, V11.5.1, V11.6.1 | no encryption, stored password, signature, key or secret of its own; random numbers only spread retries and reads |
+| V11.3, V11.4.2–V11.4.4, V11.5.1, V11.6.1 | no encryption, stored password, signature, key or secret of its own; random numbers only spread retries and reads and tell databases in memory apart |
 | V12.2, V12.3.3 | no HTTP service |
 | V13.4.3–V13.4.5 | no web server |
 | V14.2.1, V14.3 | no URL and no browser |

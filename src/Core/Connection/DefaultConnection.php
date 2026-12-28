@@ -138,7 +138,7 @@ final class DefaultConnection implements Connection
             return $this->executeQuery(sql: $sql, params: $params, types: $types);
         }
 
-        $cacheKey = $cacheProfile->generateCacheKey(sql: $sql, params: $params, types: $types, scope: $this->cacheScope);
+        $cacheKey = $this->resultCacheKey(sql: $sql, params: $params, types: $types, cacheProfile: $cacheProfile);
 
         // PSR-16: the sentinel tells "absent" from a stored empty array.
         $rows = $this->cachedRows($cache->get($cacheKey, self::CACHE_MISS));
@@ -151,6 +151,34 @@ final class DefaultConnection implements Connection
         $cache->set(key: $cacheKey, value: $rows, ttl: $cacheProfile->ttl > 0 ? $cacheProfile->ttl : null);
 
         return new CachedResult($rows);
+    }
+
+    /**
+     * The key under which executeCacheQuery() stores the result of the same
+     * four arguments on this connection. Delete it from the store after the
+     * commit of a write that changes those rows:
+     *
+     *     $sql = 'SELECT price FROM products WHERE id = ?';
+     *     $connection->update('products', ['price' => 20], ['id' => 7]);
+     *     $cache->delete($connection->resultCacheKey($sql, [7], [], $profile));
+     *
+     * The key holds the server, database, user and tenant that the
+     * connection was opened for, so a connection opened with the same
+     * parameters gives the same key, and a replica of a ReadWriteConnection
+     * another one. A key of the profile comes back as it is.
+     *
+     * @param array<int|string, int> $types
+     * @param array<int|string, mixed> $params
+     *
+     * @since 5.2.0
+     */
+    public function resultCacheKey(
+        string $sql,
+        array $params,
+        array $types,
+        CacheProfile $cacheProfile,
+    ): string {
+        return $cacheProfile->generateCacheKey(sql: $sql, params: $params, types: $types, scope: $this->cacheScope);
     }
 
     /**
