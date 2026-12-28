@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -132,13 +133,16 @@ final class DialectAndTypeFixesTest extends TestCase
     }
 
     /** The charset is part of the DSN (MySQL) or of SET NAMES (PostgreSQL): it is checked before connecting. */
+    #[TestWith(['utf8;host=evil'])]
+    #[TestWith(["utf8' ; DROP TABLE t; --"])]
+    #[TestWith(["utf8\n"])]
     #[Test]
     #[Group('fail-closed')]
-    public function ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting(): void
+    public function ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting(string $charset): void
     {
         foreach ([new PdoMySqlDriver(), new PdoPgSqlDriver()] as $driver) {
             try {
-                $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '192.0.2.1', charset: 'utf8;host=evil'));
+                $driver->connect(new ConnectionParams(driver: 'pdo_mysql', host: '127.0.0.1', port: 1, charset: $charset));
                 self::fail('the charset was accepted');
             } catch (ConfigurationException $e) {
                 self::assertSame(6019, $e->getCode());

@@ -48,7 +48,7 @@ final class PdoMySqlDriver implements Driver
     #[\Override]
     public function connect(ConnectionParams $params): DriverConnection
     {
-        if (preg_match('/^[a-zA-Z0-9_-]*$/', $params->charset) !== 1) {
+        if (preg_match('/\A[a-zA-Z0-9_-]*\z/', $params->charset) !== 1) {
             throw ConfigurationException::invalidCharset();
         }
 

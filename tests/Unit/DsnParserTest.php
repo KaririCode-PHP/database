@@ -68,18 +68,14 @@ final class DsnParserTest extends TestCase
         self::assertSame('/srv/my data/app.db', (new DsnParser())->parse('sqlite:////srv/my%20data/app.db')->database);
     }
 
-    #[Test]
-    public function ACharsetThatIsNotTextFallsBackToTheDefault(): void
-    {
-        self::assertSame('utf8mb4', (new DsnParser())->parse('mysql://db/shop?charset[]=x')->charset);
-    }
-
     /** @return iterable<string, array{string, int}> */
     public static function invalid(): iterable
     {
         yield 'no scheme' => ['//db/shop', 6016];
         yield 'unknown scheme' => ['oracle://db/x', 6017];
         yield 'not a uri' => ['mysql://:80', 6016];
+        yield 'a charset that is a list' => ['mysql://db/shop?charset[]=utf8mb4', 6019];
+        yield 'a charset that is a list, for SQLite' => ['sqlite:///app.db?charset[]=utf8', 6019];
     }
 
     #[DataProvider('invalid')]

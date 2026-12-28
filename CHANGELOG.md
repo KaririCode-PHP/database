@@ -44,6 +44,9 @@
   text.
 - An empty `database` on PostgreSQL opens the database named after the user,
   libpq's default. libpq read the next parameter as the name.
+- A `charset` that ends with a line break is refused (6019), as every other
+  character outside letters, digits, `_` and `-` already was. So is one that is
+  not text in a DSN (`charset[]=x`), which became `utf8mb4`.
 
 ### Security
 

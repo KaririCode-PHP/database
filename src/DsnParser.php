@@ -22,7 +22,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * "/" is percent-encoded. A custom alias may map to any name, and an
  * unsupported one fails later, in ConnectionParams::driverType() (6020).
  * So does a TLS option that the driver cannot apply, when it connects
- * (6021).
+ * (6021). A charset that is not text is refused (6019).
  *
  * Thread-safety: immutable; safe to share.
  *
@@ -151,7 +151,11 @@ final class DsnParser
     /** @param array<array-key, mixed> $query */
     private function charset(array $query): string
     {
-        return isset($query['charset']) && is_string($query['charset']) ? $query['charset'] : 'utf8mb4';
+        if (!array_key_exists('charset', $query)) {
+            return 'utf8mb4';
+        }
+
+        return is_string($query['charset']) ? $query['charset'] : throw ConfigurationException::invalidCharset();
     }
 
     /**
