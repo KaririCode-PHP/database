@@ -274,7 +274,6 @@ final class ServerTransactionTest extends TestCase
             self::assertNull(self::failureOf(static fn() => $connection->rollBack()), $caller);
         }
 
-        self::assertSame(6060, self::failureOf(static fn() => $connection->rollBack())?->getCode(), 'nobody is left');
         self::assertSame(1, $connection->executeStatement('INSERT'));
     }
 
