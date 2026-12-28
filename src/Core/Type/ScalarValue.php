@@ -53,7 +53,12 @@ final class ScalarValue
      */
     public static function floatText(float $value): string
     {
-        return is_finite($value) ? sprintf('%.*H', -1, $value) : (string) $value;
+        return match (true) {
+            is_finite($value) => sprintf('%.*H', -1, $value),
+            // PHP 8.5 warns of a cast.
+            is_nan($value) => 'NAN',
+            default => (string) $value,
+        };
     }
 
     public static function asInt(mixed $value, string $dbType): int
