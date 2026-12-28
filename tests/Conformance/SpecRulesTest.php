@@ -118,7 +118,7 @@ final class SpecRulesTest extends TestCase
         }
 
         self::assertSame([], $missing);
-        self::assertCount(94, $this->classes(), 'every source file declares one loadable type');
+        self::assertCount(96, $this->classes(), 'every source file declares one loadable type');
     }
 
     /** @return list<class-string> */

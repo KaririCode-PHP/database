@@ -8,8 +8,10 @@ use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
@@ -17,6 +19,7 @@ use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -74,6 +77,154 @@ final class MySqlServerTest extends ServerTestCase
         $this->expectException(QueryException::class);
         $this->expectExceptionCode(6102);
         (new MySqlSchemaInspector($connection))->listTableNames();
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function depths(): iterable
+    {
+        yield 'in the outer transaction' => [false];
+        yield 'in a nested one' => [true];
+    }
+
+    /** InnoDB rolls back the whole transaction of a deadlock's victim, savepoints included. */
+    #[DataProvider('depths')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aDeadlockStoresNothingAndTheOperationCanBeRepeated(bool $nested): void
+    {
+        $this->createRows();
+
+        $failure = $this->failureOf(fn(): mixed => $this->connection->transactional(function (DefaultConnection $c) use ($nested): mixed {
+            $c->insert('kc_parent', ['code' => 'lost']);
+
+            return $nested ? $c->transactional($this->loseADeadlock(...)) : $this->loseADeadlock($c);
+        }));
+
+        self::assertInstanceOf(QueryException::class, $failure);
+        self::assertSame(6035, $failure->getCode(), 'a retry policy knows this one');
+        $this->assertNoTransaction();
+
+        $stopped = $this->failureOf(fn(): mixed => $this->connection->transactional(static function (DefaultConnection $c): never {
+            $c->insert('kc_parent', ['code' => 'stopped']);
+
+            throw new \DomainException('stop');
+        }));
+        self::assertInstanceOf(\DomainException::class, $stopped);
+        $this->connection->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'repeated']));
+
+        self::assertSame(['one', 'repeated', 'two'], $this->storedCodes());
+    }
+
+    #[DataProvider('depths')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aCallbackThatHidesADeadlockStoresNothing(bool $nested): void
+    {
+        $this->createRows();
+        $deadlock = null;
+
+        $failure = $this->failureOf(function () use ($nested, &$deadlock): void {
+            $this->connection->transactional(function (DefaultConnection $c) use ($nested, &$deadlock): void {
+                $c->insert('kc_parent', ['code' => 'before']);
+                $deadlock = $this->failureOf(fn(): mixed => $nested ? $c->transactional($this->loseADeadlock(...)) : $this->loseADeadlock($c));
+                $c->insert('kc_parent', ['code' => 'after']);
+            });
+        });
+
+        self::assertInstanceOf(TransactionException::class, $failure);
+        self::assertSame(6060, $failure->getCode());
+        self::assertSame($deadlock, $failure->getPrevious());
+        self::assertSame(6035, $failure->getPrevious()?->getCode());
+        $this->assertNoTransaction();
+        self::assertSame(['one', 'two'], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function byHandTheUsualRollBackFollowsADeadlock(): void
+    {
+        $this->createRows();
+
+        $this->connection->beginTransaction();
+        $this->connection->insert('kc_parent', ['code' => 'before']);
+        self::assertSame(6035, $this->failureOf(fn(): int => $this->loseADeadlock($this->connection))?->getCode());
+        self::assertSame(6060, $this->failureOf(fn(): int => $this->connection->insert('kc_parent', ['code' => 'after']))?->getCode());
+        $this->connection->rollBack();
+        $this->assertNoTransaction();
+
+        $this->connection->beginTransaction();
+        $this->connection->insert('kc_parent', ['code' => 'repeated']);
+        $this->connection->commit();
+
+        self::assertSame(['one', 'repeated', 'two'], $this->storedCodes());
+    }
+
+    /** @return iterable<string, array{string, ?int, bool}> */
+    public static function definitionsThatCommit(): iterable
+    {
+        foreach (['created' => ['CREATE TABLE kc_types (id INT)', null], 'refused' => ['CREATE TABLE kc_parent (id INT)', 6030]] as $name => [$sql, $code]) {
+            yield "{$name}, in the outer transaction" => [$sql, $code, false];
+            yield "{$name}, in a nested one" => [$sql, $code, true];
+        }
+    }
+
+    /** The server commits before DDL, whether it works or not: what came before stays, and nothing follows it. */
+    #[DataProvider('definitionsThatCommit')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function nothingRunsAfterADefinitionThatCommitted(string $sql, ?int $code, bool $nested): void
+    {
+        $this->createRows();
+        $definition = null;
+
+        $failure = $this->failureOf(function () use ($sql, $nested, &$definition): void {
+            $this->connection->transactional(function (DefaultConnection $c) use ($sql, $nested, &$definition): void {
+                $c->insert('kc_parent', ['code' => 'before']);
+                $definition = $this->failureOf(static fn(): mixed => $nested ? $c->transactional(static fn(DefaultConnection $c): int => $c->executeStatement($sql)) : $c->executeStatement($sql));
+                self::assertFalse($c->isTransactionActive());
+                $c->insert('kc_parent', ['code' => 'after']);
+            });
+        });
+
+        // In a nested transaction that created the table, its own commit is what fails.
+        self::assertSame($code ?? ($nested ? 6060 : null), $definition?->getCode());
+        self::assertSame(6060, $failure?->getCode());
+        $this->assertNoTransaction();
+        self::assertSame(['before', 'one', 'two'], $this->storedCodes());
+
+        $this->connection->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'later']));
+        self::assertSame(['before', 'later', 'one', 'two'], $this->storedCodes());
+    }
+
+    #[\Override]
+    protected function assertSessionLost(?\Throwable $failure): void
+    {
+        self::assertInstanceOf(ConnectionException::class, $failure);
+        self::assertSame(6011, $failure->getCode());
+    }
+
+    #[\Override]
+    protected function endSession(DefaultConnection $connection, DefaultConnection $by): void
+    {
+        $by->executeStatement('KILL ' . ScalarValue::asInt($connection->executeQuery('SELECT CONNECTION_ID()')->fetchOne(), 'integer'));
+    }
+
+    private function createRows(): void
+    {
+        $this->createTables();
+        $this->connection->insert('kc_parent', ['id' => 1, 'code' => 'one']);
+        $this->connection->insert('kc_parent', ['id' => 2, 'code' => 'two']);
+    }
+
+    /** Holds row 1 and asks for row 2, while the other session does the opposite. */
+    private function loseADeadlock(DefaultConnection $connection): int
+    {
+        $connection->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 1");
+        $rival = proc_open([PHP_BINARY, dirname(__DIR__, 2) . '/Fixture/deadlock-rival.php'], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($rival);
+        self::assertSame("ready\n", fgets($pipes[1]));
+
+        return $connection->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 2");
     }
 
     #[\Override]

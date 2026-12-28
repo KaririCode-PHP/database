@@ -33,6 +33,17 @@
 
 ### Fixed
 
+- After a failure, the transaction of the caller is intact or nothing of it is
+  stored, also when the server ends the transaction itself: a deadlock, a refused
+  commit, DDL on MySQL, a lost session. `transactional()` throws the first
+  failure (6035, 6033), the level is 0, and nothing runs until each open
+  boundary is ended. It counted on, and statements committed one by one
+  ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+  **Upgrade note:** a callback that catches such a failure and goes on gets
+  `TransactionException` 6060, and so does the code after DDL in a MySQL
+  transaction. On PostgreSQL, `commit()` after a caught error that undid earlier
+  statements is 6062; put the part that may fail in a `transactional()` of its
+  own.
 - Preserve the transaction nesting level when a driver rejects a begin or
   savepoint. Clean up the wrapper's own transaction when its begin notification
   fails, and never roll back the caller's transaction after a successful

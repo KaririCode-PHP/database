@@ -20,7 +20,8 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  *
  * Preconditions: the replicas replicate the primary. With sticky false
  * reads leave the primary as soon as no transaction is open, so only use
- * it where stale reads right after a write are acceptable.
+ * it where stale reads right after a write are acceptable. No replica
+ * answers before a transaction that the server ended is ended here too.
  * createQueryBuilder() builds on the primary.
  *
  * Thread-safety: holds routing state for one request; not safe to share.
@@ -255,7 +256,7 @@ final class ReadWriteConnection implements Connection
 
     public function ensureConnectedToReplica(): void
     {
-        if (!$this->write->isTransactionActive()) {
+        if (!$this->primaryHasTransaction()) {
             $this->primaryOnly = false;
         }
     }
@@ -281,10 +282,16 @@ final class ReadWriteConnection implements Connection
         }
     }
 
+    /** Active, or ended by the server before its callers are done: the primary refuses the read then, and no replica answers it. */
+    private function primaryHasTransaction(): bool
+    {
+        return $this->write->isTransactionActive() || $this->write instanceof DefaultConnection && $this->write->refusesStatements();
+    }
+
     private function getReadConnection(): Connection
     {
         // The invariant of ADR-006: inside a transaction, everything goes to the primary.
-        if ($this->primaryOnly || empty($this->reads) || $this->write->isTransactionActive()) {
+        if ($this->primaryOnly || empty($this->reads) || $this->primaryHasTransaction()) {
             return $this->write;
         }
 

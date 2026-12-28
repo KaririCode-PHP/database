@@ -40,3 +40,7 @@ Read replicas are selected via round-robin or random strategy (configurable).
 **Negative:**
 - Sticky mode means most request lifecycles end up on primary after first write
 - Replica lag is invisible — stale reads possible in non-sticky mode
+
+## Amendment — 2026-12-28: a transaction that the server ended
+
+Until the caller has ended each boundary of such a transaction, reads stay on the primary, which refuses them, and `ensureConnectedToReplica()` changes nothing (ADR-005). A replica would have answered in the middle of a failed operation.

@@ -8,8 +8,9 @@ use KaririCode\Contract\Exception\Runtime;
 
 /**
  * A transaction, savepoint or advisory-lock operation could not complete:
- * no active transaction, a failed savepoint or commit, a lock held by
- * another session.
+ * no active transaction, or one that the server has ended (getPrevious()
+ * then holds the failure that ended it), a failed savepoint or commit, a
+ * lock held by another session.
  *
  * Preconditions: none; instances come only from the named factories (the
  * constructor is private).
@@ -40,9 +41,10 @@ final class TransactionException extends \RuntimeException implements DatabaseEx
         parent::__construct(message: $message, code: $code, previous: $previous);
     }
 
-    public static function noActiveTransaction(): self
+    /** @param ?\Throwable $previous the failure that ended the transaction, when there was one */
+    public static function noActiveTransaction(?\Throwable $previous = null): self
     {
-        return new self(message: '[DB_6060] There is no active transaction.', code: 6060, previous: null);
+        return new self(message: '[DB_6060] There is no active transaction.', code: 6060, previous: $previous);
     }
 
     public static function savepointFailed(?\Throwable $previous = null): self

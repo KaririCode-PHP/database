@@ -21,6 +21,17 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * PostgreSQL an advisory lock ends with the transaction: taken outside
  * one, it is gone when the call returns.
  *
+ * Transactions: each beginTransaction() opens a boundary, and commit() or
+ * rollBack() ends the innermost one; transactional() ends its own. After a
+ * failure the transaction of the caller is intact, or nothing of it is
+ * stored. The second happens when the server ends the transaction itself: a
+ * deadlock, a refused commit, a lost session, or DDL on MySQL, which commits
+ * what came before it. transactionNestingLevel() is then 0 and
+ * isTransactionActive() false, and a statement, savepoint, lock, begin or
+ * commit is refused (TransactionException 6060, with the failure as its
+ * previous exception) until every open boundary is ended. The rollBack() of
+ * a catch block ends one without an exception.
+ *
  * Thread-safety: an implementation holds one session and is not safe to
  * share between concurrent requests.
  *
@@ -80,14 +91,28 @@ interface Connection
 
     public function beginTransaction(): void;
 
+    /**
+     * A commit that the server refuses throws and ends the transaction; one
+     * rollBack() after it, as in a catch block, does nothing. PostgreSQL
+     * undoes a transaction in which a statement failed: its commit is refused
+     * (6062) when an earlier statement would be lost with it.
+     */
     public function commit(): void;
 
     public function rollBack(): void;
 
+    /**
+     * Commits what the callback wrote, or stores nothing of it and throws the
+     * first failure: a deadlock is 6035, a refused foreign key 6033. A
+     * callback that catches a failure which ended the transaction gets 6060
+     * from its next statement, and so does the caller at the end.
+     */
     public function transactional(callable $callback): mixed;
 
+    /** False as soon as the server is known to have ended the transaction. */
     public function isTransactionActive(): bool;
 
+    /** 0 without a transaction, also when the server ended it. */
     public function transactionNestingLevel(): int;
 
     // ── Savepoints ───────────────────────────────────────────────────────

@@ -245,6 +245,12 @@ $conn->ping(): bool  // executes platform-specific ping (SELECT 1)
 $manager->healthCheck(): array<string, bool>  // pings all named connections
 ```
 
+### §4.5 The end of a transaction
+
+After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules and the questions for each server.
+
+---
+
 ## §5 Query Builder (Updated with Bulk Insert) ← **GAP-DB-05**
 
 ### §5.1 Bulk Insert

@@ -41,3 +41,48 @@ failure after a successful commit or savepoint release must not roll back
 the caller's transaction. Lifecycle listener failures still propagate.
 An error from a post-commit listener does not imply that the write was
 rolled back; callers must not retry the effect blindly. See ADR-013.
+
+## Amendment — 2026-12-28: a transaction that the server ends
+
+The nesting level counted the calls of the application, so it was wrong as soon
+as the server ended the transaction by itself. The connection now asks what the
+server did, and after any failure one of two things is true: the transaction of
+the caller is intact, or nothing of it is stored and the connection says so.
+
+| What ended it | How the connection knows |
+|---|---|
+| a deadlock, a lost session | the failure says it |
+| another failed statement on MySQL or MariaDB, such as a lock timeout or DDL | `DO 0`, and then the state that the server sends back |
+| DDL that succeeded on MySQL or MariaDB, `COMMIT` or `ROLLBACK` written as SQL | the state that the server sends with each answer |
+| a failed statement on PostgreSQL, after which `COMMIT` rolls back and reports success | `SELECT 1` before the commit |
+| a commit that the server refuses | the state after it; SQLite keeps the transaction open |
+
+Rules, for `transactional()` and for calls by hand:
+
+1. `transactionNestingLevel()` is 0 and `isTransactionActive()` is false as soon
+   as the end is known.
+2. Until each open boundary is ended, a statement, savepoint, lock, begin or
+   commit is refused with 6060, and the failure that ended the transaction is its
+   previous exception. Otherwise a statement would commit by itself. `ping()`,
+   `releaseAdvisoryLock()` and `setTransactionIsolation()` stay allowed.
+3. `rollBack()` ends a boundary without an exception, so the usual `catch` works.
+   `transactional()` ends its own and passes on the first failure. A failure
+   while rolling back does not replace it, nor does one of a listener.
+4. A commit by hand that the server refuses ends the transaction, and one
+   `rollBack()` after it does nothing. On SQLite the transaction is still open
+   and `rollBack()` rolls it back.
+5. When a savepoint cannot be rolled back, the whole transaction is.
+6. The commit of a PostgreSQL transaction in which the caller caught an error
+   outside a savepoint is refused with 6062, unless no statement had succeeded
+   before the error, when nothing is lost.
+7. Boundaries that a callback left open end with it. A callback that ended its
+   own boundary by hand runs no more statements, and its caller gets 6060.
+8. `TransactionRolledBack` is dispatched once, at level 0, when the last boundary
+   ends, and only when the server is known to have rolled back.
+
+On MySQL and MariaDB, DDL commits what came before it. Nothing can undo that: the
+connection only refuses what would follow. Keep DDL out of transactions there.
+
+Rejected: opening a new transaction for the caller (the first writes are gone),
+and reading only the state that the driver keeps (after an error, mysqlnd still
+has the old one).

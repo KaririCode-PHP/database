@@ -18,6 +18,7 @@ use KaririCode\Database\Event\QueryExecuted;
 use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Event\TransactionRolledBack;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Query\SqlQueryBuilder;
@@ -36,7 +37,8 @@ use Psr\SimpleCache\CacheInterface;
  * A nested beginTransaction() needs a platform with savepoints
  * (PlatformException 6081). advisoryLock() blocks until the lock is free;
  * on PostgreSQL the locks are transaction-scoped, so take them inside a
- * transaction.
+ * transaction. What happens when the server ends a transaction is in the
+ * docblock of the contract.
  *
  * Thread-safety: one session with a nesting counter; not safe to share
  * between concurrent requests.
@@ -44,7 +46,9 @@ use Psr\SimpleCache\CacheInterface;
  * Side effects: talks to the server; dispatches QueryExecuted,
  * ConnectionError and the transaction events, whose payloads include the
  * bound values; executeCacheQuery() reads and writes the cache. A failed
- * statement is rethrown after its ConnectionError event.
+ * statement is rethrown after its ConnectionError event; inside a
+ * transaction, MySQL and MariaDB are asked with one more statement (DO 0)
+ * whether they still have it, and PostgreSQL before a commit (SELECT 1).
  *
  * Example:
  *
@@ -64,7 +68,8 @@ final class DefaultConnection implements Connection
 {
     private const string CACHE_MISS = "\0kariricode.database.cache-miss";
 
-    private int $transactionNestingLevel = 0;
+    private readonly TransactionBoundaries $boundaries;
+    private readonly ServerTransaction $serverTransaction;
     private TransactionIsolationLevel $isolationLevel = TransactionIsolationLevel::ReadCommitted;
 
     /** What tells the rows of this connection from another's in a shared result cache. */
@@ -75,7 +80,10 @@ final class DefaultConnection implements Connection
         public readonly Platform $platform,
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
         private readonly ?CacheInterface $defaultCache = null,
-    ) {}
+    ) {
+        $this->boundaries = new TransactionBoundaries();
+        $this->serverTransaction = new ServerTransaction($driverConnection, $platform);
+    }
 
     /** @internal for ConnectionFactory, which knows what the session was opened for */
     public static function scoped(DriverConnection $driverConnection, Platform $platform, ?EventDispatcherInterface $eventDispatcher, string $cacheScope): self
@@ -101,15 +109,13 @@ final class DefaultConnection implements Connection
         $start = hrtime(true);
 
         try {
-            $stmt = $this->driverConnection->prepare($sql);
-            $this->bindParameters(stmt: $stmt, params: $params, types: $types);
-            $result = $stmt->execute();
-
+            $this->boundaries->requireTransaction();
+            $result = $this->query(sql: $sql, params: $params, types: $types);
             $this->emit(new QueryExecuted(sql: $sql, params: $params, types: $types, executionTimeMs: (hrtime(true) - $start) / 1_000_000, rowCount: $result->rowCount()));
 
             return $result;
         } catch (\Throwable $e) {
-            $this->emit(new ConnectionError(exception: $e, sql: $sql, params: $params));
+            $this->reportFailure(new ConnectionError(exception: $e, sql: $sql, params: $params));
 
             throw $e;
         }
@@ -160,21 +166,14 @@ final class DefaultConnection implements Connection
         $start = hrtime(true);
 
         try {
-            if (empty($params)) {
-                $affected = $this->driverConnection->exec($sql);
-            } else {
-                $stmt = $this->driverConnection->prepare($sql);
-                $this->bindParameters(stmt: $stmt, params: $params, types: $types);
-                $result = $stmt->execute();
-                $affected = $result->rowCount();
-            }
-
+            $this->boundaries->requireTransaction();
+            $affected = empty($params) ? $this->exec($sql) : $this->query(sql: $sql, params: $params, types: $types)->rowCount();
             $duration = (hrtime(true) - $start) / 1_000_000;
             $this->emit(new QueryExecuted(sql: $sql, params: $params, types: $types, executionTimeMs: $duration, rowCount: $affected));
 
             return $affected;
         } catch (\Throwable $e) {
-            $this->emit(new ConnectionError(exception: $e, sql: $sql, params: $params));
+            $this->reportFailure(new ConnectionError(exception: $e, sql: $sql, params: $params));
 
             throw $e;
         }
@@ -185,90 +184,122 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function beginTransaction(): void
     {
+        $this->boundaries->requireNoneUnfinished();
+        $nextLevel = $this->boundaries->level + 1;
+
         // Verify savepoint support before mutating state (nested case only).
-        if ($this->transactionNestingLevel > 0 && !$this->platform->supportsSavepoints()) {
+        if ($nextLevel > 1 && !$this->platform->supportsSavepoints()) {
             throw PlatformException::savepointsNotSupported();
         }
-
-        $nextLevel = $this->transactionNestingLevel + 1;
 
         if ($nextLevel === 1) {
             $this->driverConnection->beginTransaction();
         } else {
             $this->createSavepoint($this->getSavepointName($nextLevel));
+            $this->boundaries->requireNoneUnfinished();
         }
 
         // Publish the new depth only after the driver has opened the boundary.
-        $this->transactionNestingLevel = $nextLevel;
-        $this->emit(new TransactionBegun($this->transactionNestingLevel));
+        $this->boundaries->open();
+        $this->emit(new TransactionBegun($this->boundaries->level));
     }
 
+    /**
+     * Commits, or releases the savepoint of a nested transaction. A refused
+     * commit that ended the transaction leaves the level at 0; the rollBack()
+     * that usually follows it then has nothing to do and does not throw.
+     */
     #[\Override]
     public function commit(): void
     {
-        if ($this->transactionNestingLevel === 0) {
-            throw TransactionException::noActiveTransaction();
-        }
+        $this->refuseCommitOfAnEndedTransaction();
 
-        if ($this->transactionNestingLevel === 1) {
-            $this->driverConnection->commit();
+        if ($this->boundaries->level === 1) {
+            $this->commitOnTheServer();
         } else {
-            $this->releaseSavepoint($this->getSavepointName($this->transactionNestingLevel));
+            $this->releaseSavepoint($this->getSavepointName($this->boundaries->level));
         }
 
-        --$this->transactionNestingLevel;
-        $this->emit(new TransactionCommitted($this->transactionNestingLevel));
+        $this->boundaries->close();
+        $this->emit(new TransactionCommitted($this->boundaries->level));
     }
 
+    /**
+     * Rolls back to the savepoint of a nested transaction, or the whole
+     * transaction. When the server ended the transaction before, it only ends
+     * the boundary of the caller, so the failure that did it is not replaced.
+     */
     #[\Override]
     public function rollBack(): void
     {
-        if ($this->transactionNestingLevel === 0) {
-            throw TransactionException::noActiveTransaction();
+        if ($this->boundaries->level === 0) {
+            $this->finishEndedTransaction();
+
+            return;
         }
 
-        if ($this->transactionNestingLevel === 1) {
-            $this->driverConnection->rollBack();
-            $toSavepoint = false;
+        $toSavepoint = $this->boundaries->level > 1;
+
+        if ($toSavepoint) {
+            $this->rollBackToOwnSavepoint();
+            $this->boundaries->close();
         } else {
-            $this->rollBackSavepoint($this->getSavepointName($this->transactionNestingLevel));
-            $toSavepoint = true;
+            // Whatever ROLLBACK answers, nothing of the transaction is stored any more.
+            $this->boundaries->close();
+            $this->driverConnection->rollBack();
         }
 
-        --$this->transactionNestingLevel;
-        $this->emit(new TransactionRolledBack($this->transactionNestingLevel, $toSavepoint));
+        $this->emit(new TransactionRolledBack($this->boundaries->level, $toSavepoint));
     }
 
+    /**
+     * Commits every write of the callback, or none. The exception that
+     * stopped it reaches the caller, and then the transaction of the caller is
+     * as it was before the call; or, when the server ended it (a deadlock on
+     * MySQL, a lost session), nothing of it is stored, the level is 0 and
+     * every statement is TransactionException 6060 until the outermost
+     * transactional() has ended.
+     *
+     * @throws \Throwable what the callback threw; TransactionException 6060 when the transaction was over before the end
+     *                    of the callback, and 6062 when the callback hid an error after which PostgreSQL commits nothing
+     */
     #[\Override]
     public function transactional(callable $callback): mixed
     {
-        $entryLevel = $this->transactionNestingLevel;
+        $entryDepth = $this->boundaries->depth();
+        $around = $this->boundaries->enterTransactional();
 
         try {
             $this->beginTransaction();
 
-            return $this->commitAfter($callback($this));
+            return $this->commitDownTo($entryDepth, $this->runCallback($callback));
         } catch (\Throwable $e) {
             // A listener may throw after a successful commit or savepoint
             // release. Never roll back the caller's transaction in that case.
-            if ($this->transactionNestingLevel > $entryLevel) {
-                $this->rollBack();
-            }
+            $this->rollBackDownTo($entryDepth);
 
             throw $e;
+        } finally {
+            $this->boundaries->leave($around);
         }
     }
 
     #[\Override]
     public function isTransactionActive(): bool
     {
-        return $this->transactionNestingLevel > 0;
+        return $this->boundaries->level > 0;
     }
 
     #[\Override]
     public function transactionNestingLevel(): int
     {
-        return $this->transactionNestingLevel;
+        return $this->boundaries->level;
+    }
+
+    /** @internal for ReadWriteConnection: a caller still has to end a transaction that is over, so no statement runs */
+    public function refusesStatements(): bool
+    {
+        return $this->boundaries->refusesStatements();
     }
 
     // ── Savepoints ───────────────────────────────────────────────────────
@@ -276,19 +307,22 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function createSavepoint(string $name): void
     {
-        $this->driverConnection->exec('SAVEPOINT ' . $name);
+        $this->boundaries->requireTransaction();
+        $this->exec('SAVEPOINT ' . $name);
     }
 
     #[\Override]
     public function releaseSavepoint(string $name): void
     {
-        $this->driverConnection->exec('RELEASE SAVEPOINT ' . $name);
+        $this->boundaries->requireTransaction();
+        $this->exec('RELEASE SAVEPOINT ' . $name);
     }
 
     #[\Override]
     public function rollBackSavepoint(string $name): void
     {
-        $this->driverConnection->exec('ROLLBACK TO SAVEPOINT ' . $name);
+        $this->boundaries->requireTransaction();
+        $this->exec('ROLLBACK TO SAVEPOINT ' . $name);
     }
 
     // ── Isolation Level ──────────────────────────────────────────────────
@@ -319,10 +353,10 @@ final class DefaultConnection implements Connection
             throw PlatformException::advisoryLocksNotSupported();
         }
 
+        $this->boundaries->requireTransaction();
+
         // SELECT-based: must use prepare+execute to consume result set
-        $sql = $this->platform->getAdvisoryLockSql($key);
-        $stmt = $this->driverConnection->prepare($sql);
-        $result = $stmt->execute();
+        $result = $this->query($this->platform->getAdvisoryLockSql($key));
         $acquired = self::blockingLockAcquired($result->fetchOne());
         $result->free();
 
@@ -338,9 +372,8 @@ final class DefaultConnection implements Connection
             throw PlatformException::advisoryLocksNotSupported();
         }
 
-        $sql = $this->platform->getTryAdvisoryLockSql($key);
-        $stmt = $this->driverConnection->prepare($sql);
-        $result = $stmt->execute();
+        $this->boundaries->requireTransaction();
+        $result = $this->query($this->platform->getTryAdvisoryLockSql($key));
         // PostgreSQL's 't'/'f' as text: (bool) 'f' would be true.
         $acquired = ScalarValue::asBool($result->fetchOne() ?? false, 'boolean');
         $result->free();
@@ -366,8 +399,9 @@ final class DefaultConnection implements Connection
         if ($sql === null) {
             return true;
         }
-        $stmt = $this->driverConnection->prepare($sql);
-        $result = $stmt->execute();
+
+        // Runs after the end of a transaction too: the lock of the session outlives it.
+        $result = $this->query($sql);
         // PostgreSQL's 't'/'f' as text: (bool) 'f' would be true.
         $acquired = ScalarValue::asBool($result->fetchOne() ?? false, 'boolean');
         $result->free();
@@ -507,6 +541,16 @@ final class DefaultConnection implements Connection
         $this->eventDispatcher?->dispatch($event);
     }
 
+    /** For a failure that is on its way to the caller: that of a listener does not take its place. */
+    private function reportFailure(object $event): void
+    {
+        try {
+            $this->emit($event);
+        } catch (\Throwable) {
+            // The caller gets the first failure.
+        }
+    }
+
     /** @return list<array<string, mixed>>|null an entry tampered with or of another shape counts as absent */
     private function cachedRows(mixed $cached): ?array
     {
@@ -520,11 +564,179 @@ final class DefaultConnection implements Connection
         return $cached;
     }
 
-    private function commitAfter(mixed $result): mixed
+    /** Learns from each statement of a transaction whether the server still has it. */
+    private function noteStatement(?\Throwable $failure = null): void
     {
-        $this->commit();
+        if ($this->boundaries->level === 0) {
+            return;
+        }
+
+        $this->boundaries->record($failure);
+
+        if ($this->serverTransaction->isOver($failure)) {
+            $this->boundaries->end(unfinished: $this->boundaries->level, cause: $failure, rolledBack: $this->serverTransaction->clear($failure));
+        }
+    }
+
+    /**
+     * @param array<int|string, int> $types
+     * @param array<int|string, mixed> $params
+     */
+    private function query(string $sql, array $params = [], array $types = []): Result
+    {
+        try {
+            $stmt = $this->driverConnection->prepare($sql);
+            $this->bindParameters(stmt: $stmt, params: $params, types: $types);
+            $result = $stmt->execute();
+        } catch (\Throwable $e) {
+            $this->noteStatement($e);
+
+            throw $e;
+        }
+
+        $this->noteStatement();
 
         return $result;
+    }
+
+    private function exec(string $sql): int
+    {
+        try {
+            $affected = $this->driverConnection->exec($sql);
+        } catch (\Throwable $e) {
+            $this->noteStatement($e);
+
+            throw $e;
+        }
+
+        $this->noteStatement();
+
+        return $affected;
+    }
+
+    /** Nothing is left to commit. For the outermost boundary this was the end, and the usual rollBack() may follow. */
+    private function refuseCommitOfAnEndedTransaction(): void
+    {
+        if ($this->boundaries->level > 0) {
+            return;
+        }
+
+        $refused = TransactionException::noActiveTransaction($this->boundaries->cause);
+
+        if ($this->boundaries->unfinished === 1) {
+            $this->finishRefusedCommit();
+        }
+
+        throw $refused;
+    }
+
+    private function commitOnTheServer(): void
+    {
+        $failure = $this->boundaries->failure;
+
+        if ($failure !== null && $this->boundaries->ranStatement && $this->serverTransaction->refusesToCommit()) {
+            $this->serverTransaction->rollBack();
+            $this->endRefusedCommit($failure, rolledBack: true);
+
+            throw TransactionException::commitFailed($failure);
+        }
+
+        try {
+            $this->driverConnection->commit();
+        } catch (\Throwable $e) {
+            if ($this->serverTransaction->isOver($e)) {
+                // A session lost during COMMIT may have committed.
+                $this->endRefusedCommit($e, rolledBack: !$e instanceof ConnectionException && $this->serverTransaction->clear($e));
+            }
+
+            throw $e;
+        }
+    }
+
+    private function endRefusedCommit(\Throwable $cause, bool $rolledBack): void
+    {
+        $this->boundaries->end(unfinished: 1, cause: $cause, rolledBack: $rolledBack);
+        $this->finishRefusedCommit();
+    }
+
+    private function finishRefusedCommit(): void
+    {
+        if ($this->boundaries->finish()) {
+            $this->reportFailure(new TransactionRolledBack(0, false));
+        }
+
+        $this->boundaries->refuseCommit();
+    }
+
+    /** The server ended the transaction, or refused its commit: the caller only says that it is done. */
+    private function finishEndedTransaction(): void
+    {
+        if ($this->boundaries->unfinished === 0 && !$this->boundaries->forgetRefusedCommit()) {
+            throw TransactionException::noActiveTransaction();
+        }
+
+        if ($this->boundaries->finish()) {
+            $this->emit(new TransactionRolledBack(0, false));
+        }
+    }
+
+    /** Without the savepoint there is no way back to the caller's writes alone: all of them go. */
+    private function rollBackToOwnSavepoint(): void
+    {
+        $outerLevel = $this->boundaries->level - 1;
+
+        try {
+            $this->rollBackSavepoint($this->getSavepointName($this->boundaries->level));
+        } catch (\Throwable $e) {
+            $this->boundaries->end(unfinished: $outerLevel, cause: $e, rolledBack: $this->serverTransaction->clear($e));
+
+            throw $e;
+        }
+    }
+
+    private function runCallback(callable $callback): mixed
+    {
+        $around = $this->boundaries->enterCallback();
+
+        try {
+            return $callback($this);
+        } finally {
+            $this->boundaries->leave($around);
+        }
+    }
+
+    /**
+     * Commits what the callback left open too, and never a boundary of the caller.
+     *
+     * @return mixed $result, once it is stored
+     */
+    private function commitDownTo(int $depth, mixed $result): mixed
+    {
+        if ($this->boundaries->depth() <= $depth) {
+            throw TransactionException::noActiveTransaction();
+        }
+
+        while ($this->boundaries->depth() > $depth) {
+            $this->commit();
+        }
+
+        return $result;
+    }
+
+    /** Each rollBack() ends one boundary, whether it throws or not. */
+    private function rollBackDownTo(int $depth): void
+    {
+        while ($this->boundaries->depth() > $depth) {
+            try {
+                $this->rollBack();
+            } catch (\Throwable) {
+                // The caller gets the failure that led here, which says more.
+            }
+        }
+
+        if ($depth === 0) {
+            $this->boundaries->forgetRefusedCommit();
+        }
     }
 
     /** GET_LOCK returns 1, 0 (timeout) or NULL (error); pg_advisory_xact_lock returns void. */

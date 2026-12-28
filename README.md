@@ -276,7 +276,7 @@ Without them those tests are skipped.
 |------------|------:|-------------------------------------------|
 | Contract   | 12    | Interfaces (promoted to kariricode/contract in Phase 2) |
 | Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
-| Core\Connection | 4     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
+| Core\Connection | 6     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
 | Query      | 3     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
@@ -288,7 +288,7 @@ Without them those tests are skipped.
 | Event      | 6     | PSR-14 connection, query and transaction events |
 | Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **94** |                                          |
+| **Total**  | **96** |                                          |
 
 ## Ecosystem
 
@@ -334,7 +334,7 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 20 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 22 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 

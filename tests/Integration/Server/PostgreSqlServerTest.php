@@ -9,6 +9,9 @@ use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Exception\DatabaseException;
+use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
@@ -17,6 +20,7 @@ use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -77,6 +81,139 @@ final class PostgreSqlServerTest extends ServerTestCase
             self::assertSame($encoding, $connection->executeQuery('SHOW client_encoding')->fetchOne(), $charset);
         }
         self::assertInstanceOf(\Pdo\Pgsql::class, $this->connection->nativeConnection());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function depths(): iterable
+    {
+        yield 'in the outer transaction' => [false];
+        yield 'in a nested one' => [true];
+    }
+
+    /** A deferred key is checked by COMMIT, which then rolls back. */
+    #[DataProvider('depths')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRefusedCommitStoresNothingAndLeavesNoTransaction(bool $nested): void
+    {
+        $this->createDeferredKey();
+        $orphan = static fn(DefaultConnection $c): int => $c->insert('kc_child', ['parent_id' => 999]);
+
+        $failure = $this->failureOf(fn(): mixed => $this->connection->transactional($nested ? static fn(DefaultConnection $c): mixed => $c->transactional($orphan) : $orphan));
+
+        self::assertInstanceOf(QueryException::class, $failure);
+        self::assertSame(6033, $failure->getCode());
+        $this->assertNoTransaction();
+        self::assertSame(0, $this->connection->executeQuery('SELECT COUNT(*) FROM kc_child')->fetchOne());
+
+        $this->connection->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'next']));
+        self::assertSame(['next'], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function byHandTheUsualRollBackFollowsARefusedCommit(): void
+    {
+        $this->createDeferredKey();
+
+        $failure = $this->failureOf(function (): void {
+            $this->connection->beginTransaction();
+
+            try {
+                $this->connection->insert('kc_child', ['parent_id' => 999]);
+                $this->connection->commit();
+            } catch (\Throwable $e) {
+                $this->connection->rollBack();
+
+                throw $e;
+            }
+        });
+
+        self::assertSame(6033, $failure?->getCode(), 'rollBack() did not replace it');
+        $this->assertNoTransaction();
+        self::assertSame(1, $this->connection->insert('kc_parent', ['code' => 'next']));
+    }
+
+    /** After an error PostgreSQL answers COMMIT with a rollback and no error. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aCallbackThatHidesAnErrorIsNotReportedAsCommitted(): void
+    {
+        $this->createTables();
+
+        $failure = $this->failureOf(fn(): mixed => $this->connection->transactional(function (DefaultConnection $c): string {
+            $c->insert('kc_parent', ['code' => 'a']);
+            self::assertSame(6032, $this->failureOf(static fn(): int => $c->insert('kc_parent', ['code' => 'a']))?->getCode());
+
+            return 'done';
+        }));
+
+        self::assertInstanceOf(TransactionException::class, $failure);
+        self::assertSame([6062, 6032], [$failure->getCode(), $failure->getPrevious()?->getCode()]);
+        $this->assertNoTransaction();
+        self::assertSame([], $this->storedCodes());
+    }
+
+    /** @return iterable<string, array{\Closure(DefaultConnection): mixed}> errors that take nothing with them */
+    public static function errorsThatLoseNothing(): iterable
+    {
+        yield 'in a nested transaction' => [static fn(DefaultConnection $c): mixed => $c->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'a']))];
+        yield 'after a savepoint' => [static function (DefaultConnection $c): void {
+            $c->createSavepoint('own');
+
+            try {
+                $c->insert('kc_parent', ['code' => 'a']);
+            } finally {
+                $c->rollBackSavepoint('own');
+            }
+        }];
+        yield 'before the server saw the statement' => [static fn(DefaultConnection $c): mixed => $c->executeQuery('SELECT :a', ['b' => 1])];
+    }
+
+    /** @param \Closure(DefaultConnection): mixed $error */
+    #[DataProvider('errorsThatLoseNothing')]
+    #[Test]
+    public function aCallbackMayGoOnAfterAnErrorThatLosesNothing(\Closure $error): void
+    {
+        $this->createTables();
+        $this->connection->transactional(function (DefaultConnection $c) use ($error): void {
+            $c->insert('kc_parent', ['code' => 'a']);
+            self::assertInstanceOf(QueryException::class, $this->failureOf(static fn(): mixed => $error($c)));
+        });
+
+        self::assertSame(['a'], $this->storedCodes());
+    }
+
+    /** The usual "insert unless it exists": the transaction holds nothing that the error could undo. */
+    #[Test]
+    public function anErrorOfTheOnlyStatementLosesNothing(): void
+    {
+        $this->createTables();
+        $this->connection->insert('kc_parent', ['code' => 'a']);
+
+        self::assertSame('exists', $this->connection->transactional(function (DefaultConnection $c): string {
+            return $this->failureOf(static fn(): int => $c->insert('kc_parent', ['code' => 'a'])) === null ? 'new' : 'exists';
+        }));
+        self::assertSame(['a'], $this->storedCodes());
+    }
+
+    #[\Override]
+    protected function assertSessionLost(?\Throwable $failure): void
+    {
+        self::assertInstanceOf(DatabaseException::class, $failure);
+    }
+
+    #[\Override]
+    protected function endSession(DefaultConnection $connection, DefaultConnection $by): void
+    {
+        $by->executeQuery('SELECT pg_terminate_backend(?)', [$connection->executeQuery('SELECT pg_backend_pid()')->fetchOne()]);
+        usleep(100_000); // the signal is delivered after the answer
+    }
+
+    private function createDeferredKey(): void
+    {
+        $this->createTables();
+        $this->connection->executeStatement('ALTER TABLE kc_child ALTER CONSTRAINT kc_child_fk DEFERRABLE INITIALLY DEFERRED');
     }
 
     #[\Override]

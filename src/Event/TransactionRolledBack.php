@@ -8,7 +8,10 @@ use KaririCode\Database\Contract\DataStoreEvent;
 
 /**
  * A rollback by DefaultConnection, with the nesting level after it and
- * whether only a savepoint was rolled back.
+ * whether only a savepoint was rolled back. A transaction that the server
+ * rolled back is reported once, when the caller has ended its last boundary;
+ * one that ended without a known rollback (DDL on MySQL, a session lost
+ * during COMMIT) is not reported.
  *
  * Preconditions: none.
  *

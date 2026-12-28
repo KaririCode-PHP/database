@@ -66,6 +66,11 @@ abstract class ServerTestCase extends TestCase
     /** An explicit schema argument is read instead of the current one. */
     abstract protected function assertExplicitSchemaIsRead(SchemaInspector $inspector): void;
 
+    abstract protected function assertSessionLost(?\Throwable $failure): void;
+
+    /** The server closes the session of the first connection, as an administrator would. */
+    abstract protected function endSession(DefaultConnection $connection, DefaultConnection $by): void;
+
     protected function setUp(): void
     {
         $this->connection = self::connect(self::params());
@@ -330,6 +335,25 @@ abstract class ServerTestCase extends TestCase
         self::assertSame([], $this->connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
     }
 
+    #[Group('fail-closed')]
+    #[Test]
+    public function ASessionThatTheServerClosedStoresNothing(): void
+    {
+        $this->createTables();
+        $lost = self::connect(self::params());
+
+        $failure = $this->failureOf(fn(): mixed => $lost->transactional(function (DefaultConnection $c): mixed {
+            $c->insert('kc_parent', ['code' => 'before']);
+            $this->endSession($c, $this->connection);
+
+            return $c->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'after']));
+        }));
+
+        $this->assertSessionLost($failure);
+        self::assertSame([0, false], [$lost->transactionNestingLevel(), $lost->isTransactionActive()]);
+        self::assertSame([], $this->storedCodes());
+    }
+
     #[Test]
     #[Group('fail-closed')]
     public function anAdvisoryLockExcludesOtherSessions(): void
@@ -464,6 +488,30 @@ abstract class ServerTestCase extends TestCase
     public function builtInTypeRoundTrips(string $type, mixed $value): void
     {
         self::assertTypeRoundTrips($this->connection, $this->connection->platform, $type, $value);
+    }
+
+    protected function failureOf(\Closure $operation): ?\Throwable
+    {
+        try {
+            $operation();
+        } catch (\Throwable $e) {
+            return $e;
+        }
+
+        return null;
+    }
+
+    protected function assertNoTransaction(): void
+    {
+        $native = $this->connection->nativeConnection();
+        self::assertInstanceOf(\PDO::class, $native);
+        self::assertSame([0, false, false], [$this->connection->transactionNestingLevel(), $this->connection->isTransactionActive(), $native->inTransaction()]);
+    }
+
+    /** @return array<int, mixed> what another session sees in kc_parent */
+    protected function storedCodes(): array
+    {
+        return self::connect(self::params())->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn();
     }
 
     protected function createTables(): void
