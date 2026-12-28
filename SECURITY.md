@@ -13,81 +13,271 @@ service level, or any additional warranty. It does not change the applicable
 license, separate written agreements, or rights and obligations under
 applicable law. This policy is not permission to test any system.
 
-Report vulnerabilities privately to [security@kariricode.org](mailto:security@kariricode.org),
-not in a public issue. Supported line: 5.x. Include the affected version,
-impact and a minimal synthetic reproduction in private reports. Follow
-KaririCode Specification §24.6 for triage, private remediation, validation and
-coordinated disclosure.
+## Supported versions
 
-## Threat model and component boundaries
+| Version | Supported |
+|---|---|
+| 5.x | yes |
+| < 5.0 | no |
 
-The assets are query parameters, application data, connection credentials,
-transaction state, tenant context and result caches. The actors are application
-code, database clients, the database server, middleware and optional cache or
-logging services. Trust boundaries occur when application-provided connection
-configuration and SQL reach the drivers, when a transaction crosses the driver
-or listener boundary, and when results or diagnostics cross a cache or logging
-port. The following threats are hypotheses for the DBAL boundary, not findings
-or claims about downstream deployments.
+## Reporting a vulnerability
 
-| Threat (STRIDE-informed) | Component control | Residual responsibility | ASVS 5.0 |
+Report it privately through GitHub's
+[security advisories](https://github.com/KaririCode-PHP/database/security/advisories/new),
+or by e-mail to [security@kariricode.org](mailto:security@kariricode.org).
+Please do not open a public issue. Give the affected version, the impact and a
+minimal reproduction with synthetic data. Reports follow KaririCode
+Specification §24.6: acknowledged within 7 calendar days, triaged within 14,
+fixed in private and disclosed with the reporter.
+
+## Dependency remediation
+
+These times start when an advisory that applies to this package is known. They
+cover `composer.lock`, `devkit.lock`, their transitive packages and the tools
+that produce the release evidence.
+
+| Risk | Triage | Fixed or replaced within |
+|---|---|---|
+| Critical, or exploited | at once | 7 calendar days |
+| High | 14 calendar days | 30 calendar days |
+| Medium | 14 calendar days | 90 calendar days |
+| Low, and maintenance updates | 14 calendar days | 180 calendar days |
+
+A shorter time set by the incident, by an upstream project or by law wins. When
+a time cannot be met, the maintainer records the reason, the affected versions,
+the mitigation in place, its owner and the date it expires. An exception never
+turns a failed check into a passed one. These are engineering targets, not a
+guarantee to third parties.
+
+## Threat model
+
+The package carries an application's statements to a database and brings the
+rows back.
+
+- **Assets:** the values and the rows, the password of the account, the state
+  of a transaction, the tenant of a session and the cached rows.
+- **Actors:** users who send values through the application, the tenants of one
+  application, whoever is on the network between it and the server, and whoever
+  reads its logs, its dumps or its cache.
+- **Trust boundaries:** from the application to the package, where its SQL and
+  its configuration are trusted and the values that it binds are not; from the
+  package to the server, over the network; from the package to the cache, the
+  logger and the listeners of its events.
+
+The threats are hypotheses drawn from these boundaries, not findings.
+
+| Threat | Defence | Left to the application | ASVS 5.0 |
 |---|---|---|---|
-| Tampering with parameter data or identifiers | Typed bound parameters, quoted generated identifiers and validated charset | Use parameterized queries, allow only intended query operations and provide trusted SQL templates | V1.2.4 |
-| Unauthorized access to tenant data | Tenant session routing through the middleware | Authenticate and authorize tenant operations, configure database permissions and establish isolation across all data paths | V8.4.1 |
-| Disclosure of backend secrets or data | Sensitive password parameter and masked debug representation; generic public exception messages | Obtain credentials from a secret manager, manage rotation and protect diagnostic sinks | V13.3.1, V16.5.1 |
-| Disclosure during network communication | PDO integration uses application-provided deployment configuration | Establish and verify encrypted authenticated external connections and trust configuration; local SQLite does not have a server transport | V12.3.1, V12.3.2, V12.3.4 |
-| Information disclosure through telemetry | Bound parameter values are not logged by the logging middleware | Keep SQL templates and connection metadata appropriate to their data protection level and enforce logging policy and sink access | V16.2.5 |
-| Tampering with cached results | Invalid result shapes are treated as misses | Use appropriately controlled storage and scope it to authorized data; validate integrity, isolation and lifecycle for the deployment | V8.4.1 |
-| Invalid transaction continuation after failures | Reject failed begin/savepoint operations, preserve transaction ownership and do not retry statements | Handle errors without assuming that an external effect was undone; synchronize operations through the application's authorized transaction boundary | V16.5.3 |
-| Supply-chain tampering | Locked dependencies, verified DevKit installation and CycloneDX SBOM | Maintain dependency inventory, track advisories and approve remediation policy | V15.1.1, V15.1.2 |
+| SQL injection through a value | every value is bound apart from the SQL, by a native prepared statement | SQL text, names of tables and columns, sort directions: written in code | V1.2.4 |
+| A database or tenant name that adds SQL or connection parameters | it is sent as one value, quoted, or refused (6013) | `host`, which chooses the server, comes from configuration | V1.3.3 |
+| A listener on the network, or another server in place of the configured one | with `tlsCaFile` the session is encrypted and the server verified, or it does not open; a TLS option is applied or refused (6021), never dropped | set it for every server that is not on the same machine; the default does not verify | V12.3.1, V12.3.2, V12.3.4 |
+| The password in a dump, a stack trace, a message or a log | masked by `var_dump()` and `print_r()`, left out of traces, never in a message or a log record | a secret manager, and rotation | V13.3.1, V16.2.5, V16.5.1 |
+| One tenant reading the rows of another | each session opens in its tenant's schema or database, a persistent one too; a cached result stays with its server, database, user and tenant | grants on the server: the schema is routing, not permission | V8.4.1 |
+| A false entry in the cache | an entry that is not a list of rows is a miss, and nothing is unserialized | a store that only the application writes | V1.5.2 |
+| Half of an operation after a failure | `transactional()` undoes every write, and no failure leaves a transaction open or commits one | put the whole operation in one transaction | V2.3.3, V16.5.3 |
+| A number that changes on the way | an integer beyond the range of PHP is refused (6120) | the `bigint` type for unsigned 64-bit columns | V1.4.2 |
+| Exhausted connections, memory or time | bounded retries, chunks and row-by-row reading | the limits of [What costs time or memory](#what-costs-time-or-memory) | V15.1.3, V15.2.2 |
+| A tampered or vulnerable dependency or tool | locks that name each commit, audits, actions pinned by commit, a verified DevKit, signed tags | its own locks and audits | V15.1.1, V15.1.2, V15.2.1 |
 
-## ASVS 5.0 requirement map and admission status
+Out of scope, by design:
 
-KaririCode Specification 4.10.3 §22 requires Database components to reach L2.
-The current manifest still declares L1 and the L2 target is not yet admitted.
-ASVS verifies applications; the following rows distinguish tested component
-contributions from responsibilities that must be established at the application
-or deployment boundary. A test name identifies a concrete contribution, not
-an application-level certification. An unverified control is not claimed.
-Requirement texts: [OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0).
+- Authorization. The package runs what the application asks; who may read or
+  change a row is decided by the application and by the grants on the server.
+- The server: its TLS versions and certificate, accounts, encryption at rest,
+  backups and limits.
+- The store behind PSR-16, the logger behind PSR-3 and the secrets behind the
+  configuration.
 
-| Requirement | Level | Component evidence and scope | Additional evidence or application responsibility |
+## What it connects to
+
+To the server, or the SQLite file, that `ConnectionParams` or the DSN names,
+and to nothing else: no telemetry, no update check, no redirect. `host`,
+`port`, the path of an SQLite file and `tlsCaFile` are configuration. Whoever
+sets them chooses the server or the file, so they never come from a request.
+
+## What it accepts
+
+| Input | Rule | Otherwise |
+|---|---|---|
+| DSN | a URI whose scheme is `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite`, a `pdo_*` name or an alias given to `DsnParser`; user, password, options and SQLite path are percent-decoded once | 6016, 6017 |
+| Driver | `pdo_mysql`, `pdo_pgsql` or `pdo_sqlite` | 6020 |
+| Database name | any name that the driver can carry: no NUL byte, and no `;` on PostgreSQL | 6013 |
+| Charset | letters, digits, `_` and `-` | 6019 |
+| TLS options and `tlsCaFile` | an option that the driver can apply, a file that it can read and, on PostgreSQL, a host that is a name, an address or a list of them, not a Unix socket | 6021 |
+| Other options of a DSN | any name: no driver reads them, so `mode=ro` or `connect_timeout` changes nothing; use `driverOptions` | — |
+| Parameters of a statement | as many as its placeholders; SQLite reads a missing one as NULL | 6037 |
+| Values that a type converts | the form of the type: an integer within the range of PHP, a number, a date, JSON | 6120 |
+
+Names of tables and columns, SQL text and sort directions are not checked: they
+are code.
+
+## What costs time or memory
+
+| Operation | Cost | Limit |
+|---|---|---|
+| Opening a connection | up to 30 s in PDO, for each of the 3 attempts of `RetryMiddleware`, which wait at most 2 s in between | `PDO::ATTR_TIMEOUT` in `driverOptions`, and fewer attempts where a client waits |
+| A statement | no limit of its own | `statement_timeout` on PostgreSQL, `max_execution_time` on MySQL, `max_statement_time` on MariaDB, for the application's account |
+| `advisoryLock()` | waits until the lock is free | `tryAdvisoryLock()` where a client waits |
+| `fetchAll…()` and `executeCacheQuery()` | every row in memory | a `LIMIT` |
+| `iterate…()` | one row at a time, but the driver keeps the whole result | a `LIMIT`, or `Pdo\Mysql::ATTR_USE_BUFFERED_QUERY` set to false |
+| `bulkValues()` | one statement for each limit of placeholders of the platform | large imports outside a request |
+| `SchemaInspector` | queries on the catalog | at deployment, not in a request |
+| `ProfilingMiddleware` | keeps every statement until `reset()` | development only |
+
+The key of an advisory lock is shared by every user of the server on MySQL and
+of the database on PostgreSQL: derive it from the tenant and the resource. On
+PostgreSQL the lock ends with the transaction, so it has to be taken inside one.
+
+## What it logs
+
+Nothing by itself. Each part below is one that the application adds.
+
+| Part | Record | Holds |
+|---|---|---|
+| `LoggingMiddleware` | `info`, "Database connection established." | driver, host, port, database, duration |
+| `LoggingMiddleware` | `error`, "Database connection failed." | the same and the exception; a refused certificate arrives here |
+| `LoggingMiddleware` | `debug`, "Statement executed." | SQL text, number of parameters, duration |
+| `ProfilingMiddleware` | in memory, until `reset()` | SQL text, duration, rows; a connection binds its values one by one, so they are left out, unlike those given to `execute()` of a driver's own statement |
+| PSR-14 dispatcher | `QueryExecuted`, and `ConnectionError` for a failed statement or connect | SQL text and **the values** |
+
+No record holds the password. A value written into the SQL text is logged with
+it, so bind it. A failure reaches the application as an exception: its message
+has a code and no SQL, value or user name, and `getPrevious()` keeps the driver's
+own text, which may have them. Where the records go, who reads them and for how
+long they are kept is the configuration of the logger.
+
+## ASVS 5.0 requirement map
+
+The target is level 2, which KaririCode Specification §22 asks of this package.
+ASVS verifies applications, so the map goes through every requirement of levels
+1 and 2 and says what this package does about it, which test shows that, and
+what is left to the application or its deployment. Requirement texts:
+[OWASP ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0_release/5.0/en).
+
+### Verified in this package
+
+| Requirement | Level | What the package does | Left to the application | Evidence |
+|---|---|---|---|---|
+| V1.1.1 decode once | 2 | each part of a DSN is decoded once, after the DSN is split and before a check | percent-encode the parts of a DSN | `DsnParserTest::eachPartIsDecodedOnce` |
+| V1.1.2 encode last | 2 | values are bound by the server's own prepared statements; a name is quoted where the statement or the driver's string is written | — | `ServerTestCase::driverOptionsReplaceTheDefaultsAndPreparesAreNative`, `PlatformAndSchemaTest::identifiersDoubleTheirQuotes`, `ServerTestCase::ADatabaseNameAddsNoConnectionParameter` |
+| V1.2.4 SQL injection | 1 | a value is always a bound parameter: in `executeQuery()`, `insert()`, `update()`, `delete()` and the query builder | SQL text, table and column names, savepoint names and sort directions are written in code, never taken from a request | `ServerTestCase::aValueIsDataWhateverItHolds`, `QueryBuilderTest::aValueIsDataWhateverItHolds`, `SchemaInspectorTest::injectionAttemptIsJustAnUnknownTable` |
+| V1.3.2 no dynamic code | 1 | no `eval()`, no included file, no command | — | `ForbiddenConstructsTest::theSourceRunsNoCodeOrCommandAndPrintsNothing` |
+| V1.3.3 safe characters | 2 | the charset is an allow-list of characters; a database name that would change on the way is refused; the name of a tenant is quoted | — | `DialectAndTypeFixesTest::ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting`, `DialectAndTypeFixesTest::ADatabaseNameTheDriverWouldChangeIsRefusedBeforeConnecting`, `TenancyMiddlewareTest::aSessionOpensAtTheSchemaOfItsTenant` |
+| V1.3.9 memcache injection | 2 | the default cache key is 64 hexadecimal digits | a `key` of its own holds only what PSR-16 allows | `ValuesAndDefaultsTest::theDefaultCacheKeyIsHexadecimalWhateverTheQueryHolds` |
+| V1.3.10 format strings | 2 | every format is a constant | — | `ForbiddenConstructsTest::formatsAreConstants` |
+| V1.4.2 integer overflow | 2 | an integer beyond the range of PHP is refused, not cut or wrapped | the `bigint` type for unsigned 64-bit columns | `ScalarValueTest::rejectsWithoutEchoingTheValue`, `TypeConversionTest::garbageNoLongerBecomesZero` |
+| V1.5.2 deserialization | 2 | nothing is unserialized: a cached entry is plain rows, checked before use, and JSON becomes arrays | — | `ConnectionBehaviourTest::ATamperedCacheEntryCountsAsAMiss`, `ForbiddenConstructsTest::theSourceRunsNoCodeOrCommandAndPrintsNothing` |
+| V2.1.1 validation rules documented | 1 | [What it accepts](#what-it-accepts) | the rules of its own data | this policy |
+| V2.2.1 input validated | 1 | those rules hold before a connection or a statement; what does not fit is an exception, not a guess | the rules of its own data | `DsnParserTest::invalidDsns`, `DialectAndTypeFixesTest::anUnknownDriverIsAConfigurationError`, `TlsOptionsTest::ARequestTheDriverCannotApplyIsRefusedBeforeConnecting`, `TypeConversionTest::garbageNoLongerBecomesZero` |
+| V2.3.3 transactions | 2 | `transactional()` commits every write or none | put a business operation in one transaction | `ServerTestCase::aFailedWriteUndoesTheWholeTransaction`, `TransactionNestingTest::anExceptionUndoesTheWritesOfNestedTransactionsToo` |
+| V2.3.4 locks | 2 | `advisoryLock()` and `tryAdvisoryLock()` hold a resource for one session | take the lock before the check, inside the transaction | `ServerTestCase::anAdvisoryLockExcludesOtherSessions` |
+| V8.4.1 tenants kept apart | 2 | `TenancyMiddleware` opens each session in its tenant's schema or database, and a session without a tenant never keeps the last one; the key of a cached result holds the tenant | grants on the server; a connection for each tenant; no pooler that shares a session between them | `PostgreSqlServerTest::tenancySetsTheSearchPathOnConnect`, `MySqlServerTest::tenancyRunsUseOnConnect`, `MySqlServerTest::aTenantWithoutADatabaseGetsNoConnection`, `ServerTestCase::APersistentSessionDoesNotKeepTheLastTenant`, `PostgreSqlServerTest::aCachedResultStaysWithItsTenant`, `ResultCacheScopeTest::aResultIsNotServedToAnotherConnection` |
+| V11.2.1 validated implementations | 2 | `hash()` of PHP for cache keys, libpq and OpenSSL for TLS; no cryptography of its own | — | `ForbiddenConstructsTest::theOnlyHashIsSha256` |
+| V11.2.3 128 bits of security | 2 | SHA-256 | the certificate and the cipher suites of the server | `ForbiddenConstructsTest::theOnlyHashIsSha256` |
+| V11.4.1 approved hashes | 1 | SHA-256 only | — | `ForbiddenConstructsTest::theOnlyHashIsSha256` |
+| V12.3.1 encrypted connections | 2 | with `tlsCaFile` the session runs over TLS or does not open; a TLS option is applied or refused, and nothing falls back to plain text | set `tlsCaFile` for every server that is not on the same machine: without it MySQL is in plain text; require TLS on the server too | `TlsServerTest::aServerThatTheAuthoritySignedIsReachedOverTls`, `TlsServerTest::theParametersOfLibpqAreApplied`, `ServerTestCase::anAuthorityLeavesNoFallbackToPlainText`, `ServerTestCase::anAuthorityTakesNoPersistentSessionInPlainText`, `TlsOptionsTest::ARequestTheDriverCannotApplyIsRefusedBeforeConnecting`, `TlsOptionsTest::aUnixSocketOfPostgreSqlTakesNoRequest` |
+| V12.3.2 certificates verified | 2 | the authority and the host name are verified before the credentials are sent; no weaker option replaces that | — | `TlsServerTest::aServerThatAnotherAuthoritySignedIsRefused`, `TlsServerTest::aServerWhoseCertificateNamesAnotherHostIsRefused`, `TlsServerTest::aPersistentSessionThatNobodyVerifiedIsNotHandedOver`, `TlsServerTest::aWeakerSslmodeDoesNotReplaceTheAuthority`, `TlsServerTest::weakerAttributesDoNotReplaceTheAuthority` |
+| V12.3.4 internal authority | 2 | only the authority in `tlsCaFile` is trusted, not those of the system | one authority for its databases | `TlsServerTest::aServerThatAnotherAuthoritySignedIsRefused`, `TlsOptionsTest::anAuthorityVerifiesAMySqlServerWhateverTheAttributesSay` |
+| V13.1.1 connections documented | 2 | [What it connects to](#what-it-connects-to) | the list of its own services | this policy |
+| V13.2.3 no default credentials | 2 | no user name or password by default | — | `ValuesAndDefaultsTest::theParametersNameNoDefaultAccount` |
+| V13.3.1 secrets | 2 | `var_dump()` and `print_r()` mask the password, and it stays out of traces, messages and logs; `sslpassword`, which a trace would show, is refused; no secret is in the source | keep it in a secret manager, and rotate it; do not serialize or encode `ConnectionParams`, which gives it to the driver | `CredentialExposureTest::ADumpOfTheParametersMasksThePassword`, `CredentialExposureTest::ADumpOfTheRegistryNamesTheConnectionsOnly`, `CredentialExposureTest::ARejectedDsnStaysOutOfTheStackTrace`, `CredentialExposureTest::thePassphraseOfAClientKeyIsRefusedInsteadOfShown`, `FailureHandlingTest::passwordParameterIsSensitive`, `kcode secret:scan` |
+| V14.2.2 sensitive data in caches | 2 | only `executeCacheQuery()` writes to a cache, for the `ttl` of its `CacheProfile` | keep sensitive rows out of it; a `ttl` of 0 leaves the expiry to the store | `ConnectionBehaviourTest::onlyACachedQueryReachesTheStore`, `ConnectionBehaviourTest::ATtlOfZeroCachesWithoutExpiry` |
+| V15.1.1 remediation times | 1 | [Dependency remediation](#dependency-remediation) | the times of its own dependencies | this policy |
+| V15.1.2 inventory of components | 2 | `composer.lock` and `devkit.lock`, from Packagist and GitHub, and a CycloneDX SBOM in each CI run | its own inventory | `composer sbom`, `DevKitProvenanceTest::verifiedToolchainPrecedesAllGatesAndSpecificationFailureRemainsMandatory` |
+| V15.1.3 costly operations documented | 2 | [What costs time or memory](#what-costs-time-or-memory) | the limits of its own operations | this policy |
+| V15.2.1 components up to date | 1 | both locks are audited in each CI run, and an advisory fails it | its own audits | `composer security` |
+| V15.2.2 availability | 2 | the attempts and waits of a retry are bounded; a bulk insert is split; a lock can be tried without waiting | the limits in the table above | `FailureHandlingTest::retryGivesUpAfterMaxAttempts`, `FailureHandlingTest::fullJitterStaysUnderTheCeiling`, `BulkInsertTest::chunksRowsByPlaceholderLimit`, `ServerTestCase::anAdvisoryLockExcludesOtherSessions` |
+| V15.2.3 no extra functionality | 2 | an installation holds `src/` and the documents: no test, tool or lock | leave `ProfilingMiddleware` out of production | `ProjectStructureTest::anInstallationHoldsTheSourceAndItsDocuments` |
+| V15.3.5 types and strict comparison | 2 | strict types in every file and strict comparisons only | — | `ArfaConformanceTest::everyFileDeclaresStrictTypes`, `ForbiddenConstructsTest::comparisonsAreStrict` |
+| V16.1.1 inventory of logs | 2 | [What it logs](#what-it-logs) | where its logs go, who reads them and for how long | this policy |
+| V16.2.5 sensitive data in logs | 2 | a log record holds no bound value and no password | bind values instead of writing them into the SQL; protect the listeners of the events, which carry the values | `PsrPortsTest::loggingMiddlewareNeverLogsParameterValues`, `ConnectionBehaviourTest::theLoggerSeesConnectionDetailsButNotValues` |
+| V16.3.4 failures of security controls | 2 | `LoggingMiddleware` logs a failed connect as an error, a refused certificate among them | add it as the outermost middleware; log the exceptions of statements | `ConnectionBehaviourTest::theLoggerSeesARefusedConnectionButNotThePassword`, `TlsServerTest::ARefusedCertificateIsReported` |
+| V16.4.1 log injection | 2 | the message of a record is fixed and data stays in the context; the message of an exception holds no data | a formatter that encodes the context | `ConnectionBehaviourTest::theMessageOfARecordHoldsNoData`, `ExceptionConformanceTest::messagesInterpolateOnlyPackageIdentifiers` |
+| V16.5.1 generic errors | 2 | a message has a code and no SQL, value, DSN or text of the driver | a text of its own for its clients; `getPrevious()` keeps the driver's | `FailureHandlingTest::dsnErrorsNeverEchoTheDsn`, `FailureHandlingTest::mySqlDuplicateIsUniqueViolationWithoutTheValue`, `FailureHandlingTest::mySqlUnknownDatabaseIsConfigurationWithoutSql`, `FailureDataTest::aFailedConversionNamesBothTypesAndNeverTheValue` |
+| V16.5.2 a failed service | 2 | a server that is down or refused is an exception, never a weaker connection; only the connect is retried | a circuit breaker, and what to show meanwhile | `ConnectionBehaviourTest::AMySqlServerThatRefusesTheConnectionIsAConnectionFailure`, `FailureHandlingTest::retryNeverRepeatsConfigurationErrors`, `ServerTestCase::anAuthorityLeavesNoFallbackToPlainText` |
+| V16.5.3 no fail-open | 2 | a failed begin, savepoint, commit, tenant switch or statement stops the operation, and the package knows the state of the transaction afterwards | do not repeat a write whose commit failed without checking it | `TransactionBeginFailureTest::failedDriverBeginDoesNotInventAnOpenTransaction`, `TransactionEventFailureTest::failedNestedCommitNotificationDoesNotRollBackCallerTransaction`, `ServerTestCase::aRejectedBeginNotificationClosesTheServerTransaction`, `TenancyMiddlewareTest::ASwitchThatFailsGivesNoSession`, `ErrorConversionTest::pdoErrorModeSilentStillFails` |
+
+### Left to the application
+
+| Level 1 | Level 2 | Subject | Why, and what the package offers |
 |---|---|---|---|
-| V1.2.4 parameterized queries | 1 | `QueryBuilderTest::namedParameter`, `QueryBuilderTest::positionalParameters`, `ConnectionBehaviourTest::declaredParameterTypesReachTheDriver`, `PlatformAndSchemaTest::identifiersDoubleTheirQuotes`, `DialectAndTypeFixesTest::ACharsetThatCouldAlterTheDsnIsRejectedBeforeConnecting` | Use trusted SQL templates and bound request data. |
-| V8.4.1 cross-tenant controls | 2 | `PostgreSqlServerTest::tenancySetsTheSearchPathOnConnect` and `MySqlServerTest::tenancyRunsUseOnConnect` verify routing; `ConnectionBehaviourTest::ATamperedCacheEntryCountsAsAMiss` verifies shape rejection. These are not proofs of complete cross-tenant authorization. | Establish and verify authorized isolation for the actual tenant deployment. |
-| V12.3.1, V12.3.2, V12.3.4 network transport | 2 | Network transport controls are not yet claimed in this component-level record. SQLite is an in-process database. | Verify encrypted authenticated deployment connections, server identity and trust policy. |
-| V13.3.1 secrets management | 2 | `FailureHandlingTest::passwordParameterIsSensitive` verifies the sensitivity attribute. `ConnectionParams::__debugInfo()` masks the password. | Secret creation, storage, access, rotation and destruction belong to the application secret-management boundary; the component is not itself a vault. |
-| V15.1.1 remediation policy | 1 | The risk-based remediation policy must be approved and bound to the release evidence. | Maintain dependency monitoring and remediation obligations throughout deployment. |
-| V15.1.2 SBOM | 2 | `composer sbom`, locked dependencies and `DevKitProvenanceTest::verifiedToolchainPrecedesAllGatesAndSpecificationFailureRemainsMandatory`. | Maintain the deployment inventory and trusted sources. |
-| V16.2.5 sensitive-data logging | 2 | `PsrPortsTest::loggingMiddlewareNeverLogsParameterValues`, `ConnectionBehaviourTest::theLoggerSeesConnectionDetailsButNotValues` verify bound-value omission. | The complete data classification, allowed SQL templates, connection metadata, logger configuration, sinks and retention remain application concerns. |
-| V16.5.1 generic error messages | 2 | `FailureHandlingTest::dsnErrorsNeverEchoTheDsn`, `FailureHandlingTest::mySqlDuplicateIsUniqueViolationWithoutTheValue`, `FailureHandlingTest::mySqlUnknownDatabaseIsConfigurationWithoutSql` and `ExceptionConformanceTest::messagesInterpolateOnlyPackageIdentifiers` verify public exception-message boundaries. | Return generic consumer-facing errors and protect diagnostic channels. |
-| V16.5.3 fail securely | 2 | `TransactionBeginFailureTest`, `TransactionEventFailureTest`, `ServerTestCase` transaction lifecycle rejection tests, `ServerTestCase::anAdvisoryLockExcludesOtherSessions`, `FailureHandlingTest::retryNeverRepeatsConfigurationErrors`, `FailureHandlingTest::retryGivesUpAfterMaxAttempts`, `ErrorConversionTest::pdoErrorModeSilentStillFails`. | Preserve transaction ownership and reconcile uncertain external outcomes without blind retries. |
+| V5.3.2 | V1.3.6 | file paths and request forgery | `host`, `port`, the SQLite path and `tlsCaFile` are configuration; a DSN names one of the known schemes, and a database name cannot choose the server |
+| V2.2.2, V2.3.1 | V2.1.2, V2.1.3, V2.2.3, V2.3.2, V2.4.1 | business rules, their order and limits, automation | the package sees statements and values, not the operation behind them |
+| V8.1.1, V8.2.1, V8.2.2, V8.3.1 | V8.1.2, V8.2.3 | authorization | the package runs what it is asked; grants on the server back the application's rules |
+| — | V11.1.1, V11.1.2 | keys and cryptographic inventory | the package holds no key: it uses SHA-256 for cache keys, and the TLS of libpq and OpenSSL |
+| — | V13.4.2 | debug modes | `ProfilingMiddleware` keeps the SQL of every statement in memory: leave it out of production |
+| — | V14.1.1, V14.1.2, V14.2.3, V14.2.4 | classes of data and their protection | the package does not know what a column holds; it sends data to the configured server only |
+| V15.3.1 | V15.3.3 | fields returned and written | a query returns the columns that it names; `insert()` and `update()` write each key that they get, so build that array from a list of allowed fields |
+| — | V16.2.1, V16.2.3, V16.2.4 | metadata, destinations and format of logs | the logger adds the time and the request to the records of `LoggingMiddleware` |
+| — | V16.3.1, V16.3.2, V16.3.3 | authentication, authorization and bypass attempts in logs | the package authenticates no user; a refused database account is logged as a failed connect |
 
-All applicable L2 requirements and their remaining responsibilities need review
-against the exact release candidate; the component does not claim end-to-end
-application compliance. Specification §24.1 and §29.3 require successful
-independent security admission, not just an ordinary CI or dependency audit.
+### Left to the deployment
+
+| Level 1 | Level 2 | Subject | Why, and what the package offers |
+|---|---|---|---|
+| — | V11.2.2 | replaceable algorithms | libpq, OpenSSL and the server choose them; the password and the authority come with the parameters of each connection |
+| V12.1.1 | V12.1.2 | TLS versions and suites | set them on the server. libpq asks for TLS 1.2 or later and takes `ssl_min_protocol_version` in the DSN; pdo_mysql follows the configuration of OpenSSL |
+| — | V12.1.3 | client certificates | the server verifies them; the package sends the one in `sslcert` and `sslkey` of a PostgreSQL DSN, with a key that has no passphrase, or in `ATTR_SSL_CERT` and `ATTR_SSL_KEY` of `driverOptions` on MySQL |
+| — | V13.2.1, V13.2.2 | accounts of services and their rights | an account for each application, with the grants that it needs and no more |
+| — | V13.2.4, V13.2.5 | allowed destinations | the network allows the database servers and nothing else |
+| — | V13.3.2 | access to secrets | the secret manager |
+| V13.4.1 | — | source control metadata | Composer installs the archive of a release, which has none (`--prefer-dist`) |
+| — | V16.2.2, V16.4.2, V16.4.3 | clocks, protection and transport of logs | the log system |
+
+### Not applicable
+
+| Requirement | Why |
+|---|---|
+| V1.2.1–V1.2.3, V1.2.5–V1.2.9 | no HTML, URL, JavaScript, command, LDAP, XPath or LaTeX is written, and every regular expression is a constant |
+| V1.3.1, V1.3.4, V1.3.5, V1.3.7, V1.3.8, V1.3.11 | no HTML, SVG, markup, template, JNDI or mail |
+| V1.4.1, V1.4.3 | PHP manages the memory |
+| V1.5.1 | no XML |
+| V3, V4, V17 | no browser, HTTP service, GraphQL, WebSocket or WebRTC |
+| V5, other than V5.3.2 | no upload or download |
+| V6, V7, V9, V10 | no user, session, token or OAuth: the database server authenticates its own accounts |
+| V11.3, V11.4.2–V11.4.4, V11.5.1, V11.6.1 | no encryption, stored password, signature, key or secret of its own; random numbers only spread retries and reads |
+| V12.2, V12.3.3 | no HTTP service |
+| V13.4.3–V13.4.5 | no web server |
+| V14.2.1, V14.3 | no URL and no browser |
+| V15.3.2, V15.3.4, V15.3.6, V15.3.7 | no HTTP client, proxy, JavaScript or request parameter |
+
+## Hardening checklist
+
+- Set `tlsCaFile` for every server that is not on the same machine, and require
+  TLS on the server.
+- Give each application, and each tenant where you can, a database account of
+  its own with only the grants that it needs.
+- Keep the password in a secret manager, and never in a DSN in the code.
+- Bind every value; choose table names, column names and sort directions from a
+  list in the code.
+- Open a connection for each tenant, and keep poolers in session mode.
+- Set `PDO::ATTR_TIMEOUT` and a limit for the time of a statement.
+- Give a `ttl` to each `CacheProfile`, and leave sensitive rows out of the cache.
+- Add `LoggingMiddleware` as the outermost middleware, with a formatter that
+  encodes the context, and leave `ProfilingMiddleware` out of production.
 
 ## Verification
 
-- `kcode test --group=fail-closed` runs the explicitly marked rejection cases.
-  The native PostgreSQL and MySQL/MariaDB services must be available for the
-  server cases. Skipped server cases are not full verification.
-- `composer security` validates Composer, audits both locked dependency sets
-  and runs the DevKit secret scan and self-test.
-- The release gate separately requires completion of all applicable security
-  checks and the approved policy; incomplete evidence never passes.
+- `kcode test --group=fail-closed` runs the cases that must be refused.
+- The server cases need `KARIRICODE_DATABASE_PGSQL_URL` and
+  `KARIRICODE_DATABASE_MYSQL_URL`, and those of `TlsServerTest` the servers with
+  a certificate that `tools/ci/tls-servers.sh start` opens. A skipped case
+  verifies nothing.
+- `composer security` validates the manifest, audits both locks and scans the
+  repository for secrets.
 
-## Supply chain (Specification §32)
+## Supply chain
 
-The runtime uses PHP/PDO and `kariricode/contract` for the ecosystem's contracts;
-`psr/event-dispatcher`, `psr/log` and `psr/simple-cache` provide interoperable
-ports for events, logging and result caching respectively. Driver extensions
-are installed by the deployment for the database it uses.
+The runtime needs PDO, with the driver of the database that the deployment
+installs, and four packages of interfaces: `kariricode/contract` for the
+exception families and the retry policy of the ecosystem, and
+`psr/event-dispatcher`, `psr/log` and `psr/simple-cache` for the ports of events,
+logging and cache.
 
-- CI actions are pinned by full commit SHA. DevKit installation verifies
-  the pinned digest, signed tag and build provenance before use.
-- `composer.lock` and `devkit.lock` are committed and audited as applicable.
+- `composer.lock` and `devkit.lock` are committed, with the commit of each
+  package. `composer security` audits both, in each CI run too.
+- CI actions are pinned by full commit SHA. The installation of the DevKit
+  verifies its digest, its signed tag and the provenance of its build.
 - `composer sbom` writes a CycloneDX 1.5 SBOM from the locks.
-- Published releases require a verified signed tag of the admitted revision
-  and the corresponding release evidence.
+- A release is a signed tag of the admitted revision, with its evidence
+  (KaririCode Specification §32.2).

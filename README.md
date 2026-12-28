@@ -226,7 +226,7 @@ $result = $qb
     ->setParameter(0, 'active')
     ->executeQuery();
 
-// Memory-efficient iteration (generator-backed — O(1) memory)
+// One row at a time; the driver still keeps the whole result (SECURITY.md)
 foreach ($result->iterateAssociative() as $row) {
     process($row);
 }
@@ -393,9 +393,10 @@ one grows more than 1% over the baseline committed in
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
 please do not open a public issue.
-The component-level ASVS applicability and evidence are recorded in that policy.
-Run the existing rejection tests with `kcode test --group=fail-closed`; the
-server cases require the PostgreSQL and MySQL/MariaDB integration services.
+That policy also has the threat model, the ASVS 5.0 requirements with the test
+behind each one, and what is left to the application and its deployment. Run the
+rejection tests with `kcode test --group=fail-closed`; the server cases need the
+servers of [Platform support](#platform-support).
 
 ## Contributing
 

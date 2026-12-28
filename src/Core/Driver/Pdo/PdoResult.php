@@ -121,7 +121,7 @@ final class PdoResult implements Result
         );
     }
 
-    // ── Lazy Iteration (O(1) memory) ─────────────────────────────────────
+    // ── Lazy Iteration (one row at a time) ───────────────────────────────
 
     #[\Override]
     public function iterateAssociative(): \Generator

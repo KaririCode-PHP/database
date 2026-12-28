@@ -66,7 +66,7 @@ interface Result
      */
     public function fetchAllAssociativeIndexed(): array;
 
-    // ── Lazy Iteration (generator-backed, O(1) memory) ───────────────────
+    // ── Lazy Iteration (generator-backed, one row at a time) ─────────────
 
     /** @return \Generator<int, array<string, mixed>> */
     public function iterateAssociative(): \Generator;
