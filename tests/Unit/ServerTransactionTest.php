@@ -400,6 +400,40 @@ final class ServerTransactionTest extends TestCase
         self::assertSame(['BEGIN', 'INSERT', 'COMMIT', 'BEGIN', 'FAIL', 'COMMIT'], $session->received);
     }
 
+    /** MySQL undoes only the statement that failed, so its COMMIT stores the others. */
+    #[Test]
+    public function mySqlCommitsWhatSucceededBesideAFailedStatement(): void
+    {
+        $session = new ScriptedSession(['FAIL' => static fn(): never => throw QueryException::uniqueViolation()]);
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+        $connection->executeStatement('INSERT');
+        self::assertSame(6032, self::failureOf(static fn(): int => $connection->executeStatement('FAIL'))?->getCode());
+        $connection->commit();
+
+        self::assertSame(['BEGIN', 'INSERT', 'FAIL', 'DO 0', 'COMMIT'], $session->received);
+        self::assertSame(0, $connection->transactionNestingLevel());
+    }
+
+    /** ANALYZE TABLE answers with rows, and MySQL commits before it runs. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function theRowsOfAQueryThatCommittedAreReadAfterTheEndOfTheTransaction(): void
+    {
+        $session = self::sessionWithRows(buffered: true, script: ['ANALYZE TABLE orders' => static function (ScriptedSession $s): void {
+            $s->open = false;
+        }]);
+        $connection = self::mySql($session);
+
+        $connection->beginTransaction();
+        $rows = $connection->executeQuery('ANALYZE TABLE orders');
+
+        self::assertSame([['id' => 1], ['id' => 2]], $rows->fetchAllAssociative());
+        self::assertSame(0, $connection->transactionNestingLevel());
+        self::assertSame(6060, self::failureOf(static fn() => $connection->commit())?->getCode());
+    }
+
     #[Group('fail-closed')]
     #[Test]
     public function aSavepointThatEndedTheTransactionOpensNoBoundary(): void
