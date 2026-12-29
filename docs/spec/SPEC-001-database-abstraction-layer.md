@@ -142,7 +142,7 @@ A value without a type is bound as `STRING`, where PDO writes `false` as an empt
 | `boolean` | a number, or `t`, `true`, `y`, `yes`, `on` and their opposites | `bool` |
 | `date`, `datetime`, `datetimetz` | an existing day, with or without a time, a fraction and an offset, as the servers write it; another spelling, such as `2026/11/27`, as PHP reads it | `\DateTimeImmutable`; without an offset in the time zone of PHP, but `datetimetz` on MySQL and MariaDB, which keep no offset, is written and read in UTC |
 | `time` | a time of day, up to `24:00:00` | `\DateTimeImmutable` on 1970-01-01; `24:00:00` is the midnight after it |
-| `dateinterval` | an ISO 8601 duration | `\DateInterval` |
+| `dateinterval` | an ISO 8601 duration. The type writes a `-` at each negative part, and one in front for an inverted interval, which PostgreSQL does not read as an `INTERVAL` | `\DateInterval` of the parts from years to seconds |
 | `json` | a JSON document | arrays and scalars |
 | `string`, `ascii_string`, `text`, `uuid` | any text, unchecked | `string` |
 | `binary`, `blob` | any bytes | `string` |

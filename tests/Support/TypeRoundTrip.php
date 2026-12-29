@@ -38,6 +38,8 @@ trait TypeRoundTrip
         yield 'date' => ['date', new \DateTimeImmutable('2026-11-27')];
         yield 'time' => ['time', new \DateTimeImmutable('1970-01-01 10:11:12')];
         yield 'dateinterval' => ['dateinterval', new \DateInterval('P1Y2M3DT4H5M6S')];
+        yield 'dateinterval with a part back' => ['dateinterval', \DateInterval::createFromDateString('1 month -2 days')];
+        yield 'dateinterval between a day and one before it' => ['dateinterval', (new \DateTimeImmutable('2026-11-27'))->diff(new \DateTimeImmutable('2026-10-25'))];
         yield 'json' => ['json', ['a' => 1, 'b' => [true, null, 'ç']]];
         yield 'uuid' => ['uuid', '0190a5c4-7b7e-7cc1-9d3e-2f4b5a6c7d8e'];
         yield 'binary' => ['binary', "\x00\x01\xfe\xff"];
@@ -120,8 +122,8 @@ trait TypeRoundTrip
         if ($expected instanceof \DateInterval) {
             Assert::assertInstanceOf(\DateInterval::class, $actual);
             Assert::assertSame(
-                [$expected->y, $expected->m, $expected->d, $expected->h, $expected->i, $expected->s],
-                [$actual->y, $actual->m, $actual->d, $actual->h, $actual->i, $actual->s],
+                [$expected->invert, $expected->y, $expected->m, $expected->d, $expected->h, $expected->i, $expected->s],
+                [$actual->invert, $actual->y, $actual->m, $actual->d, $actual->h, $actual->i, $actual->s],
             );
 
             return;

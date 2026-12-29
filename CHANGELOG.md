@@ -181,6 +181,9 @@ These exceptions are new:
   php.ini: 1234567890123.45 was stored as 1234567890123.4. That goes for one bound as
   text, for the text that a type, `ResultRow::string()` or an array key makes of it, and
   for the key of a cached result.
+- The `dateinterval` type reads every interval that it writes. Since 4.4.0 one with a
+  negative part, such as `\DateInterval::createFromDateString('-1 day')`, was stored but
+  could not be read back. The stored text was right, so those rows are read now.
 - A statement given another number of parameters than it has placeholders is
   `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user.

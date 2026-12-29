@@ -210,6 +210,17 @@ final class PostgreSqlServerTest extends ServerTestCase
         self::assertRead($expected, $this->connection, $expression, $type);
     }
 
+    #[TestWith(['1 year 2 months 3 days 4 hours 5 minutes 6 seconds', '1 year 2 mons 3 days 04:05:06'])]
+    #[TestWith(['1 month -2 days -3 hours', '1 mon -2 days -03:00:00'])]
+    #[TestWith(['-1 day', '-1 days'])]
+    #[Test]
+    public function theTextOfAnIntervalIsOneForTheServerToo(string $relative, string $expected): void
+    {
+        $text = (new TypeRegistry())->get('dateinterval')->convertToDatabaseValue(\DateInterval::createFromDateString($relative), $this->connection->platform);
+
+        self::assertSame($expected, $this->connection->executeQuery('SELECT CAST(? AS interval)', [$text])->fetchOne());
+    }
+
     #[Test]
     public function anInstantInTheLocalTimeOfAPlaceIsRead(): void
     {

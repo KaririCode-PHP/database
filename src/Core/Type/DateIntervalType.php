@@ -9,15 +9,17 @@ use KaririCode\Database\Contract\TypeConverter;
 use KaririCode\Database\Exception\TypeConversionException;
 
 /**
- * Stores a \DateInterval as its ISO 8601 duration, with a leading "-" for
- * a negative interval, in a VARCHAR(255) on every platform. A native
- * PostgreSQL INTERVAL is not used: the server answers in its own output
- * style ("1 year 2 mons 3 days 04:05:06"), which \DateInterval cannot
- * read.
+ * Stores a \DateInterval as its ISO 8601 duration in a VARCHAR(255) on
+ * every platform. A negative part has a "-" of its own, and an inverted
+ * interval one in front. A native PostgreSQL INTERVAL is not used: the
+ * server answers in its own output style ("1 year 2 mons 3 days
+ * 04:05:06"), which \DateInterval cannot read.
  *
  * Preconditions: the PHP value is a \DateInterval or null; a stored value
- * is a duration this type wrote, and another text is refused (6120).
- * Fractions of a second are not kept.
+ * is a duration that this type wrote or that \DateInterval reads, and
+ * another text is refused (6120). Only the parts from years to seconds
+ * are kept: no fraction of a second, no total in $days, and nothing of a
+ * relative text such as "3 weekdays".
  *
  * Thread-safety: stateless.
  *
@@ -36,6 +38,9 @@ use KaririCode\Database\Exception\TypeConversionException;
  */
 final readonly class DateIntervalType implements TypeConverter
 {
+    /** The six parts as convertToDatabaseValue() writes them. */
+    private const string PARTS = '/^P(-?\d+)Y(-?\d+)M(-?\d+)DT(-?\d+)H(-?\d+)M(-?\d+)S$/D';
+
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
@@ -60,18 +65,41 @@ final readonly class DateIntervalType implements TypeConverter
         }
 
         $duration = ScalarValue::asString($value, 'dateinterval');
-        $negative = str_starts_with($duration, '-');
+        $isInverted = str_starts_with($duration, '-');
+        $duration = $isInverted ? substr($duration, 1) : $duration;
 
         try {
-            $interval = new \DateInterval($negative ? substr($duration, 1) : $duration);
+            $interval = new \DateInterval($duration);
         } catch (\DateMalformedIntervalStringException) {
             // Without the exception of PHP, whose message repeats the text.
-            throw TypeConversionException::conversionFailed(get_debug_type($value), 'dateinterval');
+            $interval = self::ofParts($duration) ?? throw TypeConversionException::conversionFailed(get_debug_type($value), 'dateinterval');
         }
 
-        $interval->invert = $negative ? 1 : 0;
+        $interval->invert = $isInverted ? 1 : 0;
 
         return $interval;
+    }
+
+    /**
+     * The constructor knows no negative part, and no number of more than 12
+     * digits. This interval counts its hours on the clock, like one of
+     * createFromDateString(), where a negative part comes from.
+     */
+    private static function ofParts(string $duration): ?\DateInterval
+    {
+        if (preg_match(self::PARTS, $duration, $parts) !== 1) {
+            return null;
+        }
+
+        return \DateInterval::__set_state([
+            'y' => ScalarValue::asInt($parts[1], 'dateinterval'),
+            'm' => ScalarValue::asInt($parts[2], 'dateinterval'),
+            'd' => ScalarValue::asInt($parts[3], 'dateinterval'),
+            'h' => ScalarValue::asInt($parts[4], 'dateinterval'),
+            'i' => ScalarValue::asInt($parts[5], 'dateinterval'),
+            's' => ScalarValue::asInt($parts[6], 'dateinterval'),
+            'days' => false,
+        ]);
     }
 
     /**

@@ -144,6 +144,56 @@ final class TypeConversionTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{\DateInterval, string}> */
+    public static function intervals(): iterable
+    {
+        $relative = \DateInterval::createFromDateString(...);
+        $inverted = new \DateInterval('P1DT2H');
+        $twice = $relative('-1 day +2 hours');
+        $inverted->invert = $twice->invert = 1;
+
+        yield 'every part' => [new \DateInterval('P1Y2M3DT4H5M6S'), 'P1Y2M3DT4H5M6S'];
+        yield 'nothing' => [new \DateInterval('PT0S'), 'P0Y0M0DT0H0M0S'];
+        yield 'a day back' => [$relative('-1 day'), 'P0Y0M-1DT0H0M0S'];
+        yield 'as many hours back' => [$relative('-24 hours'), 'P0Y0M0DT-24H0M0S'];
+        yield 'a month on, three days and two hours back' => [$relative('1 month -3 days -2 hours'), 'P0Y1M-3DT-2H0M0S'];
+        yield 'every part back' => [$relative('-1 year -2 months -3 days -4 hours -5 minutes -6 seconds'), 'P-1Y-2M-3DT-4H-5M-6S'];
+        yield 'inverted' => [$inverted, '-P0Y0M1DT2H0M0S'];
+        yield 'inverted, with a day back' => [$twice, '-P0Y0M-1DT2H0M0S'];
+        yield 'more than twelve digits' => [$relative('-1000000000000 seconds'), 'P0Y0M0DT0H0M-1000000000000S'];
+    }
+
+    /** On a day of 23 hours a day back is not 24 hours back. */
+    #[DataProvider('intervals')]
+    #[Test]
+    public function anIntervalComesBackAsItWasWritten(\DateInterval $interval, string $text): void
+    {
+        self::assertSame($text, (new TypeRegistry())->get('dateinterval')->convertToDatabaseValue($interval, self::platform()));
+
+        $read = self::read('dateinterval', $text);
+        $moment = new \DateTimeImmutable('2026-03-08 12:00:00', new \DateTimeZone('America/New_York'));
+        self::assertInstanceOf(\DateInterval::class, $read);
+        self::assertSame($interval->format('%R %y %m %d %h %i %s %F %a'), $read->format('%R %y %m %d %h %i %s %F %a'));
+        self::assertSame($moment->add($interval)->format(self::FORMAT), $moment->add($read)->format(self::FORMAT));
+        self::assertSame($moment->sub($interval)->format(self::FORMAT), $moment->sub($read)->format(self::FORMAT));
+    }
+
+    /** What a text column may hold besides the text of the type. */
+    #[TestWith(['P1D', '+ 0 0 1 0 0 0'])]
+    #[TestWith(['-P1D', '- 0 0 1 0 0 0'])]
+    #[TestWith(['PT90M', '+ 0 0 0 0 90 0'])]
+    #[TestWith(['P2W', '+ 0 0 14 0 0 0'])]
+    #[TestWith(['P01Y02M03DT04H05M06S', '+ 1 2 3 4 5 6'])]
+    #[TestWith(['P0001-02-03T04:05:06', '+ 1 2 3 4 5 6'])]
+    #[Test]
+    public function aDurationThatPhpReadsIsReadToo(string $text, string $parts): void
+    {
+        $read = self::read('dateinterval', $text);
+
+        self::assertInstanceOf(\DateInterval::class, $read);
+        self::assertSame($parts, $read->format('%R %y %m %d %h %i %s'));
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function textsThatAreNoValue(): iterable
     {
@@ -173,6 +223,10 @@ final class TypeConversionTest extends TestCase
 
         yield 'dateinterval: the style of PostgreSQL' => ['dateinterval', '1 day 02:00:00'];
         yield 'dateinterval: only a sign' => ['dateinterval', '-'];
+        yield 'dateinterval: a sign without its number' => ['dateinterval', 'P0Y0M-DT0H0M0S'];
+        yield 'dateinterval: two signs' => ['dateinterval', 'P0Y0M--1DT0H0M0S'];
+        yield 'dateinterval: more than an int holds' => ['dateinterval', 'P0Y0M0DT0H0M9223372036854775808S'];
+        yield 'dateinterval: less than an int holds' => ['dateinterval', 'P-9223372036854775809Y0M0DT0H0M0S'];
         yield 'json: cut short' => ['json', '{"card":'];
         yield 'json: not UTF-8' => ['json', "\"\xff\""];
         yield 'float: more than a float holds' => ['float', '1e999'];
