@@ -316,6 +316,46 @@ final class PlatformAndSchemaTest extends TestCase
         self::assertSame(ReferentialAction::SetNull, $composite->onDelete);
     }
 
+    /** Only the names that begin with "sqlite_" belong to SQLite, and "_" stands for any character in a LIKE. */
+    #[Test]
+    public function everyTableOfTheApplicationIsListed(): void
+    {
+        $connection = Sqlite::connection();
+        foreach (['CREATE TABLE sqlitebrowser (id INTEGER PRIMARY KEY AUTOINCREMENT)', 'CREATE TABLE sqlite2021 (n INTEGER)', 'CREATE TABLE sqlite (n INTEGER)'] as $ddl) {
+            $connection->executeStatement($ddl);
+        }
+        $inspector = new SqliteSchemaInspector($connection);
+
+        self::assertTrue($inspector->tableExists('sqlite_sequence'), 'the catalog has a table of SQLite');
+        self::assertSame(['sqlite', 'sqlite2021', 'sqlitebrowser'], $inspector->listTableNames());
+    }
+
+    /** @return iterable<string, array{string, string, list<string>, list<string>}> the table that is referenced, the key, its columns and those that it refers to */
+    public static function keysThatNameNoColumn(): iterable
+    {
+        yield 'one column' => ['id INTEGER PRIMARY KEY, name TEXT', 'FOREIGN KEY (x) REFERENCES parent', ['x'], ['id']];
+        yield 'two columns, in the order of the primary key' => ['a INTEGER, b INTEGER, PRIMARY KEY (b, a)', 'FOREIGN KEY (x, y) REFERENCES parent', ['x', 'y'], ['b', 'a']];
+        yield 'a table without a primary key' => ['id INTEGER', 'FOREIGN KEY (x) REFERENCES parent', ['x'], []];
+        yield 'beside one that names its columns' => ['id INTEGER PRIMARY KEY, a INTEGER, b INTEGER, UNIQUE (a, b)', 'FOREIGN KEY (x, y) REFERENCES parent (b, a)', ['x', 'y'], ['b', 'a']];
+    }
+
+    /**
+     * @param list<string> $local
+     * @param list<string> $foreign
+     */
+    #[DataProvider('keysThatNameNoColumn')]
+    #[Test]
+    public function aForeignKeyRefersToThePrimaryKeyUnlessItNamesItsColumns(string $parent, string $key, array $local, array $foreign): void
+    {
+        $connection = Sqlite::connection();
+        $connection->executeStatement("CREATE TABLE parent ({$parent})");
+        $connection->executeStatement("CREATE TABLE child (x INTEGER, y INTEGER, {$key})");
+
+        [$reported] = (new SqliteSchemaInspector($connection))->listTableForeignKeys('child');
+
+        self::assertSame(['parent', $local, $foreign], [$reported->foreignTable, $reported->localColumns, $reported->foreignColumns]);
+    }
+
     #[Test]
     public function anIndexNamesItsColumnsInItsOwnOrderAndKeepsThePlaceOfAnExpression(): void
     {

@@ -84,7 +84,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 
 **The rest:**
 - `TypeConverter`: `convertToDatabaseValue()`, `convertToPhpValue()`, `getSqlDeclaration()` (§2.4)
-- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3). An `IndexMetadata` names the columns in the order of the index, with an empty string for a part that is an expression, such as `lower(email)`, and without the columns that PostgreSQL only stores with it (`INCLUDE`)
+- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3). An `IndexMetadata` names the columns in the order of the index, with an empty string for a part that is an expression, such as `lower(email)`, and without the columns that PostgreSQL only stores with it (`INCLUDE`). A `ForeignKeyMetadata` pairs its columns by position; a key of SQLite that names no column has those of the primary key of its table
 - `DataStoreEvent`: the marker of every event (§2.3)
 
 ### §2.2 Types without a contract

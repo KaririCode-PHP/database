@@ -46,6 +46,11 @@ These results change without an exception:
   such as `lower(email)` is an empty string in its place, as on MySQL and SQLite, and an
   index on an expression alone is in the list too. Do not rebuild such an index from its
   columns: they do not describe it.
+- **Schema inspector on SQLite:** a foreign key that names no column, as in
+  `REFERENCES parent`, has the columns of the primary key of that table, and none when it
+  has no primary key. It had an empty string for each column: remove code that filled them
+  in. The list of tables also has those such as `sqlitebrowser`, whose names only begin
+  like the ones of SQLite.
 
 These connections no longer open:
 
@@ -189,6 +194,10 @@ These exceptions are new:
 - An alias in `update()` and `delete()` of the query builder works on SQLite, which
   refused the statement since 4.4.0: it wants an `AS` there. MySQL before 8.0.16 and
   MariaDB before 11.6 have no alias in a `DELETE` of one table and still refuse it.
+- `SqliteSchemaInspector` gives a foreign key that names no column the columns of the
+  primary key that it refers to, in their order; since 4.4.0 they were empty strings. A
+  table such as `sqlitebrowser` is in the list: only names that begin with `sqlite_` belong
+  to SQLite.
 
 ### Documentation
 

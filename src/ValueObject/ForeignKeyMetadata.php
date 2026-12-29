@@ -11,7 +11,8 @@ use KaririCode\Database\Enum\ReferentialAction;
  * referenced table and columns, and the update and delete actions.
  *
  * Preconditions: local and foreign columns are in key order and pair up
- * by position.
+ * by position. On SQLite a key that names no column refers to a primary
+ * key; when that table has none, foreignColumns is empty.
  *
  * Thread-safety: immutable.
  *
