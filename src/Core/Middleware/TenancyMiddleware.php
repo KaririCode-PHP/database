@@ -9,6 +9,7 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\TypeConversionException;
@@ -25,8 +26,10 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * before the connect (ConfigurationException 6013). So is a name that
  * PostgreSQL would take for another one: more than 63 bytes, or "$user".
  * That is the limit of a standard build; a server that is built with
- * another one is not covered. MySQL and MariaDB refuse a name of more than
- * 64 characters themselves.
+ * another one is not covered. A name that MySQL would take for another one
+ * is refused too: with a character beyond U+FFFF, such as an emoji, or a
+ * byte that is no UTF-8. MySQL and MariaDB refuse a name of more than 64
+ * characters themselves.
  *
  * The resolver runs on every connect, so it must be cheap. A session keeps
  * the tenant it was opened for: open one for each, and put no pooler in
@@ -142,7 +145,7 @@ final class TenancyMiddleware implements Middleware
 
         return match (true) {
             str_contains($driver, 'pgsql') => 'SET search_path TO ' . ($schema === null ? 'DEFAULT' : PostgreSqlName::searchPath($schema, $params->charset)),
-            str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', $schema ?? self::configuredDatabase($params)) . '`',
+            str_contains($driver, 'mysql') => 'USE `' . str_replace('`', '``', MySqlPlatform::wholeName($schema ?? self::configuredDatabase($params), $params->charset)) . '`',
             default => null,
         };
     }

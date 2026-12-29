@@ -35,6 +35,7 @@ final class TenancyMiddlewareTest extends TestCase
         yield 'an empty tenant' => ['pdo_mysql', '', []];
         yield 'MySQL refuses a long name itself' => ['pdo_mysql', str_repeat('x', 65), ['USE `' . str_repeat('x', 65) . '`']];
         yield 'a name without a meaning of its own on MySQL' => ['pdo_mysql', '$user', ['USE `$user`']];
+        yield 'characters of three bytes on MySQL' => ['pdo_mysql', 'ế中', ['USE `ế中`']];
     }
 
     /** @param list<string> $statements */
@@ -217,6 +218,42 @@ final class TenancyMiddlewareTest extends TestCase
         $session->expects(self::once())->method('exec')->with('SET search_path TO "' . str_replace('"', '""', $tenant) . '", public')->willReturn(0);
 
         self::assertSame($session, $this->middleware($tenant)->wrap($this->driver($session))->connect(new ConnectionParams(driver: 'pdo_pgsql', charset: $charset)));
+    }
+
+    /** @return iterable<string, array{string, string}> the name, and the charset of the session */
+    public static function namesThatMySqlReplaces(): iterable
+    {
+        yield 'an emoji' => ['shop_😀', 'utf8mb4'];
+        yield 'an emoji in the shorter UTF-8' => ['shop_😀', 'utf8'];
+        yield 'a byte that is no UTF-8' => ["shop\xFF", 'utf8mb4'];
+        yield 'a character that is cut' => ["shop\xC3", 'UTF8MB4'];
+    }
+
+    /** MySQL would open another database with each of them. */
+    #[DataProvider('namesThatMySqlReplaces')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNameThatMySqlWouldReplaceOpensNoSession(string $tenant, string $charset): void
+    {
+        $driver = $this->createMock(Driver::class);
+        $driver->expects(self::never())->method('connect');
+
+        try {
+            $this->middleware($tenant)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_mysql', charset: $charset));
+            self::fail('the session opened');
+        } catch (ConfigurationException $e) {
+            self::assertSame(6013, $e->getCode());
+            self::assertStringStartsWith('MySQL ', (string) $e->getPrevious()?->getMessage(), 'the reason');
+        }
+    }
+
+    #[Test]
+    public function aNameInAnotherCharsetIsLeftToMySql(): void
+    {
+        $session = $this->createMock(DriverConnection::class);
+        $session->expects(self::once())->method('exec')->with("USE `jos\xE9`")->willReturn(0);
+
+        $this->middleware("jos\xE9")->wrap($this->driver($session))->connect(new ConnectionParams(driver: 'pdo_mysql', charset: 'latin1'));
     }
 
     /** @return iterable<string, array{string, string}> the tenant, and the charset of the session */

@@ -164,6 +164,8 @@ final class DialectAndTypeFixesTest extends TestCase
         yield 'PostgreSQL, 32 characters of two bytes' => [new PdoPgSqlDriver(), str_repeat('é', 32)];
         yield 'MySQL, 65 characters of three bytes' => [new PdoMySqlDriver(), str_repeat('ế', 65)];
         yield 'MySQL, 193 bytes' => [new PdoMySqlDriver(), str_repeat('ế', 64) . 'x', 'UTF8'];
+        yield 'MySQL, an emoji' => [new PdoMySqlDriver(), 'shop_😀'];
+        yield 'MySQL, a byte that is no UTF-8' => [new PdoMySqlDriver(), "shop\xFF"];
     }
 
     /** PDO would cut or change the name, or leave the configured account out, and the server would open another session. */
@@ -186,6 +188,7 @@ final class DialectAndTypeFixesTest extends TestCase
         yield 'PostgreSQL, 63 bytes with characters of two' => [new PdoPgSqlDriver(), str_repeat('é', 31) . 'x'];
         yield 'PostgreSQL, a name that is special as a schema only' => [new PdoPgSqlDriver(), '$user'];
         yield 'MySQL, 64 characters of three bytes' => [new PdoMySqlDriver(), str_repeat('ế', 64)];
+        yield 'MySQL, a letter in another charset' => [new PdoMySqlDriver(), "jos\xE9", 'latin1'];
         yield 'MySQL, the same in a charset that needs four' => [new PdoMySqlDriver(), str_repeat("\x81\x36\x83\x35", 64), 'gb18030'];
     }
 

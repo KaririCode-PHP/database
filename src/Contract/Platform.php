@@ -16,7 +16,7 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * Preconditions: names given to the SQL builders are table and column
  * names from code, escaped by quoteIdentifier(); values never pass through
  * the platform, they are bound. getSetSchemaPathSql() may get the name of
- * a tenant, so it refuses one that PostgreSQL would take for another
+ * a tenant, so it refuses one that the server would take for another
  * (ConfigurationException 6013).
  *
  * Thread-safety: immutable.

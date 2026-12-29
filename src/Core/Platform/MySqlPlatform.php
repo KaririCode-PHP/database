@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Platform;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
+use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 
 /**
@@ -18,6 +19,9 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * the whole server, across databases, so applications sharing a server
  * need separate key ranges. The locks belong to the session: release them
  * with releaseAdvisoryLock(), or they last until the session ends.
+ * getSetSchemaPathSql() refuses a name with a character beyond U+FFFF,
+ * such as an emoji (ConfigurationException 6013), since MySQL would take
+ * it for another one.
  *
  * Thread-safety: immutable.
  *
@@ -176,7 +180,26 @@ final class MySqlPlatform implements Platform
     #[\Override]
     public function getSetSchemaPathSql(string $schema): string
     {
-        return 'USE ' . $this->quoteIdentifier($schema);
+        return 'USE ' . $this->quoteIdentifier(self::wholeName($schema));
+    }
+
+    /**
+     * The name of a database, unless MySQL takes it for another one without an error, as it does in a session in UTF-8
+     * with a character beyond U+FFFF, such as an emoji, or a byte that is no UTF-8. MariaDB refuses both itself.
+     *
+     * @internal for TenancyMiddleware and PdoMySqlDriver, which know the charset; without it only the character is found
+     *
+     * @throws ConfigurationException 6013
+     */
+    public static function wholeName(string $name, ?string $charset = null): string
+    {
+        $isAnother = match (true) {
+            $charset === null => preg_match('/[\x{10000}-\x{10FFFF}]/u', $name) === 1,
+            str_starts_with(strtolower($charset), 'utf8') => preg_match('/\A[\x{0}-\x{FFFF}]*+\z/u', $name) !== 1,
+            default => false,
+        };
+
+        return $isAnother ? throw ConfigurationException::databaseNotFound(new \DomainException('MySQL keeps only the characters of UTF-8 up to U+FFFF in a name.')) : $name;
     }
 
     // ── Capability Detection ─────────────────────────────────────────────

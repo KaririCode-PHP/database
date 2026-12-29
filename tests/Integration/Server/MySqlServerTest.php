@@ -69,6 +69,25 @@ final class MySqlServerTest extends ServerTestCase
         self::assertContains($cause->errorInfo[1] ?? null, [1059, 1102], 'an identifier that is too long, or an incorrect name');
     }
 
+    /** MySQL would open the database of the other tests with it; MariaDB refuses the name itself. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNameThatTheServerWouldCutOpensNoSession(): void
+    {
+        $name = self::params()->database . "\xFF";
+        $attempts = [
+            'tenant' => static fn(): mixed => (new ConnectionFactory([new TenancyMiddleware(static fn(): string => $name)]))->createConnection(self::params()),
+            'database' => static fn(): mixed => self::connect(self::params(database: $name)),
+        ];
+
+        foreach ($attempts as $what => $attempt) {
+            $refusal = $this->failureOf($attempt);
+
+            self::assertSame(6013, $refusal?->getCode(), $what);
+            self::assertInstanceOf(\DomainException::class, $refusal->getPrevious(), $what);
+        }
+    }
+
     /** MySQL reads both after AND, as it does OR. */
     #[Group('fail-closed')]
     #[Test]

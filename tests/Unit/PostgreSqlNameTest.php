@@ -54,6 +54,18 @@ final class PostgreSqlNameTest extends TestCase
         self::postgreSql()->getSetSchemaPathSql($schema);
     }
 
+    /** The platform does not know the charset of the session, so other bytes may be letters in it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aDatabaseThatMySqlWouldReplaceGetsNoStatement(): void
+    {
+        $mySql = new MySqlPlatform(new PlatformVersion('mysql', 8, 4));
+        self::assertSame("USE `jos\xE9`", $mySql->getSetSchemaPathSql("jos\xE9"));
+
+        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $mySql->getSetSchemaPathSql('shop_😀');
+    }
+
     /** @return iterable<string, array{\Closure(PostgreSqlSchemaInspector, string): mixed}> */
     public static function questionsAboutASchema(): iterable
     {
