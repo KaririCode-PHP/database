@@ -184,6 +184,8 @@ final class PostgreSqlServerTest extends ServerTestCase
     #[Test]
     public function eachTypeReadsWhatTheServerWrites(string $expression, string $type, string|bool|null $expected): void
     {
+        // The timestamp fixtures below compare UTC wall times, independent of the server default.
+        $this->connection->executeStatement("SET TIME ZONE 'UTC'");
         self::assertRead($expected, $this->connection, $expression, $type);
     }
 
