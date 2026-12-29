@@ -200,6 +200,18 @@ final class ReadWriteConnectionTest extends TestCase
     }
 
     #[Test]
+    public function aBuilderReadsWhatItWroteAlsoWhenTheConnectionGoesBackToTheReplica(): void
+    {
+        $connection = new ReadWriteConnection(self::who('primary'), [self::who('replica')], sticky: false);
+        $builder = $connection->createQueryBuilder();
+
+        $builder->update('who')->set('n', "'written'")->executeStatement();
+
+        self::assertSame('written', $builder->select('n')->from('who')->executeQuery()->fetchOne());
+        self::assertSame('replica', $connection->executeQuery('SELECT n FROM who')->fetchOne());
+    }
+
+    #[Test]
     public function aPrimaryOfAnotherClassKeepsItsOwnBuilder(): void
     {
         $builder = self::createStub(QueryBuilder::class);
