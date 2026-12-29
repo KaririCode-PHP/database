@@ -14,8 +14,10 @@ use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use KaririCode\Database\ValueObject\ForeignKeyMetadata;
 use KaririCode\Database\ValueObject\IndexMetadata;
 use KaririCode\Database\ValueObject\ResultRow;
+use KaririCode\Database\ValueObject\TableMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,6 +33,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(CachedResult::class)]
 #[CoversClass(ColumnMetadata::class)]
 #[CoversClass(IndexMetadata::class)]
+#[CoversClass(TableMetadata::class)]
 #[CoversClass(ConnectionParams::class)]
 #[CoversClass(ConnectionException::class)]
 #[CoversClass(ConfigurationException::class)]
@@ -146,6 +149,19 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertFalse($index->unique);
         self::assertFalse($index->primary);
         self::assertSame(3306, (new ConnectionParams(driver: 'pdo_mysql'))->port);
+    }
+
+    #[Test]
+    public function aTableHasOnlyWhatItWasGiven(): void
+    {
+        $columns = [new ColumnMetadata('id', 'INTEGER'), new ColumnMetadata('user_id', 'INTEGER')];
+        $indexes = [new IndexMetadata('orders_pk', ['id'])];
+        $foreignKeys = [new ForeignKeyMetadata(name: 'orders_user', localColumns: ['user_id'], foreignTable: 'users', foreignColumns: ['id'])];
+        $bare = new TableMetadata('orders', $columns);
+        $full = new TableMetadata(name: 'orders', columns: $columns, indexes: $indexes, foreignKeys: $foreignKeys, comment: 'one row per order');
+
+        self::assertSame(['orders', $columns, [], [], null], [$bare->name, $bare->columns, $bare->indexes, $bare->foreignKeys, $bare->comment]);
+        self::assertSame([$indexes, $foreignKeys, 'one row per order'], [$full->indexes, $full->foreignKeys, $full->comment]);
     }
 
     #[Test]

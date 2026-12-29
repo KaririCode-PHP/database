@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KaririCode\Database\Tests\Unit;
+
+use KaririCode\Database\Core\Cache\CachedResult;
+use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Schema\MySqlSchemaInspector;
+use KaririCode\Database\Tests\Support\ScriptedSession;
+use KaririCode\Database\ValueObject\PlatformVersion;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Pins what the two servers write for the same default: CI runs MariaDB,
+ * so the bare text of MySQL is read from its answer here.
+ */
+#[CoversClass(MySqlSchemaInspector::class)]
+final class MySqlSchemaInspectorTest extends TestCase
+{
+    /** @return iterable<string, array{string, ?string, ?string}> the server, what its catalog says and the default of the column */
+    public static function defaults(): iterable
+    {
+        yield 'MySQL: a text' => ['mysql', 'draft', 'draft'];
+        yield 'MySQL: no default' => ['mysql', null, null];
+        yield 'MySQL: the word NULL is a text' => ['mysql', 'NULL', 'NULL'];
+        yield 'MySQL: quotes belong to the text' => ['mysql', "'draft'", "'draft'"];
+        yield 'MySQL: an expression' => ['mysql', 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP'];
+        yield 'MariaDB: a text' => ['mariadb', "'draft'", 'draft'];
+        yield 'MariaDB: no default for a column that may not be null' => ['mariadb', null, null];
+        yield 'MariaDB: no default for a column that may be null' => ['mariadb', 'NULL', null];
+        yield 'MariaDB: the word NULL as a text' => ['mariadb', "'NULL'", 'NULL'];
+        yield 'MariaDB: a text with a quote' => ['mariadb', "'it''s'", "it's"];
+        yield 'MariaDB: an empty text' => ['mariadb', "''", ''];
+        yield 'MariaDB: an expression' => ['mariadb', 'current_timestamp()', 'current_timestamp()'];
+    }
+
+    #[DataProvider('defaults')]
+    #[Test]
+    public function aDefaultReadsTheSameOnEitherServer(string $vendor, ?string $reported, ?string $default): void
+    {
+        $answer = new CachedResult([[
+            'COLUMN_NAME' => 'state',
+            'DATA_TYPE' => 'varchar',
+            'CHARACTER_MAXIMUM_LENGTH' => 20,
+            'IS_NULLABLE' => 'YES',
+            'COLUMN_DEFAULT' => $reported,
+            'EXTRA' => '',
+            'COLUMN_COMMENT' => '',
+        ]]);
+        $connection = new DefaultConnection(new ScriptedSession(result: $answer), new MySqlPlatform(new PlatformVersion($vendor, 10, 11)));
+
+        $columns = (new MySqlSchemaInspector($connection))->listTableColumns('orders', 'shop');
+
+        self::assertSame(['state' => $default], array_column($columns, 'default', 'name'));
+    }
+}
