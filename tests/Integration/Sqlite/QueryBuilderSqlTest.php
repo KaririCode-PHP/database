@@ -90,6 +90,68 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame('SELECT 1 UNION ALL SELECT 2 UNION SELECT 3 LIMIT 5 OFFSET 1', $sql);
     }
 
+    /** A union is sorted and cut as a whole, after its last query. */
+    #[Test]
+    public function aUnionIsSortedAfterItsLastQuery(): void
+    {
+        $union = $this->builder()->union('SELECT 1 AS n')->addUnion('SELECT 3')->addUnion('SELECT 2')->orderBy('n', 'DESC')->setMaxResults(2);
+
+        self::assertSame('SELECT 1 AS n UNION SELECT 3 UNION SELECT 2 ORDER BY n DESC LIMIT 2', $union->sql());
+        self::assertSame([3, 2], $union->executeQuery()->fetchFirstColumn());
+    }
+
+    #[Test]
+    public function joinsFollowTheTableInTheOrderOfTheCalls(): void
+    {
+        $sql = $this->builder()
+            ->select('u.name', 'o.total', 'c.code', 's.city')
+            ->from('users', 'u')
+            ->innerJoin(fromAlias: 'u', table: 'orders', alias: 'o', condition: 'o.user_id = u.id')
+            ->leftJoin(fromAlias: 'o', table: 'coupons', alias: 'c', condition: 'c.order_id = o.id')
+            ->rightJoin(fromAlias: 'o', table: 'shops', alias: 's', condition: 's.id = o.shop_id')
+            ->sql();
+
+        self::assertSame(
+            'SELECT u.name, o.total, c.code, s.city FROM users u INNER JOIN orders o ON o.user_id = u.id'
+                . ' LEFT JOIN coupons c ON c.order_id = o.id RIGHT JOIN shops s ON s.id = o.shop_id',
+            $sql,
+        );
+    }
+
+    #[Test]
+    public function groupsAndOrdersAddUpUntilTheyStartAgain(): void
+    {
+        $query = $this->builder()->select('a')->from('t')->groupBy('a')->addGroupBy('b', 'c')->orderBy('a')->addOrderBy('b', 'DESC')->addOrderBy('c');
+        self::assertSame('SELECT a FROM t GROUP BY a, b, c ORDER BY a ASC, b DESC, c ASC', $query->sql());
+
+        $query->groupBy('d')->orderBy('d', 'DESC');
+        self::assertSame('SELECT a FROM t GROUP BY d ORDER BY d DESC', $query->sql());
+    }
+
+    #[Test]
+    public function eachClauseHasItsPlaceWhateverTheOrderOfTheCalls(): void
+    {
+        $sql = $this->builder()
+            ->setFirstResult(4)
+            ->setMaxResults(2)
+            ->orderBy('city')
+            ->having('COUNT(*) > 1')
+            ->groupBy('s.city')
+            ->where('s.open = 1')
+            ->innerJoin(fromAlias: 's', table: 'orders', alias: 'o', condition: 'o.shop_id = s.id')
+            ->from('shops', 's')
+            ->distinct()
+            ->select('s.city')
+            ->with('shops', 'SELECT 1 AS id')
+            ->sql();
+
+        self::assertSame(
+            'WITH shops AS (SELECT 1 AS id) SELECT DISTINCT s.city FROM shops s INNER JOIN orders o ON o.shop_id = s.id'
+                . ' WHERE s.open = 1 GROUP BY s.city HAVING COUNT(*) > 1 ORDER BY city ASC LIMIT 2 OFFSET 4',
+            $sql,
+        );
+    }
+
     #[Test]
     public function commonTableExpressions(): void
     {
@@ -145,6 +207,18 @@ final class QueryBuilderSqlTest extends TestCase
         self::assertSame(
             [['id' => 1, 'name' => 'one'], ['id' => 2, 'name' => 'two'], ['id' => 3, 'name' => null]],
             $this->connection->executeQuery('SELECT id, name FROM p ORDER BY id')->fetchAllAssociative(),
+        );
+    }
+
+    /** The keys of every row are its columns, and the platform quotes them. */
+    #[Test]
+    public function theSqlOfABulkInsertHasOnePlaceholderForEachColumnOfEachRow(): void
+    {
+        $rows = [['id' => 1, 'name' => 'one'], ['id' => 2, 'note' => 'late'], ['id' => 3]];
+
+        self::assertSame(
+            'INSERT INTO "p" ("id", "name", "note") VALUES (?, ?, ?), (?, ?, ?), (?, ?, ?)',
+            $this->builder()->insert('p')->bulkValues($rows)->sql(),
         );
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Contract\QueryBuilder;
+use KaririCode\Database\Core\Query\ExpressionBuilder;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\HostileValues;
@@ -93,6 +94,80 @@ final class QueryBuilderTest extends TestCase
         self::assertSame(2, ScalarValue::asInt($qb->executeQuery()->fetchOne(), 'integer'));
     }
 
+    /** @return iterable<string, array{\Closure(ExpressionBuilder, QueryBuilder): string, list<int>}> the condition, with its values bound to the query, and the rows that meet it */
+    public static function conditions(): iterable
+    {
+        yield 'equal' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->eq('price', $q->createNamedParameter(20)), [2]];
+        yield 'not equal' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->neq('price', $q->createNamedParameter(20)), [1, 3, 4]];
+        yield 'less' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->lt('price', $q->createNamedParameter(20)), [1]];
+        yield 'at most' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->lte('price', $q->createNamedParameter(20)), [1, 2]];
+        yield 'greater' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->gt('price', $q->createNamedParameter(20)), [3, 4]];
+        yield 'at least' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->gte('price', $q->createNamedParameter(20)), [2, 3, 4]];
+        yield 'like' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->like('name', $q->createNamedParameter('an%')), [1, 3]];
+        yield 'not like' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->notLike('name', $q->createNamedParameter('an%')), [2, 4]];
+        yield 'one of a list' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->in('price', $q->createNamedParameter(10) . ', ' . $q->createNamedParameter(40)), [1, 4]];
+        yield 'none of a list' => [static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->notIn('price', $q->createNamedParameter(10) . ', ' . $q->createNamedParameter(40)), [2, 3]];
+        yield 'between, with both ends' => [
+            static fn(ExpressionBuilder $e, QueryBuilder $q): string => $e->between(column: 'price', min: $q->createNamedParameter(20), max: $q->createNamedParameter(30)),
+            [2, 3],
+        ];
+        yield 'without a value' => [static fn(ExpressionBuilder $e): string => $e->nullCondition('price'), [5]];
+        yield 'with a value' => [static fn(ExpressionBuilder $e): string => $e->notNullCondition('price'), [1, 2, 3, 4]];
+    }
+
+    /**
+     * @param \Closure(ExpressionBuilder, QueryBuilder): string $condition
+     * @param list<int> $found
+     */
+    #[DataProvider('conditions')]
+    #[Test]
+    public function aConditionFindsTheRowsThatMeetIt(\Closure $condition, array $found): void
+    {
+        $this->c->executeStatement('CREATE TABLE products (id INTEGER PRIMARY KEY, price INTEGER, name TEXT)');
+        $this->c->executeStatement("INSERT INTO products VALUES (1, 10, 'ana'), (2, 20, 'bia'), (3, 30, 'ane'), (4, 40, 'caio'), (5, NULL, NULL)");
+        $query = $this->c->createQueryBuilder();
+
+        $query->select('id')->from('products')->where($condition(new ExpressionBuilder(), $query))->orderBy('id');
+
+        self::assertSame($found, $query->executeQuery()->fetchFirstColumn());
+    }
+
+    /** @return iterable<string, array{\Closure(QueryBuilder): QueryBuilder, list<array{string, ?int}>}> */
+    public static function joins(): iterable
+    {
+        yield 'an inner join drops the row without a match' => [
+            static fn(QueryBuilder $q): QueryBuilder => $q->innerJoin(fromAlias: 't', table: 'orders', alias: 'o', condition: 'o.t_id = t.id'),
+            [['a', 30], ['a', 10], ['c', 20]],
+        ];
+        yield 'a left join keeps it' => [
+            static fn(QueryBuilder $q): QueryBuilder => $q->leftJoin(fromAlias: 't', table: 'orders', alias: 'o', condition: 'o.t_id = t.id'),
+            [['a', 30], ['a', 10], ['b', null], ['c', 20]],
+        ];
+    }
+
+    /**
+     * @param \Closure(QueryBuilder): QueryBuilder $join
+     * @param list<array{string, ?int}> $rows
+     */
+    #[DataProvider('joins')]
+    #[Test]
+    public function aJoinAddsTheColumnsOfItsTable(\Closure $join, array $rows): void
+    {
+        $this->createOrders();
+        $query = $join($this->c->createQueryBuilder()->select('t.name', 'o.total')->from('t'))->orderBy('t.name')->addOrderBy('o.total', 'DESC');
+
+        self::assertSame($rows, $query->executeQuery()->fetchAllNumeric());
+    }
+
+    #[Test]
+    public function rowsAreCountedForEachGroup(): void
+    {
+        $this->createOrders();
+        $query = $this->c->createQueryBuilder()->select('t_id', 'paid', 'COUNT(*)')->from('orders')->groupBy('t_id')->addGroupBy('paid')->orderBy('t_id')->addOrderBy('paid');
+
+        self::assertSame([[1, 0, 1], [1, 1, 1], [3, 1, 1]], $query->executeQuery()->fetchAllNumeric());
+    }
+
     #[Test]
     public function keyValueAndIndexedFetches(): void
     {
@@ -151,5 +226,12 @@ final class QueryBuilderTest extends TestCase
 
         $this->expectException(QueryException::class);
         $query->executeQuery();
+    }
+
+    /** Two orders of row 1 and one of row 3 of the table t; row 2 has none. */
+    private function createOrders(): void
+    {
+        $this->c->executeStatement('CREATE TABLE orders (t_id INTEGER, total INTEGER, paid INTEGER)');
+        $this->c->executeStatement('INSERT INTO orders VALUES (1, 10, 1), (1, 30, 0), (3, 20, 1)');
     }
 }
