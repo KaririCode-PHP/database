@@ -65,10 +65,13 @@ final class TransactionBoundaries
         return $this->level + $this->unfinished;
     }
 
-    /** Whether a caller believes in a transaction that is over, so that a statement would commit by itself. */
+    /**
+     * Whether a caller believes in a transaction that is over, so that a statement would commit by itself. A callback
+     * that ended its boundary by hand knows that it is over.
+     */
     public function refusesStatements(): bool
     {
-        return $this->level === 0 && ($this->unfinished > 0 || $this->ofCallback > 0);
+        return $this->level === 0 && $this->unfinished > 0;
     }
 
     /** @throws TransactionException 6060 when the transaction is over and its callers are not done */

@@ -298,19 +298,53 @@ final class EndedTransactionTest extends TestCase
         self::assertSame([1], self::rows($connection));
     }
 
+    /** @return iterable<string, array{\Closure(DefaultConnection): void, list<int>}> how the callback ends its boundary, and the rows that stay */
+    public static function boundariesEndedByHand(): iterable
+    {
+        yield 'committed' => [static function (DefaultConnection $c): void {
+            $c->commit();
+        }, [1, 2, 3, 4]];
+        yield 'rolled back' => [static function (DefaultConnection $c): void {
+            $c->rollBack();
+        }, [1, 3, 4]];
+    }
+
+    /**
+     * A callback that works in batches knows that its transaction is over: a statement in between runs by itself.
+     *
+     * @param \Closure(DefaultConnection): void $end
+     * @param list<int> $rows
+     */
+    #[DataProvider('boundariesEndedByHand')]
     #[Test]
-    public function aCallbackThatEndsTheTransactionByHandStoresNothingAfterIt(): void
+    public function aCallbackMayUseTheConnectionBetweenItsOwnTransactions(\Closure $end, array $rows): void
     {
         $connection = self::connection();
 
-        $failure = self::failureOf(static fn(): mixed => $connection->transactional(static function (DefaultConnection $c): int {
-            $c->rollBack();
+        $read = $connection->transactional(static function (DefaultConnection $c) use ($end): mixed {
+            $c->insert('t', ['id' => 2]);
+            $end($c);
+            $c->insert('t', ['id' => 3]);
+            $last = $c->executeQuery('SELECT max(id) FROM t')->fetchOne();
+            $c->beginTransaction();
+            $c->insert('t', ['id' => 4]);
 
-            return $c->insert('t', ['id' => 2]);
-        }));
+            return $last;
+        });
 
-        self::assertSame(6060, $failure?->getCode());
-        self::assertSame([1], self::rows($connection));
+        self::assertSame([3, $rows], [$read, self::rows($connection)]);
+        self::assertNoTransaction($connection);
+    }
+
+    #[DataProvider('boundariesEndedByHand')]
+    #[Test]
+    public function aCallbackThatEndsTheTransactionByHandFailsWithoutAnotherOne(\Closure $end): void
+    {
+        $connection = self::connection();
+
+        self::assertSame(6060, self::failureOf(static fn(): mixed => $connection->transactional($end))?->getCode());
+        self::assertNoTransaction($connection);
+        self::assertSame(1, $connection->insert('t', ['id' => 5]));
     }
 
     #[Test]
