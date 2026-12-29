@@ -333,7 +333,7 @@ $conn->executeStatement('UPDATE users SET ...');
 $conn->executeQuery('SELECT * FROM users WHERE id = ?', [1]);
 ```
 
-The method decides the route, not the SQL: `executeQuery()` sends an `INSERT … RETURNING` or a `SELECT … FOR UPDATE` to a replica too. Run those in a transaction, or call `ensureConnectedToPrimary()` first. The query builder of this connection always runs on the primary. In a worker that keeps the object between requests, `ensureConnectedToReplica()` ends the sticky mode of the last one ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
+The method decides the route, not the SQL: `executeQuery()` sends an `INSERT … RETURNING` or a `SELECT … FOR UPDATE` to a replica too. Run those in a transaction, or call `ensureConnectedToPrimary()` first. The query builder of this connection always runs on the primary, and its `executeStatement()` is a write like any other. In a worker that keeps the object between requests, `ensureConnectedToReplica()` ends the sticky mode of the last one ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
 
 ## Transactions
 

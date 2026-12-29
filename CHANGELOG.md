@@ -32,6 +32,9 @@ These results change without an exception:
 - **Counts on MySQL and MariaDB:** in a transaction, `ROW_COUNT()`, `FOUND_ROWS()` and
   `SHOW WARNINGS` no longer describe a `CALL`, several statements in one or an unbuffered
   result. Read them inside the procedure, or buffer the result.
+- **Read/write splitting:** a write through the query builder keeps the reads after it on
+  the primary, as `executeStatement()` does. In a worker that keeps the connection, call
+  `ensureConnectedToReplica()` between two requests, or its reads stay there.
 
 These connections no longer open:
 
@@ -159,6 +162,9 @@ These exceptions are new:
   `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user.
 - Two SQLite databases in memory share no cached result.
+- A write through the query builder of a `ReadWriteConnection` counts as a write. Since
+  4.4.0 a replica could answer the next read without it
+  ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
 
 ### Documentation
 

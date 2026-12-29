@@ -228,7 +228,7 @@ The level holds for the transactions that the session begins afterwards. Set it 
 
 ### §4.3 ReadWriteConnection
 
-`executeQuery()` and `executeCacheQuery()` go to one replica, picked at random on the first read and kept. Statements, transactions, locks, savepoints and the query builder go to the primary. A transaction keeps every read on the primary until its outermost boundary has ended, and with `sticky: true`, the default, a write keeps later reads there too. `ensureConnectedToPrimary()` and `ensureConnectedToReplica()` choose by hand; the second changes nothing inside a transaction (ADR-006).
+`executeQuery()` and `executeCacheQuery()` go to one replica, picked at random on the first read and kept. Statements, transactions, locks, savepoints and the query builder go to the primary. A transaction keeps every read on the primary until its outermost boundary has ended, and with `sticky: true`, the default, a write keeps later reads there too, also one through the query builder. `ensureConnectedToPrimary()` and `ensureConnectedToReplica()` choose by hand; the second changes nothing inside a transaction (ADR-006).
 
 ### §4.4 Health Check
 

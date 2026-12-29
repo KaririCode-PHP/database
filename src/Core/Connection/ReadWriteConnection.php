@@ -9,6 +9,7 @@ use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Core\Query\SqlQueryBuilder;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 
 /**
@@ -22,7 +23,8 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * reads leave the primary as soon as no transaction is open, so only use
  * it where stale reads right after a write are acceptable. No replica
  * answers before a transaction that the server ended is ended here too.
- * createQueryBuilder() builds on the primary.
+ * The query builder runs on the primary, and its executeStatement() counts
+ * as a write too.
  *
  * Thread-safety: holds routing state for one request; not safe to share.
  *
@@ -208,11 +210,23 @@ final class ReadWriteConnection implements Connection
     {
         return $this->write->nativeConnection();
     }
+
+    /**
+     * A primary that is no DefaultConnection keeps the builder that it makes,
+     * and a write through that one is not seen here: call
+     * ensureConnectedToPrimary() after it.
+     */
     #[\Override]
     public function createQueryBuilder(): QueryBuilder
     {
-        return $this->write->createQueryBuilder();
+        if (!$this->write instanceof DefaultConnection) {
+            return $this->write->createQueryBuilder();
+        }
+
+        // Its statements pass through this connection, which sees the write; the primary is its only replica.
+        return new SqlQueryBuilder(new self(write: $this, reads: [$this->write], sticky: false));
     }
+
     #[\Override]
     public function lastInsertId(?string $name = null): string
     {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
+use KaririCode\Database\Contract\Connection;
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Core\Cache\CachedResult;
 use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\DefaultConnection;
@@ -32,6 +34,7 @@ final class ReadWriteConnectionTest extends TestCase
             yield "{$s}: inside a transaction" => [$sticky, 'inside', 'primary'];
             yield "{$s}: after a commit" => [$sticky, 'commit', $sticky ? 'primary' : 'replica'];
             yield "{$s}: after a write" => [$sticky, 'write', $sticky ? 'primary' : 'replica'];
+            yield "{$s}: after a write of the query builder" => [$sticky, 'builder', $sticky ? 'primary' : 'replica'];
         }
     }
 
@@ -62,6 +65,10 @@ final class ReadWriteConnectionTest extends TestCase
                 $rw->executeStatement('UPDATE who SET n = n');
                 return ScalarValue::asString($rw->executeQuery('SELECT n FROM who')->fetchOne(), 'string');
             })(),
+            'builder' => (function () use ($rw): string {
+                $rw->createQueryBuilder()->update('who')->set('n', 'n')->executeStatement();
+                return ScalarValue::asString($rw->executeQuery('SELECT n FROM who')->fetchOne(), 'string');
+            })(),
             default => ScalarValue::asString($rw->executeQuery('SELECT n FROM who')->fetchOne(), 'string'),
         };
         self::assertSame($expected, $seen);
@@ -74,6 +81,12 @@ final class ReadWriteConnectionTest extends TestCase
         yield 'an update' => [static fn(ReadWriteConnection $c): mixed => $c->update(table: 'orders', data: ['total' => 5], criteria: ['id' => 1]), ['UPDATE orders SET total = ? WHERE id = ?']];
         yield 'a delete' => [static fn(ReadWriteConnection $c): mixed => $c->delete('orders', ['id' => 1]), ['DELETE FROM orders WHERE id = ?']];
         yield 'a query of the builder' => [static fn(ReadWriteConnection $c): mixed => $c->createQueryBuilder()->select('id')->from('orders')->executeQuery(), ['SELECT id FROM orders']];
+        yield 'a statement of the builder' => [static fn(ReadWriteConnection $c): mixed => $c->createQueryBuilder()->delete('orders')->where('id = 1')->executeStatement(), ['DELETE FROM orders WHERE id = 1']];
+        yield 'a query of the builder in a transaction' => [static function (ReadWriteConnection $c): void {
+            $c->beginTransaction();
+            $c->createQueryBuilder()->select('id')->from('orders')->executeQuery();
+            $c->commit();
+        }, ['BEGIN', 'SELECT id FROM orders', 'COMMIT']];
         yield 'the last id' => [static fn(ReadWriteConnection $c): mixed => $c->lastInsertId(), ['LAST ID']];
         yield 'a ping' => [static fn(ReadWriteConnection $c): mixed => $c->ping(), ['SELECT 1']];
         yield 'a lock' => [static function (ReadWriteConnection $c): void {
@@ -149,6 +162,8 @@ final class ReadWriteConnectionTest extends TestCase
         yield 'an insert' => [static fn(ReadWriteConnection $c): mixed => $c->insert('who', ['n' => 'primary'])];
         yield 'an update' => [static fn(ReadWriteConnection $c): mixed => $c->update(table: 'who', data: ['n' => 'primary'], criteria: ['n' => 'primary'])];
         yield 'a delete' => [static fn(ReadWriteConnection $c): mixed => $c->delete('who', ['n' => 'nobody'])];
+        yield 'an insert of the query builder' => [static fn(ReadWriteConnection $c): mixed => $c->createQueryBuilder()->insert('who')->values(['n' => 'primary'])->executeStatement()];
+        yield 'a bulk insert of the query builder' => [static fn(ReadWriteConnection $c): mixed => $c->createQueryBuilder()->insert('who')->bulkValues([['n' => 'primary'], ['n' => 'primary']])->executeStatement()];
         yield 'a transaction that is undone' => [static function (ReadWriteConnection $c): void {
             $c->beginTransaction();
             $c->rollBack();
@@ -171,6 +186,27 @@ final class ReadWriteConnectionTest extends TestCase
         self::assertSame('primary', $read());
         $connection->ensureConnectedToReplica();
         self::assertSame('replica', $read());
+    }
+
+    #[Test]
+    public function aQueryOfTheBuilderIsNoWrite(): void
+    {
+        $connection = new ReadWriteConnection(self::who('primary'), [self::who('replica')]);
+
+        $answer = $connection->createQueryBuilder()->select('n')->from('who')->executeQuery()->fetchOne();
+
+        self::assertSame('primary', $answer);
+        self::assertSame('replica', $connection->executeQuery('SELECT n FROM who')->fetchOne());
+    }
+
+    #[Test]
+    public function aPrimaryOfAnotherClassKeepsItsOwnBuilder(): void
+    {
+        $builder = self::createStub(QueryBuilder::class);
+        $primary = self::createStub(Connection::class);
+        $primary->method('createQueryBuilder')->willReturn($builder);
+
+        self::assertSame($builder, (new ReadWriteConnection($primary, [self::who('replica')]))->createQueryBuilder());
     }
 
     #[Test]

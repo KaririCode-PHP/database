@@ -44,3 +44,7 @@ Read replicas are selected via round-robin or random strategy (configurable).
 ## Amendment — 2026-12-28: a transaction that the server ended
 
 Until the caller has ended each boundary of such a transaction, reads stay on the primary, which refuses them, and `ensureConnectedToReplica()` changes nothing (ADR-005). A replica would have answered in the middle of a failed operation.
+
+## Amendment — 2026-12-29: a write through the query builder
+
+`createQueryBuilder()` gives a builder whose `executeStatement()` runs through this connection, so it counts as a write and starts the sticky mode. Its reads go to the primary, as before, and start nothing. Until 5.1.1 the builder was that of the primary: this connection did not see its writes, and a replica could answer the next read without them. A primary that is no `DefaultConnection` still gives the builder that it makes, and those writes are not seen.
