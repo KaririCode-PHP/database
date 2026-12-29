@@ -6,6 +6,8 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Enum\TransactionIsolationLevel;
+use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
@@ -17,11 +19,14 @@ use KaririCode\Database\ValueObject\IndexMetadata;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Pins the identifier quoting of each dialect and, for SQLite, bulk-insert
+ * Pins the identifier quoting, the literals, the limits, the isolation
+ * levels and the capabilities of each dialect and, for SQLite, bulk-insert
  * SQL, the version thresholds of savepoints and bound parameters, and what
  * the schema inspector reads from PRAGMA output: nullability,
  * auto-increment, index kinds and composite foreign keys with their actions.
@@ -30,6 +35,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(PostgreSqlPlatform::class)]
 #[CoversClass(SqlitePlatform::class)]
 #[CoversClass(SqliteSchemaInspector::class)]
+#[CoversClass(TransactionIsolationLevel::class)]
 final class PlatformAndSchemaTest extends TestCase
 {
     /** @return iterable<string, array{Platform, string, string}> */
@@ -46,6 +52,179 @@ final class PlatformAndSchemaTest extends TestCase
     public function identifiersDoubleTheirQuotes(Platform $platform, string $name, string $quoted): void
     {
         self::assertSame($quoted, $platform->quoteIdentifier($name));
+    }
+
+    /** @return iterable<string, array{Platform}> */
+    public static function dialects(): iterable
+    {
+        yield 'SQLite' => [self::platform(3, 45)];
+        yield 'PostgreSQL' => [new PostgreSqlPlatform(new PlatformVersion('postgresql', 16))];
+        yield 'MySQL and MariaDB' => [new MySqlPlatform(new PlatformVersion('mysql', 8, 4))];
+    }
+
+    #[DataProvider('dialects')]
+    #[Test]
+    public function aLimitIsWrittenAfterTheQueryWithTheOffsetThatMovesIt(Platform $platform): void
+    {
+        self::assertSame('SELECT 1 LIMIT 5', $platform->getLimitSql('SELECT 1', 5));
+        self::assertSame('SELECT 1 LIMIT 5 OFFSET 10', $platform->getLimitSql(query: 'SELECT 1', limit: 5, offset: 10));
+        self::assertSame('SELECT 1 LIMIT 5', $platform->getLimitSql(query: 'SELECT 1', limit: 5, offset: 0), 'the first page');
+        self::assertSame('SELECT 1 LIMIT 0', $platform->getLimitSql('SELECT 1', 0), 'no row is not every row');
+        self::assertSame('SELECT 1', $platform->getLimitSql('SELECT 1', null));
+    }
+
+    /** @return iterable<string, array{Platform, string, list<string>}> the time of the server, and the literals of true and false */
+    public static function literals(): iterable
+    {
+        yield 'SQLite' => [self::platform(3, 45), "datetime('now')", ['1', '0']];
+        yield 'PostgreSQL' => [new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)), 'CURRENT_TIMESTAMP', ['TRUE', 'FALSE']];
+        yield 'MySQL and MariaDB' => [new MySqlPlatform(new PlatformVersion('mysql', 8, 4)), 'NOW()', ['1', '0']];
+    }
+
+    /** @param list<string> $booleans */
+    #[DataProvider('literals')]
+    #[Test]
+    public function eachDialectWritesItsOwnLiterals(Platform $platform, string $now, array $booleans): void
+    {
+        self::assertSame($now, $platform->currentTimestampSql());
+        self::assertSame($booleans, [$platform->getBooleanLiteral(true), $platform->getBooleanLiteral(false)]);
+    }
+
+    #[Test]
+    public function sqliteReadsItsLiteralsAsTheTimeInUtcAndAsABoolean(): void
+    {
+        $connection = Sqlite::connection();
+        $platform = $connection->platform;
+        $before = gmdate('Y-m-d H:i:s');
+
+        $now = $connection->executeQuery('SELECT ' . $platform->currentTimestampSql())->fetchOne();
+
+        self::assertGreaterThanOrEqual($before, $now);
+        self::assertLessThanOrEqual(gmdate('Y-m-d H:i:s'), $now);
+        self::assertSame([1], $connection->executeQuery('SELECT 1 WHERE ' . $platform->getBooleanLiteral(true))->fetchFirstColumn());
+        self::assertSame([], $connection->executeQuery('SELECT 1 WHERE ' . $platform->getBooleanLiteral(false))->fetchFirstColumn());
+    }
+
+    /** @return iterable<string, array{Platform, bool, bool, bool}> SPEC-001 §6: RETURNING, common table expressions and JSON */
+    public static function capabilities(): iterable
+    {
+        $mySql = static fn(int $major, int $minor): Platform => new MySqlPlatform(new PlatformVersion('mysql', $major, $minor));
+        $mariaDb = static fn(int $major, int $minor): Platform => new MySqlPlatform(new PlatformVersion('mariadb', $major, $minor));
+        $postgreSql = static fn(int $major, int $minor): Platform => new PostgreSqlPlatform(new PlatformVersion('postgresql', $major, $minor));
+
+        yield 'MySQL 5.6' => [$mySql(5, 6), false, false, false];
+        yield 'MySQL 5.7' => [$mySql(5, 7), false, false, true];
+        yield 'MySQL 8.0' => [$mySql(8, 0), false, true, true];
+        yield 'MySQL 9.4' => [$mySql(9, 4), false, true, true];
+        yield 'MariaDB 10.1' => [$mariaDb(10, 1), false, false, false];
+        yield 'MariaDB 10.2' => [$mariaDb(10, 2), false, true, true];
+        yield 'MariaDB 10.4' => [$mariaDb(10, 4), false, true, true];
+        yield 'MariaDB 10.5' => [$mariaDb(10, 5), true, true, true];
+        yield 'MariaDB 11.0' => [$mariaDb(11, 0), true, true, true];
+        yield 'PostgreSQL 9.3' => [$postgreSql(9, 3), true, true, false];
+        yield 'PostgreSQL 9.4' => [$postgreSql(9, 4), true, true, true];
+        yield 'PostgreSQL 16' => [$postgreSql(16, 0), true, true, true];
+        yield 'SQLite 3.7' => [self::platform(3, 7), false, false, false];
+        yield 'SQLite 3.8' => [self::platform(3, 8), false, true, false];
+        yield 'SQLite 3.34' => [self::platform(3, 34), false, true, false];
+        yield 'SQLite 3.35' => [self::platform(3, 35), true, true, false];
+        yield 'SQLite 3.37' => [self::platform(3, 37), true, true, false];
+        yield 'SQLite 3.38' => [self::platform(3, 38), true, true, true];
+    }
+
+    #[DataProvider('capabilities')]
+    #[Test]
+    public function theVersionDecidesWhatTheServerSupports(Platform $platform, bool $returning, bool $commonTableExpressions, bool $json): void
+    {
+        self::assertSame(
+            [$returning, $commonTableExpressions, $json],
+            [$platform->supportsReturning(), $platform->supportsCommonTableExpressions(), $platform->supportsJsonOperations()],
+        );
+    }
+
+    /** MySQL calls a database a schema, and has none inside it. */
+    #[Test]
+    public function onlyPostgreSqlHasSchemasAndOnlySqliteHasNoAdvisoryLocks(): void
+    {
+        $supports = [];
+        foreach (self::dialects() as $dialect => [$platform]) {
+            $supports[$dialect] = [$platform->supportsSchemas(), $platform->supportsAdvisoryLocks()];
+        }
+
+        self::assertSame(['SQLite' => [false, false], 'PostgreSQL' => [true, true], 'MySQL and MariaDB' => [false, true]], $supports);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function sqliteWritesNoSqlForAnAdvisoryLock(): void
+    {
+        $platform = self::platform(3, 45);
+
+        foreach ([$platform->getAdvisoryLockSql(...), $platform->getTryAdvisoryLockSql(...)] as $lock) {
+            try {
+                $lock(7);
+                self::fail('a lock that nobody holds was promised');
+            } catch (PlatformException $e) {
+                self::assertSame(6083, $e->getCode());
+            }
+        }
+
+        self::assertNull($platform->getReleaseAdvisoryLockSql(7));
+    }
+
+    /** @return iterable<string, array{TransactionIsolationLevel, string}> */
+    public static function isolationLevels(): iterable
+    {
+        yield 'read uncommitted' => [TransactionIsolationLevel::ReadUncommitted, 'READ UNCOMMITTED'];
+        yield 'read committed' => [TransactionIsolationLevel::ReadCommitted, 'READ COMMITTED'];
+        yield 'repeatable read' => [TransactionIsolationLevel::RepeatableRead, 'REPEATABLE READ'];
+        yield 'serializable' => [TransactionIsolationLevel::Serializable, 'SERIALIZABLE'];
+    }
+
+    /** The name is a string to PostgreSQL, in lower case, and keywords to MySQL. */
+    #[DataProvider('isolationLevels')]
+    #[Test]
+    public function theServersKnowEachIsolationLevelByItsName(TransactionIsolationLevel $level, string $name): void
+    {
+        self::assertSame($name, $level->toSql());
+        self::assertSame("SET SESSION TRANSACTION ISOLATION LEVEL {$name}", (new MySqlPlatform(new PlatformVersion('mysql', 8)))->setTransactionIsolationSql($level));
+        self::assertSame(
+            "SET default_transaction_isolation TO '" . strtolower($name) . "'",
+            (new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)))->setTransactionIsolationSql($level),
+        );
+    }
+
+    #[TestWith([TransactionIsolationLevel::ReadUncommitted, 1])]
+    #[TestWith([TransactionIsolationLevel::Serializable, 0])]
+    #[Test]
+    public function sqliteReadsUncommittedRowsOnlyAtTheLevelThatAllowsIt(TransactionIsolationLevel $level, int $pragma): void
+    {
+        $connection = Sqlite::connection();
+        $connection->setTransactionIsolation(TransactionIsolationLevel::ReadUncommitted);
+
+        $connection->setTransactionIsolation($level);
+
+        self::assertSame($level, $connection->transactionIsolation());
+        self::assertSame($pragma, $connection->executeQuery('PRAGMA read_uncommitted')->fetchOne());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function sqliteRefusesALevelItLacksAndKeepsTheOneItHas(): void
+    {
+        $connection = Sqlite::connection();
+        $connection->setTransactionIsolation(TransactionIsolationLevel::Serializable);
+
+        foreach ([TransactionIsolationLevel::ReadCommitted, TransactionIsolationLevel::RepeatableRead] as $level) {
+            try {
+                $connection->setTransactionIsolation($level);
+                self::fail('SQLite has no such level');
+            } catch (PlatformException $e) {
+                self::assertSame([6080, "isolation level {$level->toSql()}"], [$e->getCode(), $e->feature]);
+            }
+        }
+
+        self::assertSame(TransactionIsolationLevel::Serializable, $connection->transactionIsolation());
     }
 
     #[Test]
