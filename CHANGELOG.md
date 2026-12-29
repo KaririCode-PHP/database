@@ -226,6 +226,9 @@ These exceptions are new:
   Specification 4.11.0 §32.3 has none.
 - [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
   come from, and which names the application checks itself.
+- `LoggingMiddleware` and `ProfilingMiddleware` say that a statement that fails leaves no
+  record: log its exception, or listen to `ConnectionError`. ADR-006 has an erratum: how a
+  replica is chosen cannot be configured.
 - The README opens with what the library is for, its use cases and a table to choose the
   database (Specification 4.11.0 §17.2). *Limits* names more of what it does not do, and
   *Ecosystem* the packages that use it.

@@ -392,7 +392,7 @@ $factory = new ConnectionFactory([
 
 `RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write. After a deadlock, repeat the whole `transactional()` in your code; the same policy says whether to try again and how long to wait. It says yes after a lost session (6011) too: open a new connection first, and if `commit()` was the call that failed, check whether the server stored the transaction before the session ended.
 
-`ProfilingMiddleware` keeps every statement in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. For a middleware of your own, implement `Contract\Middleware`.
+`ProfilingMiddleware` keeps each statement that ran in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. A statement that fails leaves neither a profile nor a log record: log its exception, or listen to `ConnectionError`. For a middleware of your own, implement `Contract\Middleware`.
 
 `TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). A name that the server would take for another one is refused before the connect (`ConfigurationException` 6013): on PostgreSQL one of more than 63 bytes, or `$user`; on MySQL and MariaDB one with a character beyond U+FFFF, such as an emoji ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
 
@@ -431,7 +431,7 @@ To turn the filters of a REST request into conditions, use [`kariricode/query-fi
 |---|---|---|
 | Events | PSR-14 `EventDispatcherInterface` | `new ConnectionFactory($middlewares, $dispatcher)` |
 | Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` — the default key holds the server, database, user and tenant of the connection; `resultCacheKey()` of the `DefaultConnection` gives it, to delete an entry after a write |
-| Connection and query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs each connect, a failed one at error level, and SQL with the parameter count, never values |
+| Connection and query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs each connect, a failed one at error level, and each statement that ran with its parameter count, never values |
 | Retry | `Contract\Resilience\RetryPolicy` | `new RetryMiddleware(new TransientFailureRetryPolicy())` |
 
 ## Platform support

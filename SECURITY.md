@@ -128,7 +128,7 @@ have no character beyond U+FFFF, such as an emoji
 | `iterate…()` | one row at a time, but the driver keeps the whole result | a `LIMIT`, or `Pdo\Mysql::ATTR_USE_BUFFERED_QUERY` set to false |
 | `bulkValues()` | one statement for each limit of placeholders of the platform | large imports outside a request |
 | `SchemaInspector` | queries on the catalog | at deployment, not in a request |
-| `ProfilingMiddleware` | keeps every statement until `reset()` | development only |
+| `ProfilingMiddleware` | keeps each statement that ran until `reset()` | development only |
 
 The key of an advisory lock is shared by every user of the server on MySQL and
 of the database on PostgreSQL: derive it from the tenant and the resource. On
@@ -142,7 +142,7 @@ Nothing by itself. Each part below is one that the application adds.
 |---|---|---|
 | `LoggingMiddleware` | `info`, "Database connection established." | driver, host, port, database, duration |
 | `LoggingMiddleware` | `error`, "Database connection failed." | the same and the exception; a refused certificate arrives here |
-| `LoggingMiddleware` | `debug`, "Statement executed." | SQL text, number of parameters, duration |
+| `LoggingMiddleware` | `debug`, "Statement executed." | SQL text, number of parameters, duration; a statement that fails has no record here |
 | `ProfilingMiddleware` | in memory, until `reset()` | SQL text, duration, rows; a connection binds its values one by one, so they are left out, unlike those given to `execute()` of a driver's own statement |
 | PSR-14 dispatcher | `QueryExecuted`, and `ConnectionError` for a failed statement or connect | SQL text and **the values** |
 

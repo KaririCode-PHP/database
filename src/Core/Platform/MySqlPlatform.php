@@ -13,7 +13,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * The MySQL and MariaDB dialect: backtick quoting, ON DUPLICATE KEY UPDATE
  * upserts, GET_LOCK advisory locks, session isolation and USE for the
  * tenant switch, with features chosen by version: RETURNING from MariaDB
- * 10.5, CTEs and JSON from MySQL 8.0 and MariaDB 10.2.
+ * 10.5, CTEs from MySQL 8.0 and MariaDB 10.2, JSON from MySQL 5.7 and
+ * MariaDB 10.2.
  *
  * Preconditions: advisory-lock keys are integers used as lock names for
  * the whole server, across databases, so applications sharing a server

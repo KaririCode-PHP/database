@@ -15,8 +15,10 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Logs the connect (driver, host, port, database, duration) at info level,
- * a failed one at error level with its exception, and every statement (SQL,
- * parameter count, duration) at debug level through a PSR-3 logger.
+ * a failed one at error level with its exception, and each statement that
+ * ran (SQL, parameter count, duration) at debug level through a PSR-3
+ * logger. A statement that fails leaves no record, and neither do begin,
+ * commit and rollback: its exception and the PSR-14 events tell of them.
  *
  * Preconditions: the SQL is logged as written, so it must not embed
  * secrets; parameter values are never logged, only how many there were.

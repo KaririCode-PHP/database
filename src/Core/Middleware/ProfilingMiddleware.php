@@ -13,9 +13,10 @@ use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\QueryResult;
 
 /**
- * Records every statement as a QueryResult (SQL, parameters passed to
- * execute(), duration, row count) and calls back on slow ones, for debug
- * toolbars and slow-query alerts.
+ * Records each statement that ran as a QueryResult (SQL, parameters passed
+ * to execute(), duration, row count) and calls back on slow ones, for debug
+ * toolbars and slow-query alerts. A statement that fails leaves no profile,
+ * however long it took: its exception tells of it.
  *
  * Preconditions: the threshold is in milliseconds. Values bound one by one
  * are not captured, only those passed to execute().
