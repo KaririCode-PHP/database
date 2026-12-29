@@ -27,6 +27,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** A text that is no value of its type fails with 6120, and the message does not repeat it; what a server writes is read. */
@@ -221,6 +222,73 @@ final class TypeConversionTest extends TestCase
             self::assertSame(6120, $e->getCode());
             self::assertStringNotContainsString('s3cr3t', $e->getMessage());
         }
+    }
+
+    /** @return iterable<string, array{string, mixed, string}> type, value, and the PHP type that the refusal names */
+    public static function valuesThatAreNoMoment(): iterable
+    {
+        foreach (['date', 'datetime', 'datetimetz', 'time', 'dateinterval'] as $type) {
+            yield "{$type}: a text" => [$type, 's3cr3t', 'string'];
+            yield "{$type}: a timestamp" => [$type, 1764238272, 'int'];
+            yield "{$type}: false" => [$type, false, 'bool'];
+        }
+
+        yield 'dateinterval: a duration as text' => ['dateinterval', 'P1D', 'string'];
+        yield 'dateinterval: a day' => ['dateinterval', new \DateTimeImmutable('2026-11-27'), 'DateTimeImmutable'];
+        yield 'date: a duration' => ['date', new \DateInterval('P1D'), 'DateInterval'];
+        yield 'date: a day as text' => ['date', '2026-11-27', 'string'];
+    }
+
+    /** The database would read a text or a number of the caller in its own way, so only an object of PHP is written. */
+    #[DataProvider('valuesThatAreNoMoment')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function onlyAnObjectIsWrittenAsAMoment(string $type, mixed $value, string $phpType): void
+    {
+        try {
+            (new TypeRegistry())->get($type)->convertToDatabaseValue($value, self::platform());
+            self::fail('the value was written');
+        } catch (TypeConversionException $e) {
+            self::assertSame([6120, $phpType, $type], [$e->getCode(), $e->phpType, $e->dbType]);
+            self::assertStringNotContainsString('s3cr3t', $e->getMessage());
+        }
+    }
+
+    /** @return iterable<string, array{0: \DateTimeInterface, 1: string, 2: string, 3?: Platform}> */
+    public static function momentsToWrite(): iterable
+    {
+        $moment = new \DateTimeImmutable('2026-11-27 10:11:12.987654+02:00');
+        $mySql = new MySqlPlatform(new PlatformVersion('mysql', 8));
+
+        foreach (['immutable' => $moment, 'mutable' => \DateTime::createFromImmutable($moment)] as $kind => $value) {
+            yield "{$kind}: date" => [$value, 'date', '2026-11-27'];
+            yield "{$kind}: time" => [$value, 'time', '10:11:12'];
+            yield "{$kind}: datetime" => [$value, 'datetime', '2026-11-27 10:11:12'];
+            yield "{$kind}: datetimetz" => [$value, 'datetimetz', '2026-11-27 10:11:12+02:00'];
+            yield "{$kind}: datetimetz on MySQL, in UTC" => [$value, 'datetimetz', '2026-11-27 08:11:12', $mySql];
+        }
+    }
+
+    /** The parts that a type does not store are dropped, and the object of the caller keeps its zone. */
+    #[DataProvider('momentsToWrite')]
+    #[Test]
+    public function aMomentIsWrittenWithThePartsThatItsTypeStores(\DateTimeInterface $value, string $type, string $written, ?Platform $platform = null): void
+    {
+        self::assertSame($written, (new TypeRegistry())->get($type)->convertToDatabaseValue($value, $platform ?? self::platform()));
+        self::assertSame('2026-11-27 10:11:12.987654 +02:00', $value->format(self::FORMAT));
+    }
+
+    /** A text column of SQLite may hold an empty text where nothing was entered. */
+    #[TestWith(['date'])]
+    #[TestWith(['datetime'])]
+    #[TestWith(['datetimetz'])]
+    #[TestWith(['time'])]
+    #[TestWith(['dateinterval'])]
+    #[TestWith(['json'])]
+    #[Test]
+    public function anEmptyTextHoldsNoValue(string $type): void
+    {
+        self::assertNull(self::read($type, ''));
     }
 
     /** @return iterable<string, array{string, mixed}> */
