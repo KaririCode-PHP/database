@@ -192,6 +192,8 @@ These exceptions are new:
 - A statement given another number of parameters than it has placeholders is
   `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user.
+- A beta or a release candidate of PostgreSQL, such as `18beta1`, has its version. Since
+  4.4.0 it was version 0, so `supportsJsonOperations()` said no.
 - Two SQLite databases in memory share no cached result.
 - A write through the query builder of a `ReadWriteConnection` counts as a write. Since
   4.4.0 a replica could answer the next read without it

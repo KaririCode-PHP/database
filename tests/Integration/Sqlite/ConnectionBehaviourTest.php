@@ -507,6 +507,8 @@ final class ConnectionBehaviourTest extends TestCase
         yield 'MariaDB' => ['pdo_mysql', '10.11.20-MariaDB-ubu2204', 'mariadb 10.11.20'];
         yield 'PostgreSQL' => ['pdo_pgsql', '16.4', 'postgresql 16.4.0'];
         yield 'PostgreSQL of a distribution' => ['pdo_pgsql', '17.2 (Debian 17.2-1.pgdg120+1)', 'postgresql 17.2.0'];
+        yield 'a beta of PostgreSQL' => ['pdo_pgsql', '18beta1', 'postgresql 18.0.0'];
+        yield 'a beta of PostgreSQL of a distribution' => ['pdo_pgsql', '18beta1 (Ubuntu 18~beta1-1.pgdg24.04+1)', 'postgresql 18.0.0'];
         yield 'SQLite' => ['pdo_sqlite', '3.45.1', 'sqlite 3.45.1'];
         yield 'a proxy before MySQL' => ['pdo_mysql', 'proxy', 'mysql 0.0.0'];
         yield 'a proxy before MariaDB' => ['pdo_mysql', 'proxy for MariaDB', 'mariadb 0.0.0'];

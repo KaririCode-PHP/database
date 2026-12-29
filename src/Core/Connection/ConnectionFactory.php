@@ -188,7 +188,7 @@ final class ConnectionFactory
 
     private function parsePostgreSqlVersion(string $version): PlatformVersion
     {
-        if (preg_match('/(\d+)\.(\d+)/', $version, $m)) {
+        if (preg_match('/(\d+)\.?(\d*)/', $version, $m)) {
             return new PlatformVersion(vendor: 'postgresql', major: (int) $m[1], minor: (int) $m[2]);
         }
 
