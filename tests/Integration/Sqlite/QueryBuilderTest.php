@@ -168,6 +168,20 @@ final class QueryBuilderTest extends TestCase
         self::assertSame([[1, 0, 1], [1, 1, 1], [3, 1, 1]], $query->executeQuery()->fetchAllNumeric());
     }
 
+    /** The rows of an inner query are compared with those of the table by its alias. */
+    #[Test]
+    public function anAliasNamesTheTableOfAnUpdateAndOfADelete(): void
+    {
+        $this->createOrders();
+        $paid = 'EXISTS (SELECT 1 FROM orders o WHERE o.t_id = x.id AND o.paid = 1)';
+
+        $updated = $this->c->createQueryBuilder()->update('t', 'x')->set('name', "'paid'")->where($paid)->executeStatement();
+        $deleted = $this->c->createQueryBuilder()->delete('t', 'x')->where("NOT {$paid}")->executeStatement();
+
+        self::assertSame([2, 1], [$updated, $deleted]);
+        self::assertSame([1 => 'paid', 3 => 'paid'], $this->c->executeQuery('SELECT id, name FROM t ORDER BY id')->fetchAllKeyValue());
+    }
+
     #[Test]
     public function keyValueAndIndexedFetches(): void
     {

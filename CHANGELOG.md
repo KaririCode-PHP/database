@@ -14,7 +14,8 @@ These results change without an exception:
 
 - **Query builder:** beside other conditions, one with an `OR` of its own applies as a
   whole, so such a query may give fewer rows and change fewer. One that needs the wider
-  meaning says it with `orWhere()`.
+  meaning says it with `orWhere()`. The SQL of an update or a delete with an alias has an
+  `AS`, which only code that compares the text will see.
 - **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
   most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
   `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
@@ -185,6 +186,9 @@ These exceptions are new:
   `fetchAllKeyValue()` and `fetchAllAssociativeIndexed()` started again at the first row,
   so a cache could make a loop see a row twice. `iterateKeyValue()` gives the keys that it
   gives without a cache: a float as text, and a NULL is refused (6120).
+- An alias in `update()` and `delete()` of the query builder works on SQLite, which
+  refused the statement since 4.4.0: it wants an `AS` there. MySQL before 8.0.16 and
+  MariaDB before 11.6 have no alias in a `DELETE` of one table and still refuse it.
 
 ### Documentation
 

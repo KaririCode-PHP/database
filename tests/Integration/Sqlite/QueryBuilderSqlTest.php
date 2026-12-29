@@ -169,8 +169,10 @@ final class QueryBuilderSqlTest extends TestCase
     public function insertUpdateAndDeleteSql(): void
     {
         self::assertSame('INSERT INTO t (id, name) VALUES (?, ?)', $this->builder()->insert('t')->values(['id' => 1, 'name' => 'a'])->sql());
-        self::assertSame('UPDATE t u SET name = :n WHERE u.id = 1', $this->builder()->update('t', 'u')->set('name', ':n')->where('u.id = 1')->sql());
+        self::assertSame('UPDATE t SET name = :n WHERE id = 1', $this->builder()->update('t')->set('name', ':n')->where('id = 1')->sql());
+        self::assertSame('UPDATE t AS u SET name = :n WHERE u.id = 1', $this->builder()->update('t', 'u')->set('name', ':n')->where('u.id = 1')->sql());
         self::assertSame('DELETE FROM t WHERE id = 1', $this->builder()->delete('t')->where('id = 1')->sql());
+        self::assertSame('DELETE FROM t AS u WHERE u.id = 1', $this->builder()->delete('t', 'u')->where('u.id = 1')->sql());
     }
 
     #[Test]

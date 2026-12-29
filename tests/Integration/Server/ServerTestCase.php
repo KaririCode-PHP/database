@@ -576,6 +576,16 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    public function anAliasNamesTheTableOfAnUpdate(): void
+    {
+        $this->createCodes('a', 'b');
+
+        $updated = $this->connection->createQueryBuilder()->update('kc_types', 'x')->set('code', "'c'")->where("x.code = 'a'")->executeStatement();
+
+        self::assertSame([1, ['b', 'c']], [$updated, $this->codes()]);
+    }
+
+    #[Test]
     public function anIndexNamesItsColumnsInItsOwnOrder(): void
     {
         $this->connection->executeStatement('CREATE TABLE kc_types (id INT NOT NULL, customer_id INT NOT NULL, state VARCHAR(10) NOT NULL, PRIMARY KEY (state, id))');
@@ -656,6 +666,20 @@ abstract class ServerTestCase extends TestCase
         $this->connection->executeStatement(
             'CREATE TABLE kc_child (' . $this->autoIncrementKey() . ', parent_id INT NOT NULL, CONSTRAINT kc_child_fk FOREIGN KEY (parent_id) REFERENCES kc_parent (id) ON DELETE CASCADE)',
         );
+    }
+
+    protected function createCodes(string ...$codes): void
+    {
+        $this->connection->executeStatement('CREATE TABLE kc_types (code VARCHAR(10) NOT NULL)');
+        foreach ($codes as $code) {
+            $this->connection->insert('kc_types', ['code' => $code]);
+        }
+    }
+
+    /** @return array<int, mixed> */
+    protected function codes(): array
+    {
+        return $this->connection->executeQuery('SELECT code FROM kc_types ORDER BY code')->fetchFirstColumn();
     }
 
     /** @return array<string, array<int, string>> the columns of each index by its name, which the servers choose for a primary key */

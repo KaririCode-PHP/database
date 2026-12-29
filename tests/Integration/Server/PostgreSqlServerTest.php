@@ -54,6 +54,16 @@ final class PostgreSqlServerTest extends ServerTestCase
     }
 
     #[Test]
+    public function anAliasNamesTheTableOfADelete(): void
+    {
+        $this->createCodes('a', 'b');
+
+        $deleted = $this->connection->createQueryBuilder()->delete('kc_types', 'x')->where("x.code = 'a'")->executeStatement();
+
+        self::assertSame([1, ['b']], [$deleted, $this->codes()]);
+    }
+
+    #[Test]
     public function anIndexLeavesOutWhatItOnlyStoresAndKeepsThePlaceOfAnExpression(): void
     {
         $this->connection->executeStatement('CREATE TABLE kc_types (id INT NOT NULL, email TEXT NOT NULL, tenant INT NOT NULL)');

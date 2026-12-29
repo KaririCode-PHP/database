@@ -47,7 +47,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `select(string ...$columns)`, `distinct(bool $flag = true)`, `from(string $table, ?string $alias = null)`
 - `insert(string $table)`, `values(array $values)`, `bulkValues(array $rows)`
 - `update(string $table, ?string $alias = null)`, `set(string $column, string $value)`, where `$value` is SQL
-- `delete(string $table, ?string $alias = null)`
+- `delete(string $table, ?string $alias = null)`; an alias needs MySQL 8.0.16 or MariaDB 11.6, and an older server refuses the statement (6030)
 - `where(string $predicate)`, `andWhere(string $predicate)`, `orWhere(string $predicate)`
 - `innerJoin()`, `leftJoin()`, `rightJoin()`, each `(string $fromAlias, string $table, string $alias, string $condition)`
 - `groupBy(string ...$columns)`, `addGroupBy(string ...$columns)`, `having(string $predicate)`, `andHaving(string $predicate)`

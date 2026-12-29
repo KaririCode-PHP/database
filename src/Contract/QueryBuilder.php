@@ -89,6 +89,7 @@ interface QueryBuilder
 
     // ── DELETE ───────────────────────────────────────────────────────────
 
+    /** With an alias the statement needs MySQL 8.0.16 or MariaDB 11.6: an older server refuses it (QueryException 6030). */
     public function delete(string $table, ?string $alias = null): static;
 
     // ── WHERE ────────────────────────────────────────────────────────────

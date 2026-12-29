@@ -546,11 +546,7 @@ final class SqlQueryBuilder implements QueryBuilder
             $sets[] = "{$column} = {$value}";
         }
 
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
-
-        $sql = "UPDATE {$table} SET " . implode(', ', $sets);
+        $sql = "UPDATE {$this->changedTable()} SET " . implode(', ', $sets);
         $sql .= $this->buildWhere();
 
         return $sql;
@@ -558,14 +554,16 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildDelete(): string
     {
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
-
-        $sql = "DELETE FROM {$table}";
+        $sql = "DELETE FROM {$this->changedTable()}";
         $sql .= $this->buildWhere();
 
         return $sql;
+    }
+
+    /** SQLite reads the alias of an update or a delete only after AS, which every other server reads too. */
+    private function changedTable(): string
+    {
+        return $this->tableAlias === null ? $this->table : "{$this->table} AS {$this->tableAlias}";
     }
 
     // ── Clause Builders ──────────────────────────────────────────────────

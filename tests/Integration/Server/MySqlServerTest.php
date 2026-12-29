@@ -98,6 +98,19 @@ final class MySqlServerTest extends ServerTestCase
         self::assertStaysInItsScope($this->connection, static fn(QueryBuilder $q): QueryBuilder => $q->where('tenant = 1')->andWhere($predicate));
     }
 
+    /** MySQL has it since 8.0.16 and MariaDB since 11.6. */
+    #[Test]
+    public function theAliasOfADeleteNeedsAServerThatKnowsIt(): void
+    {
+        $version = $this->connection->platform->version;
+        $isKnown = version_compare("{$version->major}.{$version->minor}.{$version->patch}", $version->isMariaDb() ? '11.6.0' : '8.0.16', '>=');
+        $this->createCodes('a', 'b');
+
+        $failure = $this->failureOf(fn(): mixed => $this->connection->createQueryBuilder()->delete('kc_types', 'x')->where("x.code = 'a'")->executeStatement());
+
+        self::assertSame($isKnown ? [null, ['b']] : [6030, ['a', 'b']], [$failure?->getCode(), $this->codes()]);
+    }
+
     #[Test]
     public function columnCommentsAndTheNativeHandle(): void
     {
