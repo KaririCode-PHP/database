@@ -94,7 +94,8 @@ Rules, for `transactional()` and for calls by hand:
    outside a savepoint is refused with 6062, unless no statement had succeeded
    before the error, when nothing is lost.
 7. Boundaries that a callback left open end with it. A callback that ended its
-   own boundary by hand runs no more statements, and its caller gets 6060.
+   own boundary by hand knows that it is over: until it opens another one, each
+   statement is stored by itself. Without one at its end the caller gets 6060.
 8. `TransactionRolledBack` is dispatched once, at level 0, when the last boundary
    ends, and only when the server is known to have rolled back.
 
@@ -105,5 +106,9 @@ Rejected: opening a new transaction for the caller (the first writes are gone);
 reading only the state that the driver keeps (after an error, mysqlnd still has
 the old one); and a question after every statement, which costs each of them a
 round trip, when only a `CALL`, several statements in one or an unbuffered result
-can fail after the answer. `ROW_COUNT()` and `FOUND_ROWS()` describe the question
-when they follow one of those.
+can fail after the answer. `ROW_COUNT()`, `FOUND_ROWS()` and `SHOW WARNINGS`
+describe the question when they follow one of those. The connection knows the
+statements that end with their first result by their first word, after any
+comment; another one, such as `SET`, counts as a `CALL`. A `;` between quotes
+starts no second statement, unless there is a backslash between quotes too,
+whose meaning depends on the `sql_mode`.

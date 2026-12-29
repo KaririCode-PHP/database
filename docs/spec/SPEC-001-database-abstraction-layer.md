@@ -71,7 +71,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `setTransactionIsolationSql(TransactionIsolationLevel $level): string`; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
 - `getBooleanLiteral(bool $value): string`
 - `getAdvisoryLockSql(int $key): string`, `getTryAdvisoryLockSql(int $key): string`, `getReleaseAdvisoryLockSql(int $key): ?string`
-- `getSetSchemaPathSql(string $schema): string`; on PostgreSQL a name that the server would take for another is refused (§3.3)
+- `getSetSchemaPathSql(string $schema): string`; a name that the server would take for another is refused (§3.3)
 - `supportsSavepoints()`, `supportsSchemas()`, `supportsReturning()`, `supportsAdvisoryLocks()`, `supportsCommonTableExpressions()`, `supportsJsonOperations()`, each `: bool`
 - `maxPlaceholders(): int` (MySQL, MariaDB and PostgreSQL 65535; SQLite 32766, and 999 before 3.32)
 
@@ -140,7 +140,7 @@ A value without a type is bound as `STRING`, where PDO writes `false` as an empt
 | `decimal` | a number, and `NaN` and `Infinity` of PostgreSQL | `string` |
 | `float` | a number within the range of a float | `float` |
 | `boolean` | a number, or `t`, `true`, `y`, `yes`, `on` and their opposites | `bool` |
-| `date`, `datetime`, `datetimetz` | an existing date, with or without a time, a fraction and an offset, as the servers write it | `\DateTimeImmutable` |
+| `date`, `datetime`, `datetimetz` | an existing day, with or without a time, a fraction and an offset, as the servers write it; another spelling, such as `2026/11/27`, as PHP reads it | `\DateTimeImmutable` |
 | `time` | a time of day | `\DateTimeImmutable` on 1970-01-01 |
 | `dateinterval` | an ISO 8601 duration | `\DateInterval` |
 | `json` | a JSON document | arrays and scalars |
@@ -183,17 +183,17 @@ A failure is an exception in every PDO error mode: `driverOptions` may set anoth
 
 ### §3.3 Names that choose the data
 
-The name of a schema or a database decides which rows a session reads. PostgreSQL takes some names for another one without an error: it uses the first 63 bytes only, and in a `search_path` it reads `$user` as the schema named after the account. Such a name is refused (6013) before anything is sent, so no session opens with it, and an open one keeps its schema (ADR-019):
+The name of a schema or a database decides which rows a session reads. PostgreSQL and MySQL take some names for another one without an error: PostgreSQL uses the first 63 bytes only, and in a `search_path` it reads `$user` as the schema named after the account; MySQL knows no character beyond U+FFFF, such as an emoji, in a name. Such a name is refused (6013) before anything is sent, so no session opens with it, and an open one keeps its schema (ADR-019):
 
 | Name | PostgreSQL | MySQL and MariaDB |
 |---|---|---|
-| the tenant of `TenancyMiddleware`, the argument of `getSetSchemaPathSql()` | refused: more than 63 bytes, and `$user` | the server refuses more than 64 characters (6030) |
+| the tenant of `TenancyMiddleware`, the argument of `getSetSchemaPathSql()` | refused: more than 63 bytes, and `$user` | refused: a character beyond U+FFFF and, in a tenant, a byte that is no UTF-8; the server refuses more than 64 characters (6030) |
 | `$schema` of `SchemaInspector` | refused: more than 63 bytes | compared whole |
-| `database` of `ConnectionParams` | refused: more than 63 bytes, and what the driver cannot carry: a NUL byte, `;`, `user=` and `password=` | refused: a NUL byte, and more than 192 bytes of UTF-8, where MySQL would cut it; the server refuses the others of more than 64 characters (6010) |
+| `database` of `ConnectionParams` | refused: more than 63 bytes, and what the driver cannot carry: a NUL byte, `;`, `user=` and `password=` | refused: a NUL byte, a character beyond U+FFFF, a byte that is no UTF-8, and more than 192 bytes, where MySQL would cut it; the server refuses the others of more than 64 characters (6010) |
 
-- Bytes are counted, not characters: 31 characters of two bytes fit in 63, and 32 do not. With an empty `charset`, or another one than UTF-8, the middleware counts three for each byte that is not ASCII, the most that it can take on the server. `getSetSchemaPathSql()` and the inspector do not know the charset and take the name as UTF-8.
-- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered: a lower limit still cuts names, and a higher one gets no longer name. Nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a `database` in another `charset` than UTF-8 is not counted.
-- Left to the application: PostgreSQL also cuts the name of an account, where the password decides, and that of a table, so a table name that is made of a tenant's has to fit. MySQL reads a character beyond U+FFFF, such as an emoji, as `?` in a tenant and in a `database`; MariaDB refuses it.
+- Bytes are counted, not characters: 31 characters of two bytes fit in 63, and 32 do not. With an empty `charset`, or another one than UTF-8, the middleware counts three for each byte that is not ASCII, the most that it can take on the server, so it refuses a few names that would fit. `getSetSchemaPathSql()` and the inspector do not know the charset and take the name as UTF-8.
+- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered: a lower limit still cuts names, and a higher one gets no longer name, so rename the schema or the database there. Nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a name in another `charset` than UTF-8 is not checked.
+- Left to the application: PostgreSQL also cuts the name of an account, where the password decides, and that of a table, so a table name that is made of a tenant's has to fit. On MySQL such a table name can have no character beyond U+FFFF; MariaDB refuses one.
 
 ## §4 Connection Layer
 

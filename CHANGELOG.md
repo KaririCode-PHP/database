@@ -6,63 +6,78 @@
 
 ### Before you update
 
-This version refuses some inputs that 5.1.1 took for something else;
-[ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them with their reasons.
+This version refuses some inputs that 5.1.1 accepted, because they were a security risk
+or gave a wrong value. [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them
+all with their reasons.
+
+These results change without an exception:
+
+- **Query builder:** beside other conditions, one with an `OR` of its own applies as a
+  whole, so such a query may give fewer rows and change fewer. One that needs the wider
+  meaning says it with `orWhere()`.
+- **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
+  most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
+  `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
+  The `decimal` and text types read a float with all its digits too.
+- **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
+  `CacheProfile::generateCacheKey()` alone is its key only when the profile names one, so
+  the query of every other entry runs once more after the update. While a transaction is
+  open an entry is read, but none is stored.
+- **Counts on MySQL and MariaDB:** in a transaction, `ROW_COUNT()`, `FOUND_ROWS()` and
+  `SHOW WARNINGS` no longer describe a `CALL`, several statements in one or an unbuffered
+  result. Read them inside the procedure, or buffer the result.
+
+These connections no longer open:
+
+- **Names of tenants, schemas and databases:** one that the server would take for another
+  name is refused (6013): on PostgreSQL a name of more than 63 bytes, and a tenant or
+  schema `$user`; on MySQL and MariaDB a name with a character beyond U+FFFF, such as an
+  emoji, or a byte that is no UTF-8, and a `database` of more than 192 bytes. If you have
+  such a name, open a session with it before you update, run
+  `SELECT current_schema(), current_database()`, or `SELECT DATABASE()` on MySQL, and
+  configure the names that it answers. When two tenants get the same answer, give each a
+  schema or a database of its own first. On PostgreSQL, with a `charset` other than UTF-8,
+  each byte of a tenant that is not ASCII counts as three.
+- **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a numeric
+  id (6013). Null and an empty string still mean no tenant, but then a persistent session
+  of MySQL needs a `database` (6013). With `PDO::ATTR_PERSISTENT` each PHP process keeps a
+  session for each tenant that it served, so check the connection limit of the server.
+- **DSN and parameters:** a raw `#` in the DSN of a server is refused (6016): write it
+  `%23` in the user, the password or an option. `database` holds a name only, so
+  parameters of the driver no longer fit in it (6013). A `charset` that ends with a line
+  break, or is a list in a DSN, is refused (6019).
+- **PostgreSQL over TLS:** `sslmode=require` in a DSN no longer reaches a server
+  without TLS, and `verify-full` needs the authority in `tls_ca_file` or
+  `sslrootcert`. Both use TLS where Kerberos encryption is there too, unless the
+  DSN says `gssencmode=require`. `sslpassword`, the option of another client, such as
+  `useSSL`, and a request for TLS on a Unix socket are refused (6021).
+- **MySQL over TLS:** a DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused
+  (6021), and so is `ATTR_SSL_VERIFY_SERVER_CERT` alone. Use `tls_ca_file`.
+
+These exceptions are new:
 
 - **Transactions:** a callback that catches a deadlock, a lost session or another
   failure that ended the transaction gets `TransactionException` 6060 from its next
   statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
   PostgreSQL, `commit()` is refused (6062) after a caught error that undid earlier
   statements, one of `lastInsertId()` too: put the part that may fail in a
-  `transactional()` of its own. In a transaction of MySQL or MariaDB, `ROW_COUNT()`
-  and `FOUND_ROWS()` no longer describe a `CALL` or an unbuffered result: read them
-  inside the procedure.
+  `transactional()` of its own.
 - **Lost sessions:** a session that PostgreSQL closed, or MySQL 8 because it was idle,
   is `ConnectionException` 6011; it was `QueryException` 6039.
   `TransientFailureRetryPolicy` says to try again after it: open a new connection
   first, and when `commit()` failed with it, check whether the transaction is stored.
-- **Dates and times:** the zero date of MySQL (`0000-00-00`), a `TIME` that is
-  negative or above 24 hours, and any date that does not exist are refused (6120).
-  So are other spellings of a valid one, which 5.1.1 read: `20261127`, `2026/11/27`,
-  `2026-1-5`, `@1764238272`, `10:11:12 AM` or a zone by name, as in
-  `2026-11-27 10:11:12 UTC`. A text column of SQLite may have them. Read such columns
-  with the `string` type, and write `2026-11-27 10:11:12+00:00`. PostgreSQL needs its
-  default `DateStyle`, `ISO`.
-- **Other types:** `json` and `dateinterval` throw `TypeConversionException` (6120)
-  instead of an exception of PHP. `decimal` and `bigint` refuse a text that is no
-  number, an empty one too, `float` a number beyond its range, and `boolean`, when it
-  reads, a word that it does not know.
-- **Integers:** the `integer` and `smallint` types and `ResultRow::int()` refuse a
-  number beyond the range of PHP (6120). Read it with the `bigint` type, which
-  returns text.
-- **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
-  most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
-  `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
-  What the `decimal` and text types read from a float has all its digits too, such as a
-  sum on SQLite.
-- **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
-  `CacheProfile::generateCacheKey()` alone is no longer its key, unless the profile
-  names one. Every entry of a default key is read again once after the update. While
-  a transaction is open an entry is read, but none is stored: rows that are rolled
-  back never reach another connection.
-- **PostgreSQL over TLS:** `sslmode=require` in a DSN no longer reaches a server
-  without TLS, and `verify-full` needs the authority in `tls_ca_file` or
-  `sslrootcert`. Both use TLS where Kerberos encryption is there too, unless the
-  DSN says `gssencmode=require`.
-- **MySQL over TLS:** a DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused
-  (6021), and so is `ATTR_SSL_VERIFY_SERVER_CERT` alone. Use `tls_ca_file`.
-- **DSN:** a raw `#` in the DSN of a server is refused (6016). Write it `%23` in the
-  user, the password or an option.
-- **Database names:** `database` holds a name only, so parameters of the driver no
-  longer fit in it. On PostgreSQL it has at most 63 bytes, as *Security* says.
-- **Query builder:** beside other conditions, one with an `OR` of its own applies as a
-  whole, so such a query may give fewer rows and change fewer. One that needs the wider
-  meaning says it with `orWhere()`.
-- **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a
-  numeric id (6013). Null and an empty string still mean no tenant. On PostgreSQL it
-  refuses a name of more than 63 bytes, and `$user`: *Security* says which name to
-  configure instead. With `PDO::ATTR_PERSISTENT` each PHP process keeps a session for
-  each tenant that it served, so check the connection limit of the server.
+- **Silent errors:** a failure is an exception in every `PDO::ATTR_ERRMODE`. In the modes
+  that throw nothing it looked like an empty result, or like success.
+- **Dates and times:** a day, an hour or a second that does not exist, the zero date of
+  MySQL (`0000-00-00`), a `TIME` that is negative or above 24 hours, and a text that does
+  not say the whole day, or the hour of a `time`, are refused (6120). So are `24:00:00`
+  after a date and an ordinal date such as `2026-331`, which 5.1.1 read and none of the
+  databases writes. Read such a column with the `string` type.
+- **Other types:** `integer`, `smallint` and `ResultRow::int()` refuse a number beyond the
+  range of PHP (6120): read it with the `bigint` type, which returns text. `float` refuses
+  one beyond its range, `decimal` and `bigint` a text that is no number, an empty one too,
+  and `boolean`, when it reads, a word that it does not know. `json` and `dateinterval`
+  throw `TypeConversionException` (6120) instead of an exception of PHP.
 
 ### Security
 
@@ -74,32 +89,19 @@ This version refuses some inputs that 5.1.1 took for something else;
   `having()` with `andHaving()`, and for the groups of `ExpressionBuilder`. Such a
   condition gets parentheses now; the SQL of other queries does not change
   ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)).
-- With `tlsCaFile` the server is verified against that authority only, whatever
-  php.ini names.
-- A DSN that asks for TLS gets it or is refused, and is read whole. `sslpassword` is
-  refused, since a stack trace would show it, and so is a request for a Unix socket
-  of PostgreSQL ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
-- A persistent MySQL session over TLS is never one that was opened in plain text.
-- `ConnectionParams::$database` reaches the server as one name, or is refused before
-  the connect (6013).
-- On PostgreSQL a session opens the schema and the database that it was given by name,
-  or none. A name that the server would not take as written is refused before anything
-  is sent (6013), and an open session keeps its schema: a tenant of
-  `TenancyMiddleware`, a schema or a `database` of more than 63 bytes, and a tenant or
-  schema `$user`. Before you update an application that has such a name, run
-  `SELECT current_schema(), current_database()` in a session of that tenant, and
-  configure the names that it answers. When two tenants get the same answer, give each a
-  schema of its own first. A server that is built with a higher limit answers the long
-  name: rename the schema or the database there. On MySQL and MariaDB a `database` of
-  more than 192 bytes of UTF-8 is refused; `SELECT DATABASE()` tells its name there
-  ([ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md),
-  [SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)).
+- A session opens the schema and the database that it was given by name, or none. A name
+  that the server would take for another one is refused before anything is sent, and an
+  open session keeps its schema
+  ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)).
 - With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens
-  without a tenant goes back to the configured schema or database; one of MySQL that
-  has neither is refused before the connect (6013,
-  [ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
+  without a tenant goes back to the configured schema or database
+  ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
 - A cached result stays with the server, database, user, charset and tenant that it
   was read for ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- A DSN that asks for TLS gets it or is refused, and with `tlsCaFile` the server is
+  verified against that authority only, whatever php.ini names. A persistent MySQL session
+  over TLS is never one that was opened in plain text
+  ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
 - A DSN stays out of stack traces, and the dump of a `ConnectionRegistry` shows the
   names of its connections only.
 
@@ -120,7 +122,6 @@ This version refuses some inputs that 5.1.1 took for something else;
 
 - `composer.json` requires `ext-pdo`, which every driver needs.
 - `devkit.lock` stays out of the installed package.
-- The quality gates run with DevKit 1.15.0, whose signed tag and build CI verifies.
 - `composer security` also runs the tests of what must be refused, group
   `fail-closed`.
 - SPEC-001 describes the source as it is, with the DSN options that each driver reads.
@@ -131,44 +132,36 @@ This version refuses some inputs that 5.1.1 took for something else;
 ### Fixed
 
 - After a failure, the transaction of the caller is intact or nothing of it is stored,
-  also when the server ends the transaction itself. `transactional()` throws the first
-  failure, the level is 0, and nothing runs until each open boundary is ended
+  also when the server ends it itself, or when the failure comes with the rows of an
+  unbuffered result or after the first result of a procedure. `transactional()` throws the
+  first failure, the level is 0, and nothing runs until each open boundary is ended
   ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
-- That holds for a failure that comes with the rows of an unbuffered result, or after
-  the first result of a procedure, too. One that ends the transaction of MySQL or
-  MariaDB is found even when nobody reads that far.
 - A refused begin or savepoint leaves the level as it was, and a listener that throws
   neither leaves a transaction open nor rolls back the caller's.
-- A statement, begin, commit or rollback that fails is an exception in every
-  `PDO::ATTR_ERRMODE`.
-- The date, time, interval, JSON and number types refuse a text that is no value of
-  theirs (6120) without repeating it, and `boolean` reads `f` and `false` as false
-  ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- A date of PostgreSQL before our era or after the year 9999 is read as written, a `time`
+  always falls on 1970-01-01, and an instant of MySQL, which has no offset, is in UTC in
+  every spelling. `26-11-27` is in 2026; it was in the year 26.
+- `boolean` reads `f` and `false` as false. The message of a refused value does not repeat
+  it ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
 - A float keeps its digits, whatever `precision` and `serialize_precision` are in
   php.ini: 1234567890123.45 was stored as 1234567890123.4. That goes for one bound as
   text, for the text that a type, `ResultRow::string()` or an array key makes of it, and
   for the key of a cached result.
-- A date of PostgreSQL before our era or after the year 9999 is read as written, a time
-  with a fraction falls on 1970-01-01, and an instant of MySQL with a fraction is in
-  UTC, as those without one.
 - A statement given another number of parameters than it has placeholders is
   `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user.
-- A `charset` that ends with a line break, or is a list in a DSN, is refused (6019).
 - Two SQLite databases in memory share no cached result.
 
 ### Documentation
 
 - [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) names the inputs that this
-  version refuses as exceptions to the promise of *Compatibility* (Specification 4.11.0
-  §32.3).
+  version refuses. That is an exception of this package to its promise in *Compatibility*;
+  Specification 4.11.0 §32.3 has none.
 - [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
   come from, and which names the application checks itself.
-- The README opens with what the library is for, its use cases and its feature
-  families, with a table to choose the database (Specification 4.11.0 §17.2,
-  E-101). *Limits* now names the routing of replicas, the missing reconnect, where to
-  set the isolation level and what the query builder does not do. *Ecosystem* names
-  the packages that use this one; the ORM and DataFlow do not.
+- The README opens with what the library is for, its use cases and a table to choose the
+  database (Specification 4.11.0 §17.2). *Limits* names more of what it does not do, and
+  *Ecosystem* the packages that use it.
 
 ## [5.1.1] — 2026-12-21
 
