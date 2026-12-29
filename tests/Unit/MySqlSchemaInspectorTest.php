@@ -29,6 +29,7 @@ final class MySqlSchemaInspectorTest extends TestCase
         yield 'MySQL: no default' => ['mysql', null, null];
         yield 'MySQL: the word NULL is a text' => ['mysql', 'NULL', 'NULL'];
         yield 'MySQL: quotes belong to the text' => ['mysql', "'draft'", "'draft'"];
+        yield 'MySQL: a backslash and two quotes belong to the text' => ['mysql', "'a\\nb''c'", "'a\\nb''c'"];
         yield 'MySQL: an expression' => ['mysql', 'CURRENT_TIMESTAMP', 'CURRENT_TIMESTAMP'];
         yield 'MariaDB: a text' => ['mariadb', "'draft'", 'draft'];
         yield 'MariaDB: no default for a column that may not be null' => ['mariadb', null, null];
@@ -36,7 +37,13 @@ final class MySqlSchemaInspectorTest extends TestCase
         yield 'MariaDB: the word NULL as a text' => ['mariadb', "'NULL'", 'NULL'];
         yield 'MariaDB: a text with a quote' => ['mariadb', "'it''s'", "it's"];
         yield 'MariaDB: an empty text' => ['mariadb', "''", ''];
+        yield 'MariaDB: a line break, a return and a NUL byte' => ['mariadb', "'a\\nb\\rc\\0d'", "a\nb\rc\0d"];
+        yield 'MariaDB: a backslash' => ['mariadb', "'C:\\\\temp'", 'C:\\temp'];
+        yield 'MariaDB: a backslash before a letter of an escape' => ['mariadb', "'C:\\\\new'", 'C:\\new'];
+        yield 'MariaDB: a backslash before a quote' => ['mariadb', "'a\\\\''b'", "a\\'b"];
+        yield 'MariaDB: a backslash at the end' => ['mariadb', "'a\\\\'", 'a\\'];
         yield 'MariaDB: an expression' => ['mariadb', 'current_timestamp()', 'current_timestamp()'];
+        yield 'MariaDB: an expression of texts, which escapes a quote in its own way' => ['mariadb', "('a' <> 'it\\'s')", "('a' <> 'it\\'s')"];
     }
 
     #[DataProvider('defaults')]

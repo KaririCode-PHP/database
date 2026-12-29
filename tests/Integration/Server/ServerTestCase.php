@@ -575,6 +575,24 @@ abstract class ServerTestCase extends TestCase
         $this->assertExplicitSchemaIsRead($inspector);
     }
 
+    /** The catalog holds the default as SQL, with the escapes of the server. */
+    #[Test]
+    #[TestWith(["it's"], 'a quote')]
+    #[TestWith(['C:\\new\\0'], 'backslashes')]
+    #[TestWith(["one\r\ntwo\tthree"], 'line breaks')]
+    #[TestWith(["a\\'b\\"], 'a backslash before a quote and at the end')]
+    #[TestWith(["'a' = 'b'"], 'quotes at both ends')]
+    public function theDefaultOfAColumnIsWhatAnInsertStores(string $text): void
+    {
+        $native = $this->connection->nativeConnection();
+        self::assertInstanceOf(\PDO::class, $native);
+        $this->connection->executeStatement("CREATE TABLE kc_types (id INT NOT NULL, v VARCHAR(30) DEFAULT {$native->quote($text)})");
+        $this->connection->insert('kc_types', ['id' => 1]);
+
+        self::assertSame($text, $this->connection->executeQuery('SELECT v FROM kc_types')->fetchOne());
+        self::assertSame($text, $this->inspector()->listTableColumns('kc_types')[1]->default);
+    }
+
     #[Test]
     public function anAliasNamesTheTableOfAnUpdate(): void
     {

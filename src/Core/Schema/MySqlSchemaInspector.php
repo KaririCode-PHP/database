@@ -17,9 +17,9 @@ use KaririCode\Database\ValueObject\ResultRow;
 
 /**
  * Reads tables, columns, indexes and foreign keys of a MySQL or MariaDB
- * database from information_schema. MariaDB 10.2.7+ quotes literal
- * defaults and reports a missing default as NULL text; both come back as
- * MySQL reports them, so a default reads the same on either server.
+ * database from information_schema. MariaDB 10.2.7+ quotes and escapes
+ * literal defaults and reports a missing default as NULL text; both come
+ * back as MySQL reports them, so a default reads the same on either server.
  *
  * Preconditions: $schema is a database name and defaults to DATABASE();
  * the user needs to see the tables in information_schema.
@@ -54,6 +54,9 @@ use KaririCode\Database\ValueObject\ResultRow;
  */
 final class MySqlSchemaInspector implements SchemaInspector
 {
+    /** How MariaDB writes a literal in its catalog, whatever the sql_mode; it escapes no other character. */
+    private const array LITERAL_ESCAPES = ['\\\\' => '\\', '\\0' => "\0", '\\n' => "\n", '\\r' => "\r", "''" => "'"];
+
     public function __construct(
         private readonly Connection $connection,
     ) {}
@@ -211,7 +214,7 @@ final class MySqlSchemaInspector implements SchemaInspector
             return null;
         }
 
-        return preg_match("/\\A'(.*)'\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
+        return preg_match("/\\A'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/s", $default, $literal) === 1 ? strtr($literal[1], self::LITERAL_ESCAPES) : $default;
     }
 
     /** Every supported MariaDB version (10.4+) quotes the defaults; MySQL never does. */
