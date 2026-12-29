@@ -193,6 +193,16 @@ final class ErrorConversionTest extends TestCase
         self::assertConverted(6039, static fn() => (new PdoConnection($pdo, new SqliteExceptionConverter()))->{$call}());
     }
 
+    #[Test]
+    #[Group('fail-closed')]
+    public function anIdThatPdoAnswersWithFalseIsNoId(): void
+    {
+        $pdo = $this->createMock(\PDO::class);
+        $pdo->method('lastInsertId')->willReturn(false);
+
+        self::assertConverted(6039, static fn(): string => (new PdoConnection($pdo, new SqliteExceptionConverter()))->lastInsertId());
+    }
+
     private static function assertConverted(int $code, \Closure $operation): void
     {
         try {

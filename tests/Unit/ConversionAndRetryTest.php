@@ -189,6 +189,28 @@ final class ConversionAndRetryTest extends TestCase
         self::assertSame(6039, $converted->getCode());
     }
 
+    /** @return iterable<string, array{AbstractExceptionConverter, string|int, int}> the converter, the SQLSTATE on the exception and the code */
+    public static function errorsWithoutTheirDetails(): iterable
+    {
+        foreach (['MySQL' => new MySqlExceptionConverter(), 'PostgreSQL' => new PostgreSqlExceptionConverter(), 'SQLite' => new SqliteExceptionConverter()] as $server => $converter) {
+            yield "{$server}: a syntax error" => [$converter, '42000', 6030];
+            yield "{$server}: an unclassified error" => [$converter, 'HY000', 6039];
+            yield "{$server}: no SQLSTATE at all" => [$converter, 0, 6039];
+        }
+    }
+
+    /** PDO raises errors of its own, such as "There is no active transaction", without errorInfo and with the code 0. */
+    #[DataProvider('errorsWithoutTheirDetails')]
+    #[Test]
+    public function withoutTheDetailsOfTheDriverTheSqlStateDecides(AbstractExceptionConverter $converter, string|int $sqlState, int $code): void
+    {
+        $exception = new \PDOException('fixture');
+        (new \ReflectionProperty(\Exception::class, 'code'))->setValue($exception, $sqlState);
+        $converted = $converter->convert($exception);
+
+        self::assertSame([$code, $exception], [$converted->getCode(), $converted->getPrevious()]);
+    }
+
     /** Drivers may refine the SQLSTATE step; the base class must call the override. */
     #[Test]
     public function ASubclassCanRefineTheSqlStateStep(): void
