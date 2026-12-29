@@ -484,6 +484,8 @@ Without them those tests are skipped.
 **Queries and results**
 
 - Rows hold what the driver returns; the type converters run only when you call them ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- An associative row has one value for each column name, so give two columns with the same name an alias each. A cached result holds associative rows only: there `fetchOne()` and `fetchNumeric()` lose the first of the two as well ([SPEC-001 §2.2](docs/spec/SPEC-001-database-abstraction-layer.md#22-types-without-a-contract)).
+- `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` replace a column name that is a whole number, such as `2024`, by a count from 0.
 - A value without a type is bound as text, so `false` becomes an empty string. Give `ParameterType::BOOLEAN->value` in the types ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - A float is sent with all its digits, so `0.1 + 0.2` is `0.30000000000000004` and equals no `DECIMAL` of 0.30. Give an amount as text, or round it first ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - Reading one row at a time saves PHP arrays, not the driver's memory: it still keeps the whole result ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
@@ -493,7 +495,7 @@ Without them those tests are skipped.
 - A bulk insert may be several statements: run it in a transaction, or those before a failed one stay. It quotes the table as one name, so `schema.table` does not work there ([ADR-012](docs/adr/ADR-012-bulk-insert.md)).
 - A write does not clear the result cache: delete the entry after the commit, or accept rows as old as its `ttl` ([ADR-010](docs/adr/ADR-010-result-cache.md)).
 - While a transaction is open, `executeCacheQuery()` stores nothing, because its rows may be undone. It still reads an entry that is there, so use `executeQuery()` for rows that the transaction has changed ([ADR-010](docs/adr/ADR-010-result-cache.md)).
-- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
+- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)). It does not say that an index has a condition, such as `WHERE deleted_at IS NULL`, so a unique one looks unique for the whole table. On SQLite it leaves out generated columns, and it gives the index of a `UNIQUE` constraint as the primary key.
 
 **Tested servers**
 

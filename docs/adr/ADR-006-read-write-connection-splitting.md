@@ -47,7 +47,7 @@ Until the caller has ended each boundary of such a transaction, reads stay on th
 
 ## Amendment — 2026-12-29: a write through the query builder
 
-`createQueryBuilder()` gives a builder whose `executeStatement()` runs through this connection, so it counts as a write and starts the sticky mode. Its reads go to the primary, as before, and start nothing. Until 5.1.1 the builder was that of the primary: this connection did not see its writes, and a replica could answer the next read without them. A primary that is no `DefaultConnection` still gives the builder that it makes, and those writes are not seen.
+`createQueryBuilder()` gives a builder whose `executeStatement()` runs through this connection, so it counts as a write and starts the sticky mode. Its reads go to the primary, as before, and start nothing. Until 5.1.1 the builder was that of the primary: this connection did not see its writes, and a replica could answer the next read without them. A primary that is no `DefaultConnection` still gives the builder that it makes, and those writes are not seen. Nor is it seen that the server ended a transaction of such a primary, so with `sticky: false` a replica answers a read then.
 
 ## Erratum — 2026-12-29: the choice of a replica has no strategy to configure
 

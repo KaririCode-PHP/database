@@ -36,9 +36,10 @@ These results change without an exception:
   open an entry is read, but none is stored.
 - **Reading a cached result:** `iterate*()`, `fetchAllKeyValue()` and
   `fetchAllAssociativeIndexed()` read each row once, from the current row on, as without a
-  cache. They gave every row each time: code that reads one result twice has to keep the
-  rows of `fetchAllAssociative()` and use those. A float that is a key in
-  `iterateKeyValue()` comes as text.
+  cache. They gave every row each time, so a second loop over one result now gets nothing,
+  without an error: keep the rows of `fetchAllAssociative()` and use those. A float or a
+  boolean that is a key in `iterateKeyValue()` comes as text, `true` as `'1'` and `false`
+  as `'0'`.
 - **Counts on MySQL and MariaDB:** in a transaction, `ROW_COUNT()`, `FOUND_ROWS()` and
   `SHOW WARNINGS` no longer describe a `CALL`, several statements in one or an unbuffered
   result. Read them inside the procedure, or buffer the result.
@@ -205,7 +206,7 @@ These exceptions are new:
 - A cached result has one cursor, as the result of a query has. Since 4.4.0 `iterate*()`,
   `fetchAllKeyValue()` and `fetchAllAssociativeIndexed()` started again at the first row,
   so a cache could make a loop see a row twice. `iterateKeyValue()` gives the keys that it
-  gives without a cache: a float as text, and a NULL is refused (6120).
+  gives without a cache: a float or a boolean as text, and a NULL is refused (6120).
 - An alias in `update()` and `delete()` of the query builder works on SQLite, which
   refused the statement since 4.4.0: it wants an `AS` there. MySQL before 8.0.16 and
   MariaDB before 11.6 have no alias in a `DELETE` of one table and still refuse it.
