@@ -58,4 +58,17 @@ final class MySqlSchemaInspectorTest extends TestCase
 
         self::assertSame(['state' => $default], array_column($columns, 'default', 'name'));
     }
+
+    /** MySQL 8 answers NULL for a part that is an expression; MariaDB has no such index. */
+    #[Test]
+    public function anExpressionKeepsItsPlaceInAnIndex(): void
+    {
+        $part = static fn(?string $column): array => ['INDEX_NAME' => 'orders_email', 'COLUMN_NAME' => $column, 'NON_UNIQUE' => 0];
+        $answer = new CachedResult([$part('tenant'), $part(null), $part('id')]);
+        $connection = new DefaultConnection(new ScriptedSession(result: $answer), new MySqlPlatform(new PlatformVersion('mysql', 8, 4)));
+
+        [$index] = (new MySqlSchemaInspector($connection))->listTableIndexes('orders', 'shop');
+
+        self::assertSame([['tenant', '', 'id'], true], [$index->columns, $index->unique]);
+    }
 }

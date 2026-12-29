@@ -10,7 +10,9 @@ namespace KaririCode\Database\ValueObject;
  *
  * Preconditions: a primary key is also unique. SQLite reports the index
  * behind a PRIMARY KEY or UNIQUE constraint (sqlite_autoindex_*) as
- * primary.
+ * primary. A part of an index that is an expression, such as lower(email),
+ * has no column name: columns holds an empty string in its place. The
+ * columns that PostgreSQL only stores with an index (INCLUDE) are left out.
  *
  * Thread-safety: immutable.
  *

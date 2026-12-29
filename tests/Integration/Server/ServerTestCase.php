@@ -575,6 +575,15 @@ abstract class ServerTestCase extends TestCase
         $this->assertExplicitSchemaIsRead($inspector);
     }
 
+    #[Test]
+    public function anIndexNamesItsColumnsInItsOwnOrder(): void
+    {
+        $this->connection->executeStatement('CREATE TABLE kc_types (id INT NOT NULL, customer_id INT NOT NULL, state VARCHAR(10) NOT NULL, PRIMARY KEY (state, id))');
+        $this->connection->executeStatement('CREATE INDEX kc_open_orders ON kc_types (state, customer_id, id)');
+
+        self::assertSame(['kc_open_orders' => ['state', 'customer_id', 'id'], 'primary' => ['state', 'id']], $this->indexColumns('kc_types'));
+    }
+
     #[DataProvider('builtInTypeSamples')]
     #[Test]
     public function builtInTypeRoundTrips(string $type, mixed $value): void
@@ -647,6 +656,18 @@ abstract class ServerTestCase extends TestCase
         $this->connection->executeStatement(
             'CREATE TABLE kc_child (' . $this->autoIncrementKey() . ', parent_id INT NOT NULL, CONSTRAINT kc_child_fk FOREIGN KEY (parent_id) REFERENCES kc_parent (id) ON DELETE CASCADE)',
         );
+    }
+
+    /** @return array<string, array<int, string>> the columns of each index by its name, which the servers choose for a primary key */
+    protected function indexColumns(string $table): array
+    {
+        $columns = [];
+        foreach ($this->inspector()->listTableIndexes($table) as $index) {
+            $columns[$index->primary ? 'primary' : $index->name] = $index->columns;
+        }
+        ksort($columns);
+
+        return $columns;
     }
 
     /** @param array<int, mixed> $driverOptions */

@@ -109,15 +109,18 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
     {
         $schemaName = $this->schemaName($schema);
         $result = $this->connection->executeQuery(
-            "SELECT i.relname AS index_name, a.attname AS column_name,
+            // indkey holds the parts in the order of the index: 0 for an expression, which has no
+            // row in pg_attribute, and after the first indnkeyatts the columns of INCLUDE.
+            'SELECT i.relname AS index_name, a.attname AS column_name,
                     ix.indisunique AS is_unique, ix.indisprimary AS is_primary
              FROM pg_index ix
              JOIN pg_class t ON t.oid = ix.indrelid
              JOIN pg_class i ON i.oid = ix.indexrelid
              JOIN pg_namespace n ON n.oid = t.relnamespace
-             JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
-             WHERE n.nspname = ? AND t.relname = ?
-             ORDER BY i.relname, a.attnum",
+             CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS part (attnum, place)
+             LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = part.attnum
+             WHERE n.nspname = ? AND t.relname = ? AND part.place <= ix.indnkeyatts
+             ORDER BY i.relname, part.place',
             [$schemaName, $table],
         );
 

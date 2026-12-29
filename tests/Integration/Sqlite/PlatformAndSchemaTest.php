@@ -317,6 +317,21 @@ final class PlatformAndSchemaTest extends TestCase
     }
 
     #[Test]
+    public function anIndexNamesItsColumnsInItsOwnOrderAndKeepsThePlaceOfAnExpression(): void
+    {
+        $connection = Sqlite::connection();
+        $connection->executeStatement('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, tenant INTEGER, UNIQUE (tenant, id))');
+        $connection->executeStatement('CREATE INDEX users_mixed ON users (tenant, lower(email), id)');
+        $connection->executeStatement('CREATE INDEX users_expression ON users (lower(email))');
+
+        $indexes = self::byName((new SqliteSchemaInspector($connection))->listTableIndexes('users'));
+
+        self::assertSame(['tenant', '', 'id'], $indexes['users_mixed']->columns);
+        self::assertSame([''], $indexes['users_expression']->columns);
+        self::assertSame(['tenant', 'id'], $indexes['sqlite_autoindex_users_1']->columns);
+    }
+
+    #[Test]
     public function defaultsComeBackAsTheirValues(): void
     {
         $connection = Sqlite::connection();

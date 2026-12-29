@@ -35,6 +35,11 @@ These results change without an exception:
 - **Read/write splitting:** a write through the query builder keeps the reads after it on
   the primary, as `executeStatement()` does. In a worker that keeps the connection, call
   `ensureConnectedToReplica()` between two requests, or its reads stay there.
+- **Schema inspector on PostgreSQL:** the columns of an index come in the order of the
+  index, no longer in that of the table, and without those of `INCLUDE`. An expression
+  such as `lower(email)` is an empty string in its place, as on MySQL and SQLite, and an
+  index on an expression alone is in the list too. Do not rebuild such an index from its
+  columns: they do not describe it.
 
 These connections no longer open:
 
@@ -165,6 +170,10 @@ These exceptions are new:
 - A write through the query builder of a `ReadWriteConnection` counts as a write. Since
   4.4.0 a replica could answer the next read without it
   ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
+- `PostgreSqlSchemaInspector::listTableIndexes()` gives the columns in the order of the
+  index. Since 4.4.0 they came in the order of the table, so an index on `(state, id)` read
+  as `(id, state)`, a column of `INCLUDE` looked like a part of the key, and an index on an
+  expression alone was missing.
 
 ### Documentation
 

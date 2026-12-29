@@ -54,6 +54,17 @@ final class PostgreSqlServerTest extends ServerTestCase
     }
 
     #[Test]
+    public function anIndexLeavesOutWhatItOnlyStoresAndKeepsThePlaceOfAnExpression(): void
+    {
+        $this->connection->executeStatement('CREATE TABLE kc_types (id INT NOT NULL, email TEXT NOT NULL, tenant INT NOT NULL)');
+        $this->connection->executeStatement('CREATE UNIQUE INDEX kc_covering ON kc_types (tenant) INCLUDE (email, id)');
+        $this->connection->executeStatement('CREATE INDEX kc_expression ON kc_types (lower(email))');
+        $this->connection->executeStatement('CREATE UNIQUE INDEX kc_mixed ON kc_types (tenant, lower(email), id) INCLUDE (email)');
+
+        self::assertSame(['kc_covering' => ['tenant'], 'kc_expression' => [''], 'kc_mixed' => ['tenant', '', 'id']], $this->indexColumns('kc_types'));
+    }
+
+    #[Test]
     #[TestWith([63, 'x'])]
     #[TestWith([31, 'é'], 'characters of two bytes')]
     public function aTenantWithTheLongestNameGetsItsSchema(int $times, string $character): void
