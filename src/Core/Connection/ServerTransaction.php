@@ -47,8 +47,16 @@ final readonly class ServerTransaction
     /** MySQL rolls back the whole transaction on a deadlock, and on a lock timeout when it is configured to. */
     private const array MYSQL_ROLLBACKS = [self::DEADLOCK, 6036];
 
-    /** The statements of MySQL that end with their first result. Another one, such as CALL, or two of them may go on after it. */
-    private const string ONE_RESULT = '/\A[\s(]*+(?:SELECT|WITH|VALUES|TABLE|SHOW|INSERT|REPLACE|UPDATE|DELETE)\b[^;]*+;?\s*+\z/i';
+    /**
+     * The statements of MySQL that end with their first result, also after a comment and with a ";" between quotes or in
+     * a comment. Another one, such as CALL, or two of them may go on after it. A backslash between quotes counts as
+     * another one: what it means depends on the sql_mode.
+     */
+    private const string ONE_RESULT = <<<'REGEX'
+        ~\A(?:[\s(]|(?<comment>/\*(?!M?!).*?\*/|(?:\#|--(?=\s))[^\n]*+))*+
+        (?:SELECT|WITH|VALUES|TABLE|SHOW|EXPLAIN|INSERT|REPLACE|UPDATE|DELETE|LOAD)\b
+        (?:[^;]*+|(?:(?&comment)|[^;'"`\#/-]++|/(?!\*)|-(?!-)|'[^'\\]*+'|"[^"\\]*+"|`[^`]*+`)*+);?\s*+\z~isx
+        REGEX;
 
     public function __construct(
         private DriverConnection $driverConnection,

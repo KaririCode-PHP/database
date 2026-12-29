@@ -132,10 +132,26 @@ final class ServerTransactionTest extends TestCase
         yield 'in lower case, over several lines' => ["\n    (select 1)\n    union (select 2) ;\n", true, false];
         yield 'with a common table expression' => ['WITH recent AS (SELECT 1) SELECT * FROM recent', true, false];
         yield 'rows of an INSERT' => ['INSERT INTO orders (id) VALUES (1) RETURNING id', true, false];
+        yield 'rows from a file' => ["LOAD DATA LOCAL INFILE 'orders.csv' INTO TABLE orders SET state = ?", true, false];
+        yield 'the plan of a query' => ['EXPLAIN SELECT id FROM orders', true, false];
+        yield 'after a comment' => ["/* page 2; id's */ SELECT SQL_CALC_FOUND_ROWS id FROM orders LIMIT 10", true, false];
+        yield 'after comments to the end of a line' => ["-- page 2;\n# don't cache\n  UPDATE orders SET state = 1", true, false];
+        yield 'with a semicolon between quotes' => ["SELECT `a;b` FROM orders WHERE note = 'x;y' OR note = \"it's; z\"", true, false];
+        yield 'with a quote in a comment' => ["SELECT id /* don't */ FROM orders", true, false];
+        yield 'with a semicolon in a comment' => ["SELECT 'x;y', 6 / 2 - 1 /* don't; */ FROM orders -- page 2;", true, false];
         yield 'the rows are still on the server' => ['SELECT id FROM orders', false, true];
         yield 'a procedure goes on after its first result' => ['CALL close_the_day()', true, true];
         yield 'so does a block of MariaDB' => ['BEGIN NOT ATOMIC SELECT 1; DELETE FROM orders; END', true, true];
         yield 'two statements' => ['SELECT 1; DELETE FROM orders', true, true];
+        yield 'two statements after a comment' => ["/* night */ SELECT ';'; DELETE FROM orders", true, true];
+        yield 'two statements after a quote in a comment' => ["SELECT 1 /* it's */; CALL close_the_day('now') -- '", true, true];
+        yield 'two statements after a quote in a comment of one line' => ["SELECT 1 -- it's\n; CALL close_the_day('now') -- '", true, true];
+        yield 'a second one in a comment that MySQL runs' => ["SELECT ';' /*!80000 ; CALL close_the_day() */", true, true];
+        yield 'a procedure after a comment' => ['/* night */ CALL close_the_day()', true, true];
+        yield 'a procedure after an empty comment' => ["--\nCALL total(\n(SELECT 1))", true, true];
+        yield 'a procedure in a comment that MySQL runs' => ['/*!80000 CALL close_the_day() */', true, true];
+        yield 'one that MariaDB runs' => ['/*M! CALL close_the_day() */', true, true];
+        yield 'quotes that depend on the sql_mode' => ["SELECT '\\'; CALL close_the_day(); -- '", true, true];
     }
 
     /** PDO drops a failure that comes after the last row somebody read, so the server is asked before anything follows. */
