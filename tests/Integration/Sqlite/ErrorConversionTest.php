@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -191,6 +192,42 @@ final class ErrorConversionTest extends TestCase
         $pdo->method($call)->willReturn(false);
 
         self::assertConverted(6039, static fn() => (new PdoConnection($pdo, new SqliteExceptionConverter()))->{$call}());
+    }
+
+    /** fetchAll() may give the rows before the error and throw nothing; a driver that knows no more than the SQLSTATE gives no text. */
+    #[TestWith(['malformed JSON'])]
+    #[TestWith([null])]
+    #[Test]
+    #[Group('fail-closed')]
+    public function theRowsBeforeAnErrorAreNoResult(?string $text): void
+    {
+        $statement = new class ($text) extends \PDOStatement {
+            public string $queryString = 'SELECT id FROM orders';
+
+            public function __construct(private readonly ?string $text) {}
+
+            /** @return list<array{id: int}> */
+            #[\Override]
+            public function fetchAll(int $mode = \PDO::FETCH_DEFAULT, mixed ...$args): array
+            {
+                return [['id' => 1]];
+            }
+
+            /** @return array{string, null, ?string} */
+            #[\Override]
+            public function errorInfo(): array
+            {
+                return ['HY000', null, $this->text];
+            }
+        };
+
+        try {
+            $rows = (new PdoResult($statement, new SqliteExceptionConverter()))->fetchAllAssociative();
+            self::fail(count($rows) . ' row passed as all of them');
+        } catch (QueryException $e) {
+            self::assertSame(6039, $e->getCode());
+            self::assertStringContainsString($text ?? 'HY000', $e->getPrevious()?->getMessage() ?? '', 'the cause says what the driver knows');
+        }
     }
 
     #[Test]
