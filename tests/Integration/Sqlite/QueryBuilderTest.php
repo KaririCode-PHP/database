@@ -49,6 +49,15 @@ final class QueryBuilderTest extends TestCase
     }
 
     #[Test]
+    public function addUnionGivesItsRowsWithThoseOfTheSelect(): void
+    {
+        $query = $this->c->createQueryBuilder();
+        $query->select('id')->from('t')->where('id > ' . $query->createNamedParameter(1))->addUnion('SELECT 7')->addUnion('SELECT 3')->orderBy('id', 'DESC');
+
+        self::assertSame([7, 3, 2], $query->executeQuery()->fetchFirstColumn());
+    }
+
+    #[Test]
     public function recursiveCte(): void
     {
         $qb = $this->c->createQueryBuilder()->with('nums', 'SELECT 1 AS n UNION ALL SELECT n + 1 FROM nums WHERE n < 5', true)->select('n')->from('nums');
@@ -61,6 +70,7 @@ final class QueryBuilderTest extends TestCase
         yield 'with()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->with('found', $inner)->select('name')->from('found')];
         yield 'union()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->union($inner)];
         yield 'addUnion()' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->union("SELECT name FROM t WHERE name = 'b'")->addUnion($inner)];
+        yield 'addUnion() alone' => [static fn(QueryBuilder $outer, QueryBuilder $inner): mixed => $outer->addUnion($inner)];
     }
 
     /** Another builder gives its SQL only, so its parameters are created on the one that runs. */

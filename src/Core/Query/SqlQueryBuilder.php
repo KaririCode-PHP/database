@@ -105,8 +105,11 @@ final class SqlQueryBuilder implements QueryBuilder
     /** @var array<int|string, int> */
     private array $parameterTypes = [];
 
-    /** @var array<int, array{query: string, type: UnionType}> */
+    /** @var array<int, array{query: string, type: UnionType}> the queries of a union that union() began */
     private array $unions = [];
+
+    /** @var array<int, array{query: string, type: UnionType}> those that addUnion() adds to the SELECT of the builder */
+    private array $addedUnions = [];
 
     /** @var array<int, array{name: string, query: string, recursive: bool}> */
     private array $ctes = [];
@@ -361,8 +364,13 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function addUnion(string|QueryBuilder $query, UnionType $type = UnionType::Distinct): static
     {
-        $sql = $query instanceof QueryBuilder ? $query->sql() : $query;
-        $this->unions[] = ['query' => $sql, 'type' => $type];
+        $added = ['query' => $query instanceof QueryBuilder ? $query->sql() : $query, 'type' => $type];
+
+        if ($this->type === 'UNION') {
+            $this->unions[] = $added;
+        } else {
+            $this->addedUnions[] = $added;
+        }
 
         return $this;
     }
@@ -465,15 +473,21 @@ final class SqlQueryBuilder implements QueryBuilder
         $platform = $this->connection->platform;
         $columns = implode(', ', $this->selectColumns);
         $distinct = $this->isDistinct ? 'DISTINCT ' : '';
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
+        $from = match (true) {
+            $this->tableAlias !== null => " FROM {$this->table} {$this->tableAlias}",
+            $this->table !== '' => " FROM {$this->table}",
+            default => '',
+        };
 
-        $sql = "SELECT {$distinct}{$columns} FROM {$table}";
+        $sql = "SELECT {$distinct}{$columns}{$from}";
         $sql .= $this->buildJoins();
         $sql .= $this->buildWhere();
         $sql .= $this->buildGroupBy();
         $sql .= $this->buildHaving();
+        if ($this->addedUnions !== []) {
+            // A builder without select() and from() has no SELECT of its own: the first added query begins the union.
+            $sql = self::unionOf($this->selectColumns === [] && $this->table === '' ? '' : $sql, $this->addedUnions);
+        }
         $sql .= $this->buildOrderBy();
 
         return $platform->getLimitSql(query: $sql, limit: $this->maxResults, offset: $this->firstResult ?: null);
@@ -481,23 +495,29 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildUnion(): string
     {
-        $parts = [];
-
-        foreach ($this->unions as $i => $union) {
-            if ($i > 0) {
-                $keyword = $union['type'] === UnionType::All ? 'UNION ALL' : 'UNION';
-                $parts[] = $keyword;
-            }
-
-            $parts[] = $union['query'];
-        }
-
-        $sql = implode(' ', $parts);
+        $sql = self::unionOf('', $this->unions);
         $sql .= $this->buildOrderBy();
 
         $platform = $this->connection->platform;
 
         return $platform->getLimitSql(query: $sql, limit: $this->maxResults, offset: $this->firstResult ?: null);
+    }
+
+    /**
+     * @param string $sql the query before the others, or '' when the first of them begins
+     * @param array<int, array{query: string, type: UnionType}> $others
+     */
+    private static function unionOf(string $sql, array $others): string
+    {
+        foreach ($others as $other) {
+            if ($sql !== '') {
+                $sql .= $other['type'] === UnionType::All ? ' UNION ALL ' : ' UNION ';
+            }
+
+            $sql .= $other['query'];
+        }
+
+        return $sql;
     }
 
     private function prependCte(string $sql): string

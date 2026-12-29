@@ -14,8 +14,10 @@ These results change without an exception:
 
 - **Query builder:** beside other conditions, one with an `OR` of its own applies as a
   whole, so such a query may give fewer rows and change fewer. One that needs the wider
-  meaning says it with `orWhere()`. The SQL of an update or a delete with an alias has an
-  `AS`, which only code that compares the text will see.
+  meaning says it with `orWhere()`. After `select()`, `addUnion()` gives the rows of its
+  query too, without `union()` before it: remove such a call if you want those of the
+  `SELECT` only. The SQL of an update or a delete with an alias has an `AS`, which only code
+  that compares the text will see.
 - **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
   most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
   `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
@@ -197,6 +199,10 @@ These exceptions are new:
 - An alias in `update()` and `delete()` of the query builder works on SQLite, which
   refused the statement since 4.4.0: it wants an `AS` there. MySQL before 8.0.16 and
   MariaDB before 11.6 have no alias in a `DELETE` of one table and still refuse it.
+- `addUnion()` of the query builder adds to the `SELECT` of the builder, or begins the union
+  when there is none. Since 4.4.0 it did nothing without `union()`, and without `select()`
+  the query was no SQL at all. A `select('1')` without `from()` runs as well: its `FROM` had
+  no table.
 - `SqliteSchemaInspector` gives a foreign key that names no column the columns of the
   primary key that it refers to, in their order; since 4.4.0 they were empty strings. A
   table such as `sqlitebrowser` is in the list: only names that begin with `sqlite_` belong

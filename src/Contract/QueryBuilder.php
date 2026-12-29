@@ -26,6 +26,11 @@ use KaririCode\Database\Enum\UnionType;
  * applies as a whole: one with an OR, XOR or || of its own gets parentheses
  * beside others. having() and andHaving() work the same way.
  *
+ * Unions: union() begins one with the query that it gets, whatever select()
+ * said, and addUnion() adds a query to it. Without union() it adds to the
+ * SELECT of this builder, or begins the union when there is none. The order
+ * and the limit are those of the whole union.
+ *
  * Thread-safety: mutable; one per statement.
  *
  * Side effects: executeQuery() and executeStatement() run SQL; the other

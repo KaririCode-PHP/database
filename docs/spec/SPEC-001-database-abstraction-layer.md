@@ -44,7 +44,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `rowCount(): int`, `columnCount(): int`, `free(): void`
 
 **QueryBuilder** — each method that adds a clause returns `static`:
-- `select(string ...$columns)`, `distinct(bool $flag = true)`, `from(string $table, ?string $alias = null)`
+- `select(string ...$columns)`, `distinct(bool $flag = true)`, `from(string $table, ?string $alias = null)`; a `SELECT` without `from()` has no `FROM`
 - `insert(string $table)`, `values(array $values)`, `bulkValues(array $rows)`
 - `update(string $table, ?string $alias = null)`, `set(string $column, string $value)`, where `$value` is SQL
 - `delete(string $table, ?string $alias = null)`; an alias needs MySQL 8.0.16 or MariaDB 11.6, and an older server refuses the statement (6030)
@@ -53,7 +53,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `groupBy(string ...$columns)`, `addGroupBy(string ...$columns)`, `having(string $predicate)`, `andHaving(string $predicate)`
 - `orderBy(string $column, string $direction = 'ASC')`, `addOrderBy(string $column, string $direction = 'ASC')`
 - `setMaxResults(?int $limit)`, `setFirstResult(int $offset)`
-- `union(string|self $query)`, `addUnion(string|self $query, UnionType $type = UnionType::Distinct)`
+- `union(string|self $query)`, `addUnion(string|self $query, UnionType $type = UnionType::Distinct)`; without `union()`, the second adds to the `SELECT` of the builder, or begins the union when there is none
 - `with(string $name, string|self $query, bool $recursive = false)`
 - `setParameter(int|string $key, mixed $value, ?int $type = null)`
 - `createNamedParameter(mixed $value, ?int $type = null, ?string $placeHolder = null): string`

@@ -14,6 +14,7 @@ use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -88,6 +89,51 @@ final class QueryBuilderSqlTest extends TestCase
             ->sql();
 
         self::assertSame('SELECT 1 UNION ALL SELECT 2 UNION SELECT 3 LIMIT 5 OFFSET 1', $sql);
+    }
+
+    /** @return iterable<string, array{\Closure(SqlQueryBuilder): SqlQueryBuilder, string}> */
+    public static function unionsThatAddUnionBegins(): iterable
+    {
+        yield 'after the SELECT of the builder' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->select('id')->from('t', 'x')->where('x.id < 3')->addUnion('SELECT 9'),
+            'SELECT id FROM t x WHERE x.id < 3 UNION SELECT 9',
+        ];
+        yield 'before select() and from() are called' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->addUnion('SELECT 9', UnionType::All)->select('id')->from('t'),
+            'SELECT id FROM t UNION ALL SELECT 9',
+        ];
+        yield 'after a SELECT without a table' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->select('1 AS n')->addUnion('SELECT 2'),
+            'SELECT 1 AS n UNION SELECT 2',
+        ];
+        yield 'with nothing before it' => [static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->addUnion('SELECT 1', UnionType::All), 'SELECT 1'];
+        yield 'one after the other' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->addUnion('SELECT 1')->addUnion('SELECT 2', UnionType::All)->addUnion('SELECT 3'),
+            'SELECT 1 UNION ALL SELECT 2 UNION SELECT 3',
+        ];
+        yield 'sorted and cut after the last query' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->select('id')->from('t')->orderBy('id')->setMaxResults(2)->addUnion('SELECT 9'),
+            'SELECT id FROM t UNION SELECT 9 ORDER BY id ASC LIMIT 2',
+        ];
+        yield 'behind a common table expression' => [
+            static fn(SqlQueryBuilder $q): SqlQueryBuilder => $q->with('c', 'SELECT 1 AS n')->select('n')->from('c')->addUnion('SELECT 2'),
+            'WITH c AS (SELECT 1 AS n) SELECT n FROM c UNION SELECT 2',
+        ];
+    }
+
+    /** @param \Closure(SqlQueryBuilder): SqlQueryBuilder $build */
+    #[DataProvider('unionsThatAddUnionBegins')]
+    #[Test]
+    public function addUnionNeedsNoUnionBeforeIt(\Closure $build, string $sql): void
+    {
+        self::assertSame($sql, $build($this->builder())->sql());
+    }
+
+    #[Test]
+    public function unionAndSelectEachBeginAQueryOfTheirOwn(): void
+    {
+        self::assertSame('SELECT 1 UNION SELECT 2', $this->builder()->select('id')->from('t')->union('SELECT 1')->addUnion('SELECT 2')->sql());
+        self::assertSame('SELECT id FROM t', $this->builder()->union('SELECT 1')->addUnion('SELECT 2')->select('id')->from('t')->sql());
     }
 
     /** A union is sorted and cut as a whole, after its last query. */
