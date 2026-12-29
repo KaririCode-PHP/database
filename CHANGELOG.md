@@ -50,7 +50,7 @@ These results change without an exception:
   `REFERENCES parent`, has the columns of the primary key of that table, and none when it
   has no primary key. It had an empty string for each column: remove code that filled them
   in. The list of tables also has those such as `sqlitebrowser`, whose names only begin
-  like the ones of SQLite.
+  like the ones of SQLite, and a default such as `('a' || 'b')` keeps its outer quotes.
 - **Schema inspector on MariaDB:** the default of a column with a backslash, a line break
   or a NUL byte is the text that an `INSERT` stores, as on MySQL. It had the escapes of
   the catalog, `C:\\temp` for `C:\temp`: remove code that undid them.
@@ -200,7 +200,8 @@ These exceptions are new:
 - `SqliteSchemaInspector` gives a foreign key that names no column the columns of the
   primary key that it refers to, in their order; since 4.4.0 they were empty strings. A
   table such as `sqlitebrowser` is in the list: only names that begin with `sqlite_` belong
-  to SQLite.
+  to SQLite. A default that is an expression between two texts, `'a' || 'b'`, stays as it
+  is written; it was read as one text, `a' || 'b`.
 - `MySqlSchemaInspector` reads the escapes in which MariaDB writes the default of a column.
   Since 4.4.0 a backslash came twice, and a line break as `\n`.
 

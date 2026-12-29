@@ -375,14 +375,14 @@ final class PlatformAndSchemaTest extends TestCase
     public function defaultsComeBackAsTheirValues(): void
     {
         $connection = Sqlite::connection();
-        $connection->executeStatement("CREATE TABLE d (a TEXT DEFAULT 'open', b TEXT DEFAULT NULL, c INT DEFAULT 5, e TEXT DEFAULT 'it''s', f TEXT DEFAULT CURRENT_TIMESTAMP, g TEXT, h TEXT DEFAULT 'null')");
+        $connection->executeStatement("CREATE TABLE d (a TEXT DEFAULT 'open', b TEXT DEFAULT NULL, c INT DEFAULT 5, e TEXT DEFAULT 'it''s', f TEXT DEFAULT CURRENT_TIMESTAMP, g TEXT, h TEXT DEFAULT 'null', i TEXT DEFAULT ('a' || 'b'), j TEXT DEFAULT 'one\ntwo', k TEXT DEFAULT '''')");
 
         $defaults = [];
         foreach ((new SqliteSchemaInspector($connection))->listTableColumns('d') as $column) {
             $defaults[$column->name] = $column->default;
         }
 
-        self::assertSame(['a' => 'open', 'b' => null, 'c' => '5', 'e' => "it's", 'f' => 'CURRENT_TIMESTAMP', 'g' => null, 'h' => 'null'], $defaults);
+        self::assertSame(['a' => 'open', 'b' => null, 'c' => '5', 'e' => "it's", 'f' => 'CURRENT_TIMESTAMP', 'g' => null, 'h' => 'null', 'i' => "'a' || 'b'", 'j' => "one\ntwo", 'k' => "'"], $defaults);
     }
 
     private static function platform(int $major, int $minor): SqlitePlatform

@@ -170,7 +170,8 @@ final class SqliteSchemaInspector implements SchemaInspector
     /**
      * PRAGMA table_info gives the default as written in the DDL: 'open'
      * with its quotes, NULL for an explicit NULL default. The literal is
-     * returned bare, as MySQL reports it; expressions stay as written.
+     * returned bare, as MySQL reports it; expressions stay as written, also
+     * one between two literals, as in 'a' || 'b'.
      */
     private static function literalDefault(?string $default): ?string
     {
@@ -178,6 +179,6 @@ final class SqliteSchemaInspector implements SchemaInspector
             return null;
         }
 
-        return preg_match("/\\A'(.*)'\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
+        return preg_match("/\\A'((?:[^']++|'')*+)'\\z/", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
     }
 }
