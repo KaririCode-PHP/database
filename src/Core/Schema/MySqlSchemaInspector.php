@@ -214,7 +214,7 @@ final class MySqlSchemaInspector implements SchemaInspector
             return null;
         }
 
-        return preg_match("/\\A'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/s", $default, $literal) === 1 ? strtr($literal[1], self::LITERAL_ESCAPES) : $default;
+        return preg_match("/\\A'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/", $default, $literal) === 1 ? strtr($literal[1], self::LITERAL_ESCAPES) : $default;
     }
 
     /** Every supported MariaDB version (10.4+) quotes the defaults; MySQL never does. */
