@@ -19,6 +19,12 @@ These results change without an exception:
   most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
   `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
   The `decimal` and text types read a float with all its digits too.
+- **Dates, times and booleans:** `datetimetz` reads an instant that MySQL or MariaDB gives
+  with a fraction, as a `DATETIME(6)` column does, in UTC, in which the type writes it.
+  5.1.1 read it in the time zone of PHP: if your code corrects the hours, remove that, and
+  read a column that holds local time with `datetime`. A `time` with a fraction or an offset
+  falls on 1970-01-01, no longer on the current day. `26-11-27` is in 2026, no longer in the
+  year 26, and `boolean` reads `f`, `false`, `n`, `no` and `off` as false, no longer as true.
 - **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
   `CacheProfile::generateCacheKey()` alone is its key only when the profile names one, so
   the query of every other entry runs once more after the update. While a transaction is
@@ -77,7 +83,8 @@ These exceptions are new:
   range of PHP (6120): read it with the `bigint` type, which returns text. `float` refuses
   one beyond its range, `decimal` and `bigint` a text that is no number, an empty one too,
   and `boolean`, when it reads, a word that it does not know. `json` and `dateinterval`
-  throw `TypeConversionException` (6120) instead of an exception of PHP.
+  throw `TypeConversionException` (6120) instead of an exception of PHP, and so do the types
+  of dates for a text that 5.1.1 could not read either, such as `infinity` of PostgreSQL.
 
 ### Security
 
@@ -139,8 +146,9 @@ These exceptions are new:
 - A refused begin or savepoint leaves the level as it was, and a listener that throws
   neither leaves a transaction open nor rolls back the caller's.
 - A date of PostgreSQL before our era or after the year 9999 is read as written, a `time`
-  always falls on 1970-01-01, and an instant of MySQL, which has no offset, is in UTC in
-  every spelling. `26-11-27` is in 2026; it was in the year 26.
+  with a fraction or an offset falls on 1970-01-01 like any other, and an instant of MySQL,
+  which has no offset, is in UTC with a fraction too. `26-11-27` is in 2026; it was in the
+  year 26.
 - `boolean` reads `f` and `false` as false. The message of a refused value does not repeat
   it ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
 - A float keeps its digits, whatever `precision` and `serialize_precision` are in

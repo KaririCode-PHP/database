@@ -55,9 +55,11 @@ Two texts are refused with the first row although 5.1.1 read them right: `24:00:
 after a date, and an ordinal date such as `2026-331`. PHP gives them the warning that it
 gives 31 February, and none of the databases writes them.
 
-Other failures only change their class or code: `json` and `dateinterval` throw
-6120 in place of an exception of PHP, a wrong number of parameters is 6037, and a
-session that the server closed is 6011; the last two were 6039 (ADR-004).
+Other failures only change their class or code: `json`, `dateinterval` and, for a
+text that 5.1.1 could not read either, such as `infinity` of PostgreSQL, the types of
+dates throw 6120 in place of an exception of PHP; a wrong number of parameters is
+6037, and a session that the server closed is 6011. The last two were 6039, or 6010
+for a parameter that was missing on PostgreSQL (ADR-004).
 
 A later 5.x release refuses another input only for one of these two reasons, and
 adds its row here.
@@ -74,8 +76,10 @@ adds its row here.
 
 - An application that relied on one of these inputs gets an exception after a
   minor update. *Before you update* in the CHANGELOG says what to write instead.
-- Two corrections of this version refuse nothing: a condition of the query builder
-  applies as a whole (ADR-009), and a float keeps its digits (ADR-007).
+- Some corrections of this version refuse nothing and change a result: a condition of
+  the query builder applies as a whole (ADR-009), a float keeps its digits, and some
+  dates, times and booleans get the value that the column holds (ADR-007). *Before you
+  update* names them.
 
 ## References
 
