@@ -41,6 +41,7 @@ trait TypeRoundTrip
         yield 'dateinterval with a part back' => ['dateinterval', \DateInterval::createFromDateString('1 month -2 days')];
         yield 'dateinterval between a day and one before it' => ['dateinterval', (new \DateTimeImmutable('2026-11-27'))->diff(new \DateTimeImmutable('2026-10-25'))];
         yield 'json' => ['json', ['a' => 1, 'b' => [true, null, 'ç']]];
+        yield 'json with floats' => ['json', [1234567890123.45, 0.1 + 0.2, 19.9]];
         yield 'uuid' => ['uuid', '0190a5c4-7b7e-7cc1-9d3e-2f4b5a6c7d8e'];
         yield 'binary' => ['binary', "\x00\x01\xfe\xff"];
         yield 'blob' => ['blob', "\x00blob\xff" . str_repeat("\x7f", 300)];

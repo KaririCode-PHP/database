@@ -46,6 +46,6 @@ Rejected: NULL for a zero date, because a caller could not tell it from a missin
 
 ## Amendment — 2026-12-28: a float keeps its digits
 
-A float becomes the shortest text that gives the same float back, as `json_encode()` writes it by default: when it is bound as text, in the types that return text, as an array key and in the key of a cached result. A cast of PHP keeps the digits of the setting `precision`, 14 by default, so an amount of 15 digits lost the last one. PostgreSQL, MySQL, MariaDB and SQLite take this text in numeric and double columns, with the exponent of a very large or small number too.
+A float becomes the shortest text that gives the same float back, as `json_encode()` writes it by default: when it is bound as text, in the types that return text, in a document of `json`, as an array key and in the key of a cached result. A cast of PHP keeps the digits of the setting `precision`, 14 by default, so an amount of 15 digits lost the last one. `json_encode()` follows `serialize_precision`, so `json` sets it to -1 while it encodes, when it has another value. PostgreSQL, MySQL, MariaDB and SQLite take this text in numeric and double columns, with the exponent of a very large or small number too.
 
 Rejected: 17 digits for each float, because 19.9 would become 19.899999999999999; a fixed number of decimals, because small numbers would become zero; and the settings of PHP, because two processes would store two values.

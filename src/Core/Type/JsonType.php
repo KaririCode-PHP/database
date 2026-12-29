@@ -11,16 +11,20 @@ use KaririCode\Database\Exception\TypeConversionException;
 /**
  * Stores a JSON document: JSONB on PostgreSQL, JSON on MySQL, text on
  * SQLite. Values are encoded with JSON_THROW_ON_ERROR and unescaped
- * Unicode, and decoded into arrays.
+ * Unicode, and decoded into arrays. A float has the digits that give the
+ * same float back, whatever serialize_precision is set to.
  *
  * Preconditions: the value can be JSON-encoded; objects come back as
- * associative arrays, and PostgreSQL JSONB does not keep key order or
- * whitespace.
+ * associative arrays, and neither the JSONB of PostgreSQL nor the JSON of
+ * MySQL keeps key order or whitespace. A host that fixes
+ * serialize_precision, or that disables ini_set(), keeps the digits of its
+ * setting.
  *
  * Thread-safety: stateless.
  *
- * Side effects: none; an invalid document, or a value that JSON cannot
- * hold, is TypeConversionException (6120).
+ * Side effects: a serialize_precision other than -1 is -1 while a value is
+ * encoded. An invalid document, or a value that JSON cannot hold, is
+ * TypeConversionException (6120).
  *
  * Example:
  *
@@ -34,6 +38,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  */
 final readonly class JsonType implements TypeConverter
 {
+    private const int FLAGS = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE;
+
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
@@ -42,9 +48,26 @@ final readonly class JsonType implements TypeConverter
         }
 
         try {
-            return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            return self::encode($value);
         } catch (\JsonException) {
             throw TypeConversionException::conversionFailed(get_debug_type($value), 'json');
+        }
+    }
+
+    private static function encode(mixed $value): string
+    {
+        $precision = ini_get('serialize_precision');
+
+        if ($precision === '-1' || !function_exists('ini_set')) {
+            return json_encode($value, self::FLAGS);
+        }
+
+        ini_set('serialize_precision', '-1');
+
+        try {
+            return json_encode($value, self::FLAGS);
+        } finally {
+            ini_set('serialize_precision', $precision);
         }
     }
 

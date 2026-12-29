@@ -21,7 +21,9 @@ These results change without an exception:
 - **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
   most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
   `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
-  The `decimal` and text types read a float with all its digits too.
+  The `decimal` and text types read a float with all its digits too. If php.ini has a
+  `serialize_precision` other than -1, `json` writes its floats with other digits than
+  before, which only code that compares the text will see.
 - **Dates, times and booleans:** `datetimetz` reads an instant that MySQL or MariaDB gives
   with a fraction, as a `DATETIME(6)` column does, in UTC, in which the type writes it.
   5.1.1 read it in the time zone of PHP: if your code corrects the hours, remove that, and
@@ -184,6 +186,9 @@ These exceptions are new:
 - The `dateinterval` type reads every interval that it writes. Since 4.4.0 one with a
   negative part, such as `\DateInterval::createFromDateString('-1 day')`, was stored but
   could not be read back. The stored text was right, so those rows are read now.
+- The `json` type writes a float with the digits that it needs, whatever
+  `serialize_precision` is. Since 4.4.0 it followed that setting: 14 cut 1234567890123.45 to
+  1234567890123.4, and 17, which an old php.ini may have, made 19.9 a 19.899999999999999.
 - A statement given another number of parameters than it has placeholders is
   `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
 - An empty `database` on PostgreSQL opens the database named after the user.

@@ -22,6 +22,7 @@ use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Core\Type\TimeType;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -383,6 +384,59 @@ final class TypeConversionTest extends TestCase
     public function aBooleanIsReadFromItsNumberOrItsWord(mixed $value, bool $expected): void
     {
         self::assertSame($expected, self::read('boolean', $value));
+    }
+
+    /** json_encode() gives a float the digits of this setting: an old php.ini has 17 or 100, and 19.9 was 19.899999999999999 with it. */
+    #[TestWith(['-1'])]
+    #[TestWith(['5'])]
+    #[TestWith(['14'])]
+    #[TestWith(['17'])]
+    #[TestWith(['100'])]
+    #[Test]
+    public function aDocumentHasTheDigitsOfItsFloatsWhateverTheSetting(string $precision): void
+    {
+        $floats = ['amount' => 1234567890123.45, 'sum' => 0.1 + 0.2, 'rate' => 19.9, 'small' => -2.5e-7];
+
+        [$written, $setting] = PhpSettings::during(['serialize_precision' => $precision], static fn(): array => [
+            (new TypeRegistry())->get('json')->convertToDatabaseValue($floats, self::platform()),
+            ini_get('serialize_precision'),
+        ]);
+
+        self::assertSame('{"amount":1234567890123.45,"sum":0.30000000000000004,"rate":19.9,"small":-2.5e-7}', $written);
+        self::assertSame($floats, self::read('json', $written));
+        self::assertSame($precision, $setting, 'the application keeps its setting');
+    }
+
+    #[Test]
+    public function aRefusedDocumentLeavesTheSettingAsItWas(): void
+    {
+        $setting = PhpSettings::during(['serialize_precision' => '14'], static function (): string|false {
+            try {
+                (new TypeRegistry())->get('json')->convertToDatabaseValue(['end' => INF], self::platform());
+                self::fail('the document was written');
+            } catch (TypeConversionException $e) {
+                self::assertSame(6120, $e->getCode());
+            }
+
+            return ini_get('serialize_precision');
+        });
+
+        self::assertSame('14', $setting);
+    }
+
+    /** Such a host keeps the digits of its setting, but it can write. */
+    #[Test]
+    public function aDocumentIsWrittenOnAHostWithoutIniSet(): void
+    {
+        $process = proc_open(
+            command: [PHP_BINARY, '-d', 'serialize_precision=14', '-d', 'disable_functions=ini_set', dirname(__DIR__) . '/Fixture/write-json.php'],
+            descriptor_spec: [1 => ['pipe', 'w']],
+            pipes: $pipes,
+        );
+        self::assertIsResource($process);
+        $written = stream_get_contents($pipes[1]);
+
+        self::assertSame([0, '{"amount":1234567890123.4}'], [proc_close($process), $written]);
     }
 
     /** The type does not check it: PostgreSQL does, and elsewhere the column holds any text. */
