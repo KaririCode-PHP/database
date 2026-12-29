@@ -18,8 +18,8 @@ use KaririCode\Database\ValueObject\ResultRow;
  * through the pragma table-valued functions, with the table name bound as
  * a parameter, never written into the SQL. Defaults come back as values:
  * 'open' without quotes, an explicit NULL as null. A foreign key that names
- * no column has the primary key of its table: no column at all when that
- * table has none, and SQLite cannot check the key either.
+ * no column has those of the primary key that it refers to. When there is
+ * none, it has no foreign column, and SQLite cannot check the key either.
  *
  * Preconditions: SQLite has no schemas, so $schema is ignored; a lower- or
  * upper-case INTEGER PRIMARY KEY is the rowid and reads as auto-increment.

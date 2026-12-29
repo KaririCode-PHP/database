@@ -78,9 +78,11 @@ adds its row here.
 - An application that relied on one of these inputs gets an exception after a
   minor update. *Before you update* in the CHANGELOG says what to write instead.
 - Some corrections of this version refuse nothing and change a result: a condition of
-  the query builder applies as a whole (ADR-009), a float keeps its digits, and some
-  dates, times and booleans get the value that the column holds (ADR-007). *Before you
-  update* names them.
+  the query builder applies as a whole (ADR-009), a write through the builder keeps
+  later reads on the primary (ADR-006), a float keeps its digits, some dates, times and
+  booleans get the value that the column holds (ADR-007), a cached result is read with
+  one cursor (SPEC-001 §2.2), and the schema inspectors give indexes, keys and defaults
+  as the server has them. *Before you update* names them all.
 
 ## References
 
