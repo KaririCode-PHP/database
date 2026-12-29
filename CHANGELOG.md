@@ -29,6 +29,11 @@ These results change without an exception:
   `CacheProfile::generateCacheKey()` alone is its key only when the profile names one, so
   the query of every other entry runs once more after the update. While a transaction is
   open an entry is read, but none is stored.
+- **Reading a cached result:** `iterate*()`, `fetchAllKeyValue()` and
+  `fetchAllAssociativeIndexed()` read each row once, from the current row on, as without a
+  cache. They gave every row each time: code that reads one result twice has to keep the
+  rows of `fetchAllAssociative()` and use those. A float that is a key in
+  `iterateKeyValue()` comes as text.
 - **Counts on MySQL and MariaDB:** in a transaction, `ROW_COUNT()`, `FOUND_ROWS()` and
   `SHOW WARNINGS` no longer describe a `CALL`, several statements in one or an unbuffered
   result. Read them inside the procedure, or buffer the result.
@@ -93,6 +98,8 @@ These exceptions are new:
   and `boolean`, when it reads, a word that it does not know. `json` and `dateinterval`
   throw `TypeConversionException` (6120) instead of an exception of PHP, and so do the types
   of dates for a text that 5.1.1 could not read either, such as `infinity` of PostgreSQL.
+- **Cached results:** `iterateKeyValue()` refuses a NULL key (6120), as it does without a
+  cache.
 
 ### Security
 
@@ -174,6 +181,10 @@ These exceptions are new:
   index. Since 4.4.0 they came in the order of the table, so an index on `(state, id)` read
   as `(id, state)`, a column of `INCLUDE` looked like a part of the key, and an index on an
   expression alone was missing.
+- A cached result has one cursor, as the result of a query has. Since 4.4.0 `iterate*()`,
+  `fetchAllKeyValue()` and `fetchAllAssociativeIndexed()` started again at the first row,
+  so a cache could make a loop see a row twice. `iterateKeyValue()` gives the keys that it
+  gives without a cache: a float as text, and a NULL is refused (6120).
 
 ### Documentation
 

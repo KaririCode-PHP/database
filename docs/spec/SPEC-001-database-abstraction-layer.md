@@ -95,7 +95,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `cache: ?CacheInterface`, a PSR-16 store; null means the default store of the `DefaultConnection`
 - `generateCacheKey(string $sql, array $params, array $types, string $scope = ''): string`
 
-**CachedResult** implements `Result` over the rows from the store; `free()` releases them.
+**CachedResult** implements `Result` over the rows from the store; `free()` releases them. Like the result of a query it has one cursor, so each `fetch*()` and `iterate*()` goes on from the current row, and it refuses a NULL as a key (6120). The rows are associative: of two columns with the same name only the last is left.
 
 **PlatformVersion** (readonly value object):
 - `vendor: string` (`mysql`, `mariadb`, `postgresql` or `sqlite`), `major: int`, `minor: int`, `patch: int`

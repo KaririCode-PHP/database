@@ -50,6 +50,7 @@ For correctness:
 | a word that `boolean` does not know, when it reads | `true` | 6120 (ADR-007) |
 | a statement or a commit after a failure that undid the transaction, and a statement after DDL that committed it on MySQL and MariaDB | a write on its own, or success with nothing stored | 6060, 6062 (ADR-005) |
 | a failure under a `PDO::ATTR_ERRMODE` that throws nothing | an empty result, or success | the exception of that failure (SPEC-001 §3) |
+| a first column that is NULL, for `iterateKeyValue()` of a cached result | a key that no array has; without a cache it was refused | 6120 (SPEC-001 §2.2) |
 
 Two texts are refused with the first row although 5.1.1 read them right: `24:00:00`
 after a date, and an ordinal date such as `2026-331`. PHP gives them the warning that it

@@ -11,13 +11,14 @@ use KaririCode\Database\Core\Type\ScalarValue;
  * A Result over rows already in memory: what executeCacheQuery() returns,
  * both after a cache hit and after the query that filled the cache.
  *
- * Preconditions: the rows are a list of associative rows; numeric shapes
- * are their values in column order.
+ * Preconditions: the rows are associative; numeric shapes are their values
+ * in column order, so two columns of a cached query need two names.
  *
  * Thread-safety: holds a read position; not safe to share.
  *
- * Side effects: none; fetching only moves the position. rowCount() is the
- * number of rows held.
+ * Side effects: every way to read goes on from the current row and moves
+ * the position, as the result of a query does. rowCount() is the number of
+ * rows held, and columnCount() is 0 without one.
  *
  * Example:
  *
@@ -41,12 +42,15 @@ use KaririCode\Database\Core\Type\ScalarValue;
  */
 final class CachedResult implements Result
 {
+    /** @var list<array<string, mixed>> */
+    private array $rows;
     private int $position = 0;
 
     /** @param array<int, array<string, mixed>> $rows */
-    public function __construct(
-        private array $rows,
-    ) {}
+    public function __construct(array $rows)
+    {
+        $this->rows = array_values($rows);
+    }
 
     #[\Override]
     public function fetchAssociative(): array|false
@@ -105,9 +109,11 @@ final class CachedResult implements Result
     #[\Override]
     public function fetchAllKeyValue(): array
     {
+        $rows = $this->fetchAllNumeric();
+
         return array_combine(
-            array_map(static fn(array $row): int|string => ScalarValue::asKey(array_values($row)[0] ?? null), $this->rows),
-            array_map(static fn(array $row): mixed => array_values($row)[1] ?? null, $this->rows),
+            array_map(static fn(array $row): int|string => ScalarValue::asKey($row[0] ?? null), $rows),
+            array_map(static fn(array $row): mixed => $row[1] ?? null, $rows),
         );
     }
 
@@ -115,7 +121,7 @@ final class CachedResult implements Result
     public function fetchAllAssociativeIndexed(): array
     {
         $result = [];
-        foreach ($this->rows as $row) {
+        foreach ($this->fetchAllAssociative() as $row) {
             $result[ScalarValue::asKey(reset($row))] = array_slice($row, 1);
         }
 
@@ -125,7 +131,7 @@ final class CachedResult implements Result
     #[\Override]
     public function iterateAssociative(): \Generator
     {
-        foreach ($this->rows as $row) {
+        while (($row = $this->fetchAssociative()) !== false) {
             yield $row;
         }
     }
@@ -133,33 +139,31 @@ final class CachedResult implements Result
     #[\Override]
     public function iterateNumeric(): \Generator
     {
-        foreach ($this->rows as $row) {
-            yield array_values($row);
+        while (($row = $this->fetchNumeric()) !== false) {
+            yield $row;
         }
     }
 
     #[\Override]
     public function iterateColumn(int $index = 0): \Generator
     {
-        foreach ($this->rows as $row) {
-            $values = array_values($row);
-            yield $values[$index] ?? null;
+        while (($row = $this->fetchNumeric()) !== false) {
+            yield $row[$index] ?? null;
         }
     }
 
     #[\Override]
     public function iterateKeyValue(): \Generator
     {
-        foreach ($this->rows as $row) {
-            $values = array_values($row);
-            yield $values[0] => $values[1] ?? null;
+        while (($row = $this->fetchNumeric()) !== false) {
+            yield ScalarValue::asKey($row[0] ?? null) => $row[1] ?? null;
         }
     }
 
     #[\Override]
     public function iterateAssociativeIndexed(): \Generator
     {
-        foreach ($this->rows as $row) {
+        while (($row = $this->fetchAssociative()) !== false) {
             yield ScalarValue::asKey(reset($row)) => array_slice($row, 1);
         }
     }

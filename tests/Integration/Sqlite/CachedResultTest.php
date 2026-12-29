@@ -8,10 +8,12 @@ use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Core\Cache\CachedResult;
 use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Driver\Pdo\PdoResult;
+use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\Sqlite;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -24,6 +26,7 @@ use PHPUnit\Framework\TestCase;
 final class CachedResultTest extends TestCase
 {
     private const string PEOPLE = "SELECT 1 AS id, 'Ana' AS name, 30 AS age UNION ALL SELECT 2, 'Bruno', 41";
+    private const string THREE_PEOPLE = "SELECT 1 AS id, 'Ana' AS name UNION ALL SELECT 2, 'Bruno' UNION ALL SELECT 3, 'Caio'";
 
     /** @return iterable<string, array{\Closure(Result): mixed, mixed, mixed}> the way, what two rows give, and what no row gives */
     public static function waysToRead(): iterable
@@ -106,6 +109,121 @@ final class CachedResultTest extends TestCase
                 $r->fetchAllAssociative(), $r->fetchAssociative(), $r->fetchNumeric(), $r->fetchOne(),
             ],
         );
+    }
+
+    /** @return iterable<string, array{\Closure(Result): mixed, mixed}> the way, and what it gives after the first of three rows */
+    public static function readsOfTheRest(): iterable
+    {
+        yield 'fetchAllAssociative()' => [static fn(Result $r): mixed => $r->fetchAllAssociative(), [['id' => 2, 'name' => 'Bruno'], ['id' => 3, 'name' => 'Caio']]];
+        yield 'fetchAllNumeric()' => [static fn(Result $r): mixed => $r->fetchAllNumeric(), [[2, 'Bruno'], [3, 'Caio']]];
+        yield 'fetchFirstColumn()' => [static fn(Result $r): mixed => $r->fetchFirstColumn(), [2, 3]];
+        yield 'fetchAllKeyValue()' => [static fn(Result $r): mixed => $r->fetchAllKeyValue(), [2 => 'Bruno', 3 => 'Caio']];
+        yield 'fetchAllAssociativeIndexed()' => [static fn(Result $r): mixed => $r->fetchAllAssociativeIndexed(), [2 => ['name' => 'Bruno'], 3 => ['name' => 'Caio']]];
+        yield 'iterateAssociative()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateAssociative()), [['id' => 2, 'name' => 'Bruno'], ['id' => 3, 'name' => 'Caio']]];
+        yield 'iterateNumeric()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateNumeric()), [[2, 'Bruno'], [3, 'Caio']]];
+        yield 'iterateColumn()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateColumn(1)), ['Bruno', 'Caio']];
+        yield 'iterateKeyValue()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateKeyValue()), [2 => 'Bruno', 3 => 'Caio']];
+        yield 'iterateAssociativeIndexed()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateAssociativeIndexed()), [2 => ['name' => 'Bruno'], 3 => ['name' => 'Caio']]];
+    }
+
+    /** @param \Closure(Result): mixed $read */
+    #[DataProvider('readsOfTheRest')]
+    #[Test]
+    public function eachWayToReadGoesOnFromTheCurrentRowToTheEnd(\Closure $read, mixed $rest): void
+    {
+        self::assertReads([1, $rest, false], self::THREE_PEOPLE, static fn(Result $r): array => [$r->fetchOne(), $read($r), $r->fetchOne()]);
+    }
+
+    /** @return iterable<string, array{\Closure(Result): \Generator<mixed, mixed>}> */
+    public static function iterations(): iterable
+    {
+        yield 'iterateAssociative()' => [static fn(Result $r): \Generator => $r->iterateAssociative()];
+        yield 'iterateNumeric()' => [static fn(Result $r): \Generator => $r->iterateNumeric()];
+        yield 'iterateColumn()' => [static fn(Result $r): \Generator => $r->iterateColumn()];
+        yield 'iterateKeyValue()' => [static fn(Result $r): \Generator => $r->iterateKeyValue()];
+        yield 'iterateAssociativeIndexed()' => [static fn(Result $r): \Generator => $r->iterateAssociativeIndexed()];
+    }
+
+    /** @param \Closure(Result): \Generator<mixed, mixed> $iterate */
+    #[DataProvider('iterations')]
+    #[Test]
+    public function aLoopThatStopsEarlyLeavesTheRowsAfterIt(\Closure $iterate): void
+    {
+        self::assertReads([[2, 3], false], self::THREE_PEOPLE, static function (Result $r) use ($iterate): array {
+            foreach ($iterate($r) as $_) {
+                break;
+            }
+
+            return [$r->fetchFirstColumn(), $r->fetchOne()];
+        });
+    }
+
+    #[Test]
+    public function twoLoopsShareTheRows(): void
+    {
+        self::assertReads([1, 2, 3, false], self::THREE_PEOPLE, static function (Result $r): array {
+            [$one, $other] = [$r->iterateColumn(), $r->iterateColumn()];
+            $seen = [$one->current(), $other->current()];
+            $one->next();
+
+            return [...$seen, $one->current(), $r->fetchOne()];
+        });
+    }
+
+    /** @return iterable<string, array{string, int|string}> the key as SQL, and as the loop gets it */
+    public static function keysOfPairs(): iterable
+    {
+        yield 'a whole number' => ['7', 7];
+        yield 'a text' => ["'BR'", 'BR'];
+        yield 'a fraction, which no array takes as a key' => ['1.5', '1.5'];
+        yield 'a fraction with all its digits' => ['0.1 + 0.2', '0.30000000000000004'];
+    }
+
+    #[DataProvider('keysOfPairs')]
+    #[Test]
+    public function theKeyOfAPairIsOneThatAnArrayTakes(string $sql, int|string $expected): void
+    {
+        self::assertReads([$expected], "SELECT {$sql} AS k, 'v' AS v", static function (Result $r): array {
+            $keys = [];
+            foreach ($r->iterateKeyValue() as $key => $_) {
+                $keys[] = $key;
+            }
+
+            return $keys;
+        });
+    }
+
+    /** @return iterable<string, array{\Closure(Result): mixed, mixed}> the way, and the read that follows the refusal of the first of two rows */
+    public static function readsByAKey(): iterable
+    {
+        yield 'fetchAllKeyValue()' => [static fn(Result $r): mixed => $r->fetchAllKeyValue(), false];
+        yield 'fetchAllAssociativeIndexed()' => [static fn(Result $r): mixed => $r->fetchAllAssociativeIndexed(), false];
+        yield 'iterateKeyValue()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateKeyValue()), 2];
+        yield 'iterateAssociativeIndexed()' => [static fn(Result $r): mixed => iterator_to_array($r->iterateAssociativeIndexed()), 2];
+    }
+
+    /** @param \Closure(Result): mixed $read */
+    #[DataProvider('readsByAKey')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNullIsNoKey(\Closure $read, mixed $next): void
+    {
+        self::assertReads([6120, $next], "SELECT NULL AS k, 'a' AS v UNION ALL SELECT 2, 'b'", static function (Result $r) use ($read): array {
+            try {
+                return [$read($r), 'not refused'];
+            } catch (TypeConversionException $refusal) {
+                return [$refusal->getCode(), $r->fetchOne()];
+            }
+        });
+    }
+
+    /** As array_filter() leaves them. */
+    #[Test]
+    public function theKeysOfTheRowsDoNotMatter(): void
+    {
+        $result = new CachedResult([3 => ['id' => 1], 7 => ['id' => 2]]);
+
+        self::assertSame([1, [['id' => 2]], 1], [$result->fetchOne(), iterator_to_array($result->iterateAssociative()), $result->columnCount()]);
     }
 
     /** Only the rows are stored, so without one the number of columns is unknown. */
