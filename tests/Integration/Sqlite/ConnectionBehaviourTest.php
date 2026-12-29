@@ -11,6 +11,7 @@ use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
+use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
@@ -174,6 +175,18 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame('text', $statement->execute()->fetchOne());
     }
 
+    #[DataProvider('sqliteDrivers')]
+    #[Test]
+    public function theIdOfTheLastRowIsThatOfTheSession(Driver $driver): void
+    {
+        $session = $driver->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'));
+        $session->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, total INTEGER)');
+        $session->exec('INSERT INTO orders (id, total) VALUES (41, 10)');
+        $session->prepare('INSERT INTO orders (total) VALUES (?)')->execute([20]);
+
+        self::assertSame('42', $session->lastInsertId());
+    }
+
     /** @return iterable<string, array{mixed, int, string}> */
     public static function parameterTypes(): iterable
     {
@@ -298,6 +311,24 @@ final class ConnectionBehaviourTest extends TestCase
 
         $connection->executeCacheQuery('SELECT 7 AS n', [], [], new CacheProfile());
         self::assertCount(1, $cache->items);
+    }
+
+    #[Test]
+    public function withoutAStoreACacheQueryAsksTheServerEachTime(): void
+    {
+        $connection = Sqlite::connection();
+        $connection->executeStatement('CREATE TABLE prices (price INTEGER)');
+        $connection->insert('prices', ['price' => 10]);
+        $price = static fn(): mixed => $connection->executeCacheQuery(
+            sql: 'SELECT price FROM prices WHERE price > ?',
+            params: [5],
+            types: [ParameterType::INTEGER->value],
+            cacheProfile: new CacheProfile(ttl: 60),
+        )->fetchOne();
+
+        self::assertSame(10, $price());
+        $connection->executeStatement('UPDATE prices SET price = 20');
+        self::assertSame(20, $price());
     }
 
     #[Test]
@@ -469,6 +500,65 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame([$major, $minor, $patch], [$version->major, $version->minor, $version->patch]);
     }
 
+    /** @return iterable<string, array{string, mixed, string}> driver, what the server reports, and the version of the platform */
+    public static function reportedVersions(): iterable
+    {
+        yield 'MySQL' => ['pdo_mysql', '8.4.3', 'mysql 8.4.3'];
+        yield 'MariaDB' => ['pdo_mysql', '10.11.20-MariaDB-ubu2204', 'mariadb 10.11.20'];
+        yield 'PostgreSQL' => ['pdo_pgsql', '16.4', 'postgresql 16.4.0'];
+        yield 'PostgreSQL of a distribution' => ['pdo_pgsql', '17.2 (Debian 17.2-1.pgdg120+1)', 'postgresql 17.2.0'];
+        yield 'SQLite' => ['pdo_sqlite', '3.45.1', 'sqlite 3.45.1'];
+        yield 'a proxy before MySQL' => ['pdo_mysql', 'proxy', 'mysql 0.0.0'];
+        yield 'a proxy before MariaDB' => ['pdo_mysql', 'proxy for MariaDB', 'mariadb 0.0.0'];
+        yield 'a proxy before PostgreSQL' => ['pdo_pgsql', 'proxy', 'postgresql 0.0.0'];
+        yield 'a build of SQLite without a number' => ['pdo_sqlite', 'trunk', 'sqlite 0.0.0'];
+    }
+
+    /** Version 0 has only what every version has, so nothing that the server may lack is used. */
+    #[DataProvider('reportedVersions')]
+    #[Test]
+    public function thePlatformHasTheVersionThatTheServerReports(string $driver, mixed $reported, string $version): void
+    {
+        $native = $this->createStub(\PDO::class);
+        $native->method('getAttribute')->willReturn($reported);
+
+        self::assertSame($version, (string) $this->platformOf($driver, $native)->version);
+    }
+
+    /** A middleware may bring a session that is not of PDO. */
+    #[Test]
+    public function aSessionThatIsNotOfPdoHasAnUnknownVersion(): void
+    {
+        $platform = $this->platformOf('pdo_sqlite', new \stdClass());
+
+        self::assertSame('unknown 0.0.0', (string) $platform->version);
+        self::assertSame([false, 999], [$platform->supportsReturning(), $platform->maxPlaceholders()]);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aLockThatSqliteCannotHoldIsRefused(): void
+    {
+        $connection = Sqlite::connection();
+        $locks = [
+            static function () use ($connection): void {
+                $connection->advisoryLock(7);
+            },
+            static fn(): bool => $connection->tryAdvisoryLock(7),
+        ];
+
+        foreach ($locks as $lock) {
+            try {
+                $lock();
+                self::fail('nobody holds the lock');
+            } catch (PlatformException $e) {
+                self::assertSame(6083, $e->getCode());
+            }
+        }
+
+        self::assertFalse($connection->releaseAdvisoryLock(7), 'there is no lock to release');
+    }
+
     #[Group('fail-closed')]
     #[Test]
     public function AMySqlServerThatRefusesTheConnectionIsAConnectionFailure(): void
@@ -495,6 +585,19 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertSame('replica', $routed->executeQuery('SELECT name FROM who')->fetchOne());
         $routed->executeStatement('UPDATE who SET name = name');
         self::assertSame('primary', $routed->executeQuery('SELECT name FROM who')->fetchOne());
+    }
+
+    /** The platform that the factory chooses for a session with this handle. */
+    private function platformOf(string $driver, object $native): Platform
+    {
+        $session = $this->createStub(DriverConnection::class);
+        $session->method('nativeConnection')->willReturn($native);
+        $server = $this->createStub(Driver::class);
+        $server->method('connect')->willReturn($session);
+        $middleware = $this->createStub(Middleware::class);
+        $middleware->method('wrap')->willReturn($server);
+
+        return (new ConnectionFactory([$middleware]))->createConnection(new ConnectionParams(driver: $driver))->platform;
     }
 
     private static function connectionWithCache(ArrayCache $cache, ?RecordingDispatcher $events = null): DefaultConnection
