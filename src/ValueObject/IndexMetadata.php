@@ -10,7 +10,9 @@ namespace KaririCode\Database\ValueObject;
  *
  * Preconditions: a primary key is also unique. SQLite reports the index
  * behind a PRIMARY KEY or UNIQUE constraint (sqlite_autoindex_*) as
- * primary.
+ * primary. A part of an index that is an expression, such as lower(email),
+ * has no column name: columns holds an empty string in its place. The
+ * columns that PostgreSQL only stores with an index (INCLUDE) are left out.
  *
  * Thread-safety: immutable.
  *
@@ -18,7 +20,20 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     $unique = array_filter($inspector->listTableIndexes('users'), static fn(IndexMetadata $index): bool => $index->unique);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (email TEXT, city TEXT)');
+ * $connection->executeStatement('CREATE UNIQUE INDEX users_email ON users (email)');
+ *
+ * [$index] = (new SqliteSchemaInspector($connection))->listTableIndexes('users');
+ *
+ * assert($index->name === 'users_email' && $index->columns === ['email']);
+ * assert($index->unique && !$index->primary);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

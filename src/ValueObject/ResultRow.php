@@ -22,8 +22,23 @@ use KaririCode\Database\Core\Type\ScalarValue;
  *
  * Example:
  *
- *     $row = new ResultRow(['COLUMN_NAME' => 'id', 'NON_UNIQUE' => 0]);
- *     $unique = $row->int('NON_UNIQUE') === 0;
+ * ```php
+ * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\ValueObject\ResultRow;
+ *
+ * $row = new ResultRow(['name' => 'id', 'notnull' => '1', 'dflt_value' => null]);
+ *
+ * assert($row->string('name') === 'id');
+ * assert($row->bool('notnull') && $row->nullableString('dflt_value') === null);
+ * try {
+ *     $row->int('pk');
+ * } catch (QueryException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6041);
+ * ```
  *
  * References: Spec V4.3.3 §9.1 (final readonly value object); ADR-008.
  *

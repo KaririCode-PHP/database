@@ -16,8 +16,9 @@ use KaririCode\Database\Exception\QueryException;
  * vendor code is tried first, because MySQL reports unique, foreign-key
  * and not-null violations all under the generic SQLSTATE 23000; the
  * SQLSTATE class (08 connection, 23 integrity, 28 authorization,
- * 40 rollback, 42 syntax or access rule) comes next, and anything else is
- * an execute failure (6039).
+ * 40 rollback, 42 syntax or access rule) and HY093, by which PDO refuses
+ * a wrong number of parameters, come next, and anything else is an
+ * execute failure (6039).
  *
  * Preconditions: none; any \Throwable is accepted and a non-PDO error is
  * an execute failure. The SQL text is accepted for subclasses and never
@@ -29,11 +30,23 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     try {
- *         $statement->execute();
- *     } catch (\PDOException $e) {
- *         throw $converter->convert($e);   // e.g. QueryException 6032
+ * ```php
+ * use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
+ * use KaririCode\Database\Exception\DatabaseException;
+ * use KaririCode\Database\Exception\QueryException;
+ *
+ * $converter = new class extends AbstractExceptionConverter {
+ *     protected function convertFromVendorCode(Throwable $exception, ?string $sql): ?DatabaseException
+ *     {
+ *         return str_contains($exception->getMessage(), 'throttled')
+ *             ? QueryException::lockTimeout($exception)
+ *             : null;   // the SQLSTATE class decides
  *     }
+ * };
+ *
+ * assert($converter->convert(new PDOException('write throttled'))->getCode() === 6036);
+ * assert($converter->convert(new RuntimeException('boom'))->getCode() === 6039);
+ * ```
  *
  * References: ADR-004 (semantic exception conversion); SPEC-001 §3.1 and
  * §12 (codes).
@@ -90,6 +103,7 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
             '23' => $this->convertIntegrityViolation($sqlState, $previous),
             '40' => QueryException::deadlock($previous),
             '42' => QueryException::syntaxError($previous),
+            'HY' => $sqlState === 'HY093' ? QueryException::invalidParameterCount($previous) : null,
             default => null,
         };
     }

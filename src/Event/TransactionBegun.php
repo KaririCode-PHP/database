@@ -18,9 +18,30 @@ use KaririCode\Database\Contract\DataStoreEvent;
  *
  * Example:
  *
- *     if ($event instanceof TransactionBegun && $event->nestingLevel === 1) {
- *         $unitOfWork->start();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\TransactionBegun;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $log = new class implements EventDispatcherInterface {
+ *     public array $levels = [];
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         if ($event instanceof TransactionBegun) {
+ *             $this->levels[] = $event->nestingLevel;
+ *         }
+ *
+ *         return $event;
  *     }
+ * };
+ * $connection = (new ConnectionFactory(eventDispatcher: $log))
+ *     ->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->transactional(fn() => $connection->transactional(fn() => null));
+ *
+ * assert($log->levels === [1, 2]);   // level 2 is a savepoint
+ * ```
  *
  * References: ADR-005 (savepoints); ADR-013; SPEC-001 §2.3.
  *

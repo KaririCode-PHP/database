@@ -37,3 +37,15 @@ Type converters are `final readonly` classes — pure functions with no state.
 
 **Negative:**
 - Custom types must handle all 3 platforms (or throw `PlatformException::unsupportedFeature()`)
+
+## Amendment — 2026-12-28: a text that is no value of its type
+
+The built-in types no longer hand a text to PHP's own parsers and return whatever comes back. `date`, `datetime`, `datetimetz` and `time` read what PostgreSQL (with the `ISO` DateStyle, its default), MySQL, MariaDB and SQLite write, and refuse a day or an hour that does not exist, MySQL's zero date, `infinity` and free text. A text column may hold another spelling, such as `20261127`, `2026/11/27`, `2026-1-5`, `@1764238272`, `10:11:12 AM` or a zone by name. PHP's parser still reads those, as in 5.1.1, but only when the text says the whole day, or the hour of a `time`, and PHP reports no error and no warning: otherwise it takes the rest from the clock, or moves 31 February to 3 March. It reads `01/02/2026` as the second of January, so PostgreSQL needs its default `DateStyle`. `24:00:00` after a date and an ordinal date such as `2026-331` get the same warning as 31 February and are refused with it (ADR-019). `decimal` and `bigint` take numbers, and `decimal` also `NaN` and `Infinity` of PostgreSQL. `float` refuses a text beyond its range, `boolean` knows the words of PostgreSQL, and `json` and `dateinterval` refuse what they cannot read. Each refusal is `TypeConversionException` 6120, whose message names the types and not the value; the exception of PHP is left out, since its message repeats the text. `uuid` passes a text through: PostgreSQL checks it, and elsewhere the application does.
+
+Rejected: NULL for a zero date, because a caller could not tell it from a missing one. The `string` type reads such a column.
+
+## Amendment — 2026-12-28: a float keeps its digits
+
+A float becomes the shortest text that gives the same float back, as `json_encode()` writes it by default: when it is bound as text, in the types that return text, in a document of `json`, as an array key and in the key of a cached result. A cast of PHP keeps the digits of the setting `precision`, 14 by default, so an amount of 15 digits lost the last one. `json_encode()` follows `serialize_precision`, so `json` sets it to -1 while it encodes, when it has another value. PostgreSQL, MySQL, MariaDB and SQLite take this text in numeric and double columns, with the exponent of a very large or small number too.
+
+Rejected: 17 digits for each float, because 19.9 would become 19.899999999999999; a fixed number of decimals, because small numbers would become zero; and the settings of PHP, because two processes would store two values.

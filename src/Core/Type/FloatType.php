@@ -11,8 +11,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * Stores double-precision floats: DOUBLE PRECISION on PostgreSQL, DOUBLE
  * elsewhere.
  *
- * Preconditions: the value is a float, an integer or a numeric string; for
- * exact amounts use DecimalType.
+ * Preconditions: the value is a float, an integer or a numeric string
+ * within the range of a float; for exact amounts use DecimalType.
  *
  * Thread-safety: stateless.
  *

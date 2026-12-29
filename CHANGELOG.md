@@ -2,6 +2,248 @@
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-29
+
+### Before you update
+
+This version refuses some inputs that 5.1.1 accepted, because they were a security risk
+or gave a wrong value. [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them
+all with their reasons.
+
+These results change without an exception:
+
+- **Query builder:** beside other conditions, one with an `OR` of its own applies as a
+  whole, so such a query may give fewer rows and change fewer. One that needs the wider
+  meaning says it with `orWhere()`. After `select()`, `addUnion()` gives the rows of its
+  query too, without `union()` before it: remove such a call if you want those of the
+  `SELECT` only. The SQL of an update or a delete with an alias has an `AS`, which only code
+  that compares the text will see.
+- **Floats:** a float goes to the server with all its digits, up to 17; it had 14 at
+  most. A computed `0.1 + 0.2` is `0.30000000000000004` there, so it no longer equals a
+  `DECIMAL` of 0.30 or a text stored before: round it first, or give the amount as text.
+  The `decimal` and text types read a float with all its digits too. If php.ini has a
+  `serialize_precision` other than -1, `json` writes its floats with other digits than
+  before, which only code that compares the text will see.
+- **Dates, times and booleans:** `datetimetz` reads an instant that MySQL or MariaDB gives
+  with a fraction, as a `DATETIME(6)` column does, in UTC, in which the type writes it.
+  5.1.1 read it in the time zone of PHP: if your code corrects the hours, remove that, and
+  read a column that holds local time with `datetime`. A `time` with a fraction or an offset
+  falls on 1970-01-01, no longer on the current day. `26-11-27` is in 2026, no longer in the
+  year 26, and `boolean` reads `f`, `false`, `n`, `no` and `off` as false, no longer as true.
+- **Result cache:** delete an entry by the new `DefaultConnection::resultCacheKey()`.
+  `CacheProfile::generateCacheKey()` alone is its key only when the profile names one, so
+  the query of every other entry runs once more after the update. While a transaction is
+  open an entry is read, but none is stored.
+- **Reading a cached result:** `iterate*()`, `fetchAllKeyValue()` and
+  `fetchAllAssociativeIndexed()` read each row once, from the current row on, as without a
+  cache. They gave every row each time, so a second loop over one result now gets nothing,
+  without an error: keep the rows of `fetchAllAssociative()` and use those. A float or a
+  boolean that is a key in `iterateKeyValue()` comes as text, `true` as `'1'` and `false`
+  as `'0'`.
+- **Counts on MySQL and MariaDB:** in a transaction, `ROW_COUNT()`, `FOUND_ROWS()` and
+  `SHOW WARNINGS` no longer describe a `CALL`, several statements in one or an unbuffered
+  result. Read them inside the procedure, or buffer the result.
+- **Read/write splitting:** a write through the query builder keeps the reads after it on
+  the primary, as `executeStatement()` does. In a worker that keeps the connection, call
+  `ensureConnectedToReplica()` between two requests, or its reads stay there.
+- **Schema inspector on PostgreSQL:** the columns of an index come in the order of the
+  index, no longer in that of the table, and without those of `INCLUDE`. An expression
+  such as `lower(email)` is an empty string in its place, as on MySQL and SQLite, and an
+  index on an expression alone is in the list too. Do not rebuild such an index from its
+  columns: they do not describe it.
+- **Schema inspector on SQLite:** a foreign key that names no column, as in
+  `REFERENCES parent`, has the columns of the primary key of that table, and none when it
+  has no primary key. It had an empty string for each column: remove code that filled them
+  in. The list of tables also has those such as `sqlitebrowser`, whose names only begin
+  like the ones of SQLite, and a default such as `('a' || 'b')` keeps its outer quotes.
+- **Schema inspector on MariaDB:** the default of a column with a backslash, a line break
+  or a NUL byte is the text that an `INSERT` stores, as on MySQL. It had the escapes of
+  the catalog, `C:\\temp` for `C:\temp`: remove code that undid them.
+
+These connections no longer open:
+
+- **Names of tenants, schemas and databases:** one that the server would take for another
+  name is refused (6013): on PostgreSQL a name of more than 63 bytes, and a tenant or
+  schema `$user`; on MySQL and MariaDB a name with a character beyond U+FFFF, such as an
+  emoji, or a byte that is no UTF-8, and a `database` of more than 192 bytes. If you have
+  such a name, open a session with it before you update, run
+  `SELECT current_schema(), current_database()`, or `SELECT DATABASE()` on MySQL, and
+  configure the names that it answers. When two tenants get the same answer, give each a
+  schema or a database of its own first. On PostgreSQL, with a `charset` other than UTF-8,
+  each byte of a tenant that is not ASCII counts as three.
+- **Tenants:** `TenancyMiddleware` refuses a tenant that is no string, such as a numeric
+  id (6013). Null and an empty string still mean no tenant, but then a persistent session
+  of MySQL needs a `database` (6013). With `PDO::ATTR_PERSISTENT` each PHP process keeps a
+  session for each tenant that it served, so check the connection limit of the server.
+- **DSN and parameters:** a raw `#` in the DSN of a server is refused (6016): write it
+  `%23` in the user, the password or an option. `database` holds a name only, so
+  parameters of the driver no longer fit in it (6013). A `charset` that ends with a line
+  break, or is a list in a DSN, is refused (6019).
+- **PostgreSQL over TLS:** `sslmode=require` in a DSN no longer reaches a server
+  without TLS, and `verify-full` needs the authority in `tls_ca_file` or
+  `sslrootcert`. Both use TLS where Kerberos encryption is there too, unless the
+  DSN says `gssencmode=require`. `sslpassword`, the option of another client, such as
+  `useSSL`, and a request for TLS on a Unix socket are refused (6021).
+- **MySQL over TLS:** a DSN with `sslmode`, `useSSL`, `ssl_ca` or the like is refused
+  (6021), and so is `ATTR_SSL_VERIFY_SERVER_CERT` alone. Use `tls_ca_file`.
+
+These exceptions are new:
+
+- **Transactions:** a callback that catches a deadlock, a lost session or another
+  failure that ended the transaction gets `TransactionException` 6060 from its next
+  statement, and so does the code after DDL in a MySQL or MariaDB transaction. On
+  PostgreSQL, `commit()` is refused (6062) after a caught error that undid earlier
+  statements, one of `lastInsertId()` too: put the part that may fail in a
+  `transactional()` of its own.
+- **Lost sessions:** a session that PostgreSQL closed, or MySQL 8 because it was idle,
+  is `ConnectionException` 6011; it was `QueryException` 6039.
+  `TransientFailureRetryPolicy` says to try again after it: open a new connection
+  first, and when `commit()` failed with it, check whether the transaction is stored.
+- **Silent errors:** a failure is an exception in every `PDO::ATTR_ERRMODE`. In the modes
+  that throw nothing it looked like an empty result, or like success.
+- **Dates and times:** a day, an hour or a second that does not exist, the zero date of
+  MySQL (`0000-00-00`), a `TIME` that is negative or above 24 hours, and a text that does
+  not say the whole day, or the hour of a `time`, are refused (6120). So are `24:00:00`
+  after a date and an ordinal date such as `2026-331`, which 5.1.1 read and none of the
+  databases writes. Read such a column with the `string` type.
+- **Other types:** `integer`, `smallint` and `ResultRow::int()` refuse a number beyond the
+  range of PHP (6120): read it with the `bigint` type, which returns text. `float` refuses
+  one beyond its range, `decimal` and `bigint` a text that is no number, an empty one too,
+  and `boolean`, when it reads, a word that it does not know. `json` and `dateinterval`
+  throw `TypeConversionException` (6120) instead of an exception of PHP, and so do the types
+  of dates for a text that 5.1.1 could not read either, such as `infinity` of PostgreSQL.
+- **Cached results:** `iterateKeyValue()` refuses a NULL key (6120), as it does without a
+  cache.
+
+### Security
+
+- The package declares ASVS 5.0 level 2; it declared level 1.
+  [SECURITY.md](SECURITY.md) goes through each requirement of levels 1 and 2.
+- A condition of the query builder applies as a whole. The conditions beside one with an
+  `OR` of its own limited only a part of it, so a query could reach rows of another
+  tenant or owner. That holds for the `WHERE` of a select, an update and a delete, for
+  `having()` with `andHaving()`, and for the groups of `ExpressionBuilder`. Such a
+  condition gets parentheses now; the SQL of other queries does not change
+  ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)).
+- A session opens the schema and the database that it was given by name, or none. A name
+  that the server would take for another one is refused before anything is sent, and an
+  open session keeps its schema
+  ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)).
+- With `TenancyMiddleware` a persistent session belongs to one tenant. One that opens
+  without a tenant goes back to the configured schema or database
+  ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
+- A cached result stays with the server, database, user, charset and tenant that it
+  was read for ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- A DSN that asks for TLS gets it or is refused, and with `tlsCaFile` the server is
+  verified against that authority only, whatever php.ini names. A persistent MySQL session
+  over TLS is never one that was opened in plain text
+  ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
+- A DSN stays out of stack traces, and the dump of a `ConnectionRegistry` shows the
+  names of its connections only.
+
+### Added
+
+- `ConnectionParams::$tlsCaFile`, or `tls_ca_file` in a DSN: the authority that signed
+  the server's certificate. With it a server driver connects only over TLS, to a
+  server that the authority signed for the configured host.
+- `UnusableTlsOptionException` (6021, family `Configuration`), with the option in
+  `$option`.
+- `DefaultConnection::resultCacheKey()`, the key under which `executeCacheQuery()`
+  stores a result, to delete it after a write.
+- `TenancyMiddleware::schema()`, and an optional `$scope` of
+  `CacheProfile::generateCacheKey()`.
+- `LoggingMiddleware` logs a failed connect at error level, with the exception.
+
+### Changed
+
+- `composer.json` requires `ext-pdo`, which every driver needs.
+- `devkit.lock` stays out of the installed package.
+- `composer security` also runs the tests of what must be refused, group
+  `fail-closed`.
+- SPEC-001 describes the source as it is, with the DSN options that each driver reads.
+- The package declares KaririCode Specification 4.11.0 (`extra.kariricode.spec`), and its quality
+  record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md). CI runs the gates with
+  KaririCode DevKit 1.15.0, pinned by version and SHA-256.
+
+### Fixed
+
+- After a failure, the transaction of the caller is intact or nothing of it is stored,
+  also when the server ends it itself, or when the failure comes with the rows of an
+  unbuffered result or after the first result of a procedure. `transactional()` throws the
+  first failure, the level is 0, and nothing runs until each open boundary is ended
+  ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- A refused begin or savepoint leaves the level as it was, and a listener that throws
+  neither leaves a transaction open nor rolls back the caller's.
+- A date of PostgreSQL before our era or after the year 9999 is read as written, a `time`
+  with a fraction or an offset falls on 1970-01-01 like any other, and an instant of MySQL,
+  which has no offset, is in UTC with a fraction too. `26-11-27` is in 2026; it was in the
+  year 26.
+- `boolean` reads `f` and `false` as false. The message of a refused value does not repeat
+  it ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- A float keeps its digits, whatever `precision` and `serialize_precision` are in
+  php.ini: 1234567890123.45 was stored as 1234567890123.4. That goes for one bound as
+  text, for the text that a type, `ResultRow::string()` or an array key makes of it, and
+  for the key of a cached result.
+- The `dateinterval` type reads every interval that it writes. Since 4.4.0 one with a
+  negative part, such as `\DateInterval::createFromDateString('-1 day')`, was stored but
+  could not be read back. The stored text was right, so those rows are read now.
+- The `json` type writes a float with the digits that it needs, whatever
+  `serialize_precision` is. Since 4.4.0 it followed that setting: 14 cut 1234567890123.45 to
+  1234567890123.4, and 17, which an old php.ini may have, made 19.9 a 19.899999999999999.
+- A statement given another number of parameters than it has placeholders is
+  `QueryException` 6037, and is not tried again. SQLite reads a missing one as NULL.
+- An empty `database` on PostgreSQL opens the database named after the user.
+- A beta or a release candidate of PostgreSQL, such as `18beta1`, has its version. Since
+  4.4.0 it was version 0, so `supportsJsonOperations()` said no.
+- Two SQLite databases in memory share no cached result.
+- A write through the query builder of a `ReadWriteConnection` counts as a write. Since
+  4.4.0 a replica could answer the next read without it
+  ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
+- `PostgreSqlSchemaInspector::listTableIndexes()` gives the columns in the order of the
+  index. Since 4.4.0 they came in the order of the table, so an index on `(state, id)` read
+  as `(id, state)`, a column of `INCLUDE` looked like a part of the key, and an index on an
+  expression alone was missing.
+- A cached result has one cursor, as the result of a query has. Since 4.4.0 `iterate*()`,
+  `fetchAllKeyValue()` and `fetchAllAssociativeIndexed()` started again at the first row,
+  so a cache could make a loop see a row twice. `iterateKeyValue()` gives the keys that it
+  gives without a cache: a float or a boolean as text, and a NULL is refused (6120).
+- An alias in `update()` and `delete()` of the query builder works on SQLite, which
+  refused the statement since 4.4.0: it wants an `AS` there. MySQL before 8.0.16 and
+  MariaDB before 11.6 have no alias in a `DELETE` of one table and still refuse it.
+- `addUnion()` of the query builder adds to the `SELECT` of the builder, or begins the union
+  when there is none. Since 4.4.0 it did nothing without `union()`, and without `select()`
+  the query was no SQL at all. A `select('1')` without `from()` runs as well: its `FROM` had
+  no table.
+- `SqliteSchemaInspector` gives a foreign key that names no column the columns of the
+  primary key that it refers to, in their order; since 4.4.0 they were empty strings. A
+  table such as `sqlitebrowser` is in the list: only names that begin with `sqlite_` belong
+  to SQLite. A default that is an expression between two texts, `'a' || 'b'`, stays as it
+  is written; it was read as one text, `a' || 'b`.
+- `MySqlSchemaInspector` reads the escapes in which MariaDB writes the default of a column.
+  Since 4.4.0 a backslash came twice, and a line break as `\n`.
+
+### Documentation
+
+- [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) names the inputs that this
+  version refuses. That is an exception of this package to its promise in *Compatibility*;
+  Specification 4.11.0 §32.3 has none.
+- [SECURITY.md](SECURITY.md#what-it-accepts) says where the name of a tenant has to
+  come from, and which names the application checks itself.
+- `LoggingMiddleware` and `ProfilingMiddleware` say that a statement that fails leaves no
+  record: log its exception, or listen to `ConnectionError`. ADR-006 has an erratum: how a
+  replica is chosen cannot be configured.
+- The README opens with what the library is for, its use cases and a table to choose the
+  database (Specification 4.11.0 §17.2). *Limits* names more of what it does not do, and
+  *Ecosystem* the packages that use it.
+
+## [5.1.1] — 2026-12-21
+
+### Changed
+
+- [SECURITY.md](SECURITY.md) says what the policy covers and what stays with the
+  application, how to report without real data and to which address, and that it
+  promises no service level or warranty. The code is that of 5.1.0.
+
 ## [5.1.0] — 2026-12-17
 
 The package declares KaririCode Specification 4.8.1. Its failures keep their

@@ -23,7 +23,22 @@ use KaririCode\Contract\Exception\Runtime;
  *
  * Example:
  *
- *     throw TypeConversionException::conversionFailed(get_debug_type($value), 'datetime');
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Type\IntegerType;
+ * use KaririCode\Database\Exception\TypeConversionException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * try {
+ *     (new IntegerType())->convertToPhpValue('twelve', $connection->platform);
+ * } catch (TypeConversionException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->phpType === 'string' && $refused->dbType === 'integer');
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-007; SPEC-001 §12 (code 6120).
  *

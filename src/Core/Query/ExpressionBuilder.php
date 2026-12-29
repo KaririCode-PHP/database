@@ -18,11 +18,24 @@ namespace KaririCode\Database\Core\Query;
  *
  * Example:
  *
- *     $expr = new ExpressionBuilder();
- *     $qb->where((string) $expr->and(
- *         $expr->eq('status', $qb->createNamedParameter('active')),
- *         $expr->gte('age', $qb->createNamedParameter(18, ParameterType::INTEGER->value)),
- *     ));
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Query\ExpressionBuilder;
+ * use KaririCode\Database\Enum\ParameterType;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $qb = $connection->createQueryBuilder();
+ * $expr = new ExpressionBuilder();
+ *
+ * $qb->select('id')->from('users')->where((string) $expr->and(
+ *     $expr->eq('status', $qb->createNamedParameter('active')),
+ *     $expr->gte('age', $qb->createNamedParameter(18, ParameterType::INTEGER->value)),
+ * ));
+ *
+ * assert($qb->sql() === 'SELECT id FROM users WHERE (status = :dcValue1 AND age >= :dcValue2)');
+ * ```
  *
  * References: ADR-009; SPEC-001 §5.
  *

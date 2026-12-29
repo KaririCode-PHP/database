@@ -18,9 +18,22 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     foreach ($inspector->listTableColumns('users') as $column) {
- *         echo $column->name, $column->nullable ? ' NULL' : ' NOT NULL', PHP_EOL;
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ColumnMetadata;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (email TEXT NOT NULL, nickname TEXT)');
+ *
+ * $required = array_filter(
+ *     (new SqliteSchemaInspector($connection))->listTableColumns('users'),
+ *     static fn(ColumnMetadata $column): bool => !$column->nullable,
+ * );
+ *
+ * assert(array_column($required, 'name') === ['email']);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *

@@ -10,7 +10,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * Single point where loosely typed values (driver results, cache entries,
  * catalog rows) become PHP scalars. A value that cannot be represented
  * fails with TypeConversionException instead of being silently coerced
- * ((int) 'abc' used to become 0).
+ * ((int) 'abc' used to become 0, and a BIGINT UNSIGNED above PHP_INT_MAX
+ * became PHP_INT_MAX), and a float becomes a text with all its digits.
  *
  * Preconditions: $dbType names the target type for the error message.
  *
@@ -38,10 +39,25 @@ final class ScalarValue
     {
         return match (true) {
             is_string($value) => $value,
-            is_int($value), is_float($value) => (string) $value,
+            is_int($value) => (string) $value,
+            is_float($value) => self::floatText($value),
             is_bool($value) => $value ? '1' : '0',
             $value instanceof \Stringable => (string) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
+        };
+    }
+
+    /**
+     * The shortest text that gives the same float back. A cast keeps the digits of the setting "precision", 14 by
+     * default, and json_encode() those of "serialize_precision". INF and NAN are written as a cast writes them.
+     */
+    public static function floatText(float $value): string
+    {
+        return match (true) {
+            is_finite($value) => sprintf('%.*H', -1, $value),
+            // PHP 8.5 warns of a cast.
+            is_nan($value) => 'NAN',
+            default => (string) $value,
         };
     }
 
@@ -50,8 +66,10 @@ final class ScalarValue
         return match (true) {
             is_int($value) => $value,
             is_bool($value) => $value ? 1 : 0,
-            is_float($value) && floor($value) === $value => (int) $value,
-            is_string($value) && preg_match('/^\s*[+-]?\d+\s*$/', $value) === 1 => (int) $value,
+            // As a float PHP_INT_MAX is 2^63, the first value that no longer fits: a cast wraps around from there.
+            is_float($value) && floor($value) === $value && $value >= PHP_INT_MIN && $value < PHP_INT_MAX => (int) $value,
+            // "+" gives an int only for an integer in range: PHP reads a longer one as a float, where a cast saturates.
+            is_string($value) && is_numeric($value) && is_int(+$value) => (int) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
         };
     }
@@ -61,9 +79,17 @@ final class ScalarValue
         return match (true) {
             is_float($value) => $value,
             is_int($value) => (float) $value,
-            is_string($value) && is_numeric($value) => (float) $value,
+            is_string($value) && is_numeric($value) && is_finite((float) $value) => (float) $value,
             default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
         };
+    }
+
+    /** The text of a number, for the types that keep every digit. */
+    public static function asNumericText(mixed $value, string $dbType): string
+    {
+        $text = self::asString($value, $dbType);
+
+        return is_numeric($text) ? $text : throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType);
     }
 
     public static function asBool(mixed $value, string $dbType): bool

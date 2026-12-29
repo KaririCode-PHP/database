@@ -25,8 +25,16 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $platform = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
- *     $platform->maxPlaceholders();   // 32766
+ * ```php
+ * use KaririCode\Database\Core\Platform\SqlitePlatform;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
+ *
+ * $platform = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
+ *
+ * assert($platform->maxPlaceholders() === 32766);
+ * assert($platform->supportsReturning());
+ * assert(!$platform->supportsAdvisoryLocks());
+ * ```
  *
  * References: ADR-003; ADR-012 (placeholder limit for bulk inserts);
  * SPEC-001 §6.
@@ -193,7 +201,7 @@ final class SqlitePlatform implements Platform
     public function maxPlaceholders(): int
     {
         // SQLITE_MAX_VARIABLE_NUMBER: 999 before 3.32.0; 32766 from it on.
-        // Medido no SQLite 3.45.2: 32766 aceito, 32767 rejeitado.
+        // Measured with SQLite 3.45.2: 32766 accepted, 32767 refused.
         return $this->version->gte(3, 32) ? 32766 : 999;
     }
 

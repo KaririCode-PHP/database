@@ -17,7 +17,9 @@ use KaririCode\Database\ValueObject\ResultRow;
  * Reads tables, columns, indexes and foreign keys of a SQLite database
  * through the pragma table-valued functions, with the table name bound as
  * a parameter, never written into the SQL. Defaults come back as values:
- * 'open' without quotes, an explicit NULL as null.
+ * 'open' without quotes, an explicit NULL as null. A foreign key that names
+ * no column has those of the primary key that it refers to. When there is
+ * none, it has no foreign column, and SQLite cannot check the key either.
  *
  * Preconditions: SQLite has no schemas, so $schema is ignored; a lower- or
  * upper-case INTEGER PRIMARY KEY is the rowid and reads as auto-increment.
@@ -28,8 +30,21 @@ use KaririCode\Database\ValueObject\ResultRow;
  *
  * Example:
  *
- *     $inspector = new SqliteSchemaInspector($connection);
- *     $keys = $inspector->listTableForeignKeys('order_items');
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement(
+ *     "CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'open')",
+ * );
+ * $inspector = new SqliteSchemaInspector($connection);
+ * [, $status] = $inspector->listTableColumns('orders');
+ *
+ * assert($inspector->listTableNames() === ['orders']);
+ * assert($status->name === 'status' && $status->default === 'open' && !$status->nullable);
+ * ```
  *
  * References: ADR-008; SPEC-001 §2.1.
  *
@@ -47,7 +62,7 @@ final class SqliteSchemaInspector implements SchemaInspector
     public function listTableNames(?string $schema = null): array
     {
         $result = $this->connection->executeQuery(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name",
         );
 
         return array_map(static fn(mixed $name): string => ScalarValue::asString($name, 'string'), $result->fetchFirstColumn());
@@ -111,7 +126,11 @@ final class SqliteSchemaInspector implements SchemaInspector
             $id = $row->int('id');
             $grouped[$id] ??= ['localColumns' => [], 'foreignTable' => $row->string('table'), 'foreignColumns' => [], 'onUpdate' => $row->string('on_update'), 'onDelete' => $row->string('on_delete')];
             $grouped[$id]['localColumns'][] = $row->string('from');
-            $grouped[$id]['foreignColumns'][] = $row->string('to');
+            // REFERENCES names every column of the key or none.
+            $column = $row->nullableString('to');
+            if ($column !== null) {
+                $grouped[$id]['foreignColumns'][] = $column;
+            }
         }
 
         $keys = [];
@@ -120,7 +139,7 @@ final class SqliteSchemaInspector implements SchemaInspector
                 name: "fk_{$table}_{$id}",
                 localColumns: $data['localColumns'],
                 foreignTable: $data['foreignTable'],
-                foreignColumns: $data['foreignColumns'],
+                foreignColumns: $data['foreignColumns'] === [] ? $this->primaryKeyColumns($data['foreignTable']) : $data['foreignColumns'],
                 onUpdate: ReferentialAction::tryFrom($data['onUpdate']) ?? ReferentialAction::NoAction,
                 onDelete: ReferentialAction::tryFrom($data['onDelete']) ?? ReferentialAction::NoAction,
             );
@@ -140,10 +159,19 @@ final class SqliteSchemaInspector implements SchemaInspector
         return $result->fetchOne() !== false;
     }
 
+    /** @return array<int, string> in the order of the key, which need not be that of the table */
+    private function primaryKeyColumns(string $table): array
+    {
+        $result = $this->connection->executeQuery(sql: 'SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk', params: [$table]);
+
+        return array_map(static fn(mixed $name): string => ScalarValue::asString($name, 'string'), $result->fetchFirstColumn());
+    }
+
     /**
      * PRAGMA table_info gives the default as written in the DDL: 'open'
      * with its quotes, NULL for an explicit NULL default. The literal is
-     * returned bare, as MySQL reports it; expressions stay as written.
+     * returned bare, as MySQL reports it; expressions stay as written, also
+     * one between two literals, as in 'a' || 'b'.
      */
     private static function literalDefault(?string $default): ?string
     {
@@ -151,6 +179,6 @@ final class SqliteSchemaInspector implements SchemaInspector
             return null;
         }
 
-        return preg_match("/\\A'(.*)'\\z/s", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
+        return preg_match("/\\A'((?:[^']++|'')*+)'\\z/", $default, $literal) === 1 ? str_replace("''", "'", $literal[1]) : $default;
     }
 }

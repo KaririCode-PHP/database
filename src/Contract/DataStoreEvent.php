@@ -17,9 +17,32 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     if ($event instanceof DataStoreEvent) {
- *         $metrics->increment($event::class);
+ * ```php
+ * use KaririCode\Database\Contract\DataStoreEvent;
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\ConnectionEstablished;
+ * use KaririCode\Database\Event\QueryExecuted;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $metrics = new class implements EventDispatcherInterface {
+ *     public array $seen = [];
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         if ($event instanceof DataStoreEvent) {
+ *             $this->seen[] = $event::class;
+ *         }
+ *
+ *         return $event;
  *     }
+ * };
+ *
+ * $factory = new ConnectionFactory(eventDispatcher: $metrics);
+ * $factory->createConnection(new ConnectionParams(driver: 'pdo_sqlite'))->executeQuery('SELECT 1');
+ *
+ * assert($metrics->seen === [ConnectionEstablished::class, QueryExecuted::class]);
+ * ```
  *
  * References: ADR-013 (connection events); SPEC-001 §2.3 and §8.
  *

@@ -16,7 +16,22 @@ namespace KaririCode\Database\ValueObject;
  *
  * Example:
  *
- *     $slowest = array_reduce($profiler->profiles(), static fn(?QueryResult $max, QueryResult $p): QueryResult => $max === null || $p->executionTimeMs > $max->executionTimeMs ? $p : $max);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $profiler = new ProfilingMiddleware();
+ * $connection = (new ConnectionFactory([$profiler]))
+ *     ->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeQuery('SELECT ?', [7]);
+ *
+ * [$profile] = $profiler->profiles();
+ *
+ * assert($profile->sql === 'SELECT ?' && $profile->rowCount >= 0);
+ * assert($profile->params === []);   // the connection binds values one by one
+ * assert($profile->executionTimeMs >= 0.0);
+ * ```
  *
  * References: ADR-002; SPEC-001 §2.1.
  *

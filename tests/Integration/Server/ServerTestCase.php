@@ -4,21 +4,33 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
+use KaririCode\Database\Event\TransactionBegun;
+use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\SchemaInspector;
+use KaririCode\Database\Tests\Support\ArrayCache;
+use KaririCode\Database\Tests\Support\HostileValues;
+use KaririCode\Database\Tests\Support\ScopedRows;
 use KaririCode\Database\Tests\Support\TypeRoundTrip;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 /**
  * The behaviour a SQLite file cannot show: credentials and unknown
@@ -30,12 +42,20 @@ use PHPUnit\Framework\TestCase;
  */
 abstract class ServerTestCase extends TestCase
 {
+    use HostileValues;
+    use ScopedRows;
     use TypeRoundTrip;
 
     protected DefaultConnection $connection;
 
     /** Environment variable that holds the DSN, e.g. pgsql://user:pw@127.0.0.1:5432/db. */
     abstract protected static function urlVariable(): string;
+
+    /** @return array<int, mixed> the server's id of the session, and the schema or database it is in */
+    abstract protected function sessionAndSchema(DefaultConnection $connection): array;
+
+    /** The statement that moves a session to another schema or database. */
+    abstract protected function switchTo(string $schema): string;
 
     abstract protected function autoIncrementKey(): string;
 
@@ -54,6 +74,12 @@ abstract class ServerTestCase extends TestCase
 
     /** An explicit schema argument is read instead of the current one. */
     abstract protected function assertExplicitSchemaIsRead(SchemaInspector $inspector): void;
+
+    /** The server closes the session of the first connection, as an administrator would. */
+    abstract protected function endSession(DefaultConnection $connection, DefaultConnection $by): void;
+
+    /** The server closes the session of the connection, which sends nothing for longer than the server waits. */
+    abstract protected function keepIdleForTooLong(DefaultConnection $connection): void;
 
     protected function setUp(): void
     {
@@ -81,6 +107,41 @@ abstract class ServerTestCase extends TestCase
         $this->expectRefusal(self::params(database: 'kc_missing_' . bin2hex(random_bytes(3))), $this->unknownDatabaseCode());
     }
 
+    /** The name can come from a tenant's record: it names one database and adds no parameter to the driver's string. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function ADatabaseNameAddsNoConnectionParameter(): void
+    {
+        $database = self::params()->database;
+
+        foreach (["kc_missing;dbname={$database}", "kc_missing dbname={$database}", "kc_missing' dbname='{$database}", "kc_missing\\' dbname='{$database}"] as $name) {
+            try {
+                self::connect(self::params(database: $name));
+                self::fail("the server accepted the connection: {$name}");
+            } catch (ConfigurationException $e) {
+                self::assertSame($this->unknownDatabaseCode(), $e->getCode(), $name);
+            }
+        }
+    }
+
+    /** The servers of the suite have no certificate of that authority, and CI's have none at all (ADR-018). */
+    #[Test]
+    #[Group('fail-closed')]
+    public function anAuthorityLeavesNoFallbackToPlainText(): void
+    {
+        $this->expectRefusal(self::params(tlsCaFile: __FILE__), 6010);
+    }
+
+    /** PDO finds a persistent session by the connection string and the account, which on MySQL do not say how it travels. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function anAuthorityTakesNoPersistentSessionInPlainText(): void
+    {
+        self::assertTrue(self::connect(self::params(persistent: true))->ping());
+
+        $this->expectRefusal(self::params(tlsCaFile: __FILE__, persistent: true), 6010);
+    }
+
     #[Test]
     public function integrityViolationsKeepTheirMeaning(): void
     {
@@ -98,6 +159,85 @@ abstract class ServerTestCase extends TestCase
     {
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELEC 1')->fetchOne());
         self::assertQueryError(6030, fn(): mixed => $this->connection->executeQuery('SELECT * FROM kc_missing_table')->fetchOne());
+    }
+
+    /** @param list<int> $parameters */
+    #[TestWith([[1]])]
+    #[TestWith([[1, 2, 3]])]
+    #[Test]
+    public function aWrongNumberOfParametersIsAQueryError(array $parameters): void
+    {
+        self::assertQueryError(6037, fn(): mixed => $this->connection->executeQuery('SELECT ? AS a, ? AS b', $parameters)->fetchOne());
+    }
+
+    /** PDO gives one persistent session to every connection that looks the same to it, also while another one uses it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function persistentSessionsOfTwoTenantsStayApart(): void
+    {
+        $configured = ScalarValue::asString($this->sessionAndSchema($this->connection)[1], 'string');
+        $tenants = ['information_schema', $configured, null];
+        $connections = array_map(self::openedFor(...), $tenants);
+
+        $seen = array_map($this->sessionAndSchema(...), $connections);
+        self::assertSame(['information_schema', $configured, $configured], array_column($seen, 1));
+        self::assertCount(3, array_unique(array_column($seen, 0), SORT_REGULAR));
+
+        $later = array_map(fn(?string $tenant): array => $this->sessionAndSchema(self::openedFor($tenant)), $tenants);
+        self::assertSame($seen, $later, 'the next connection of a tenant gets its session, and leaves the others where they are');
+        self::assertSame($seen, array_map($this->sessionAndSchema(...), $connections));
+    }
+
+    /** PDO hands a persistent session over as the last connection left it. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function APersistentSessionThatWasMovedGoesBackToTheConfiguration(): void
+    {
+        [, $configured] = $this->sessionAndSchema($this->connection);
+        $moved = self::openedFor(null);
+        $moved->executeStatement($this->switchTo('information_schema'));
+        [$session, $schema] = $this->sessionAndSchema($moved);
+        self::assertSame('information_schema', $schema);
+
+        self::assertSame([$session, $configured], $this->sessionAndSchema(self::openedFor(null)));
+    }
+
+    /** The server says whether a transaction is open, also one that the connection did not open. */
+    #[Group('fail-closed')]
+    #[Test]
+    #[TestWith([true], 'a transaction of the connection')]
+    #[TestWith([false], 'a transaction written as SQL')]
+    public function rowsReadInATransactionStayOutOfTheStore(bool $ofTheConnection): void
+    {
+        $this->createTables();
+        $cache = new ArrayCache();
+        $codes = static fn(DefaultConnection $c): array => $c->executeCacheQuery('SELECT code FROM kc_parent', [], [], new CacheProfile(ttl: 60, cache: $cache))->fetchFirstColumn();
+
+        $ofTheConnection ? $this->connection->beginTransaction() : $this->connection->executeStatement('BEGIN');
+        $this->connection->insert('kc_parent', ['code' => 'undone']);
+        self::assertSame(['undone'], $codes($this->connection), 'the transaction sees its own rows');
+        $ofTheConnection ? $this->connection->rollBack() : $this->connection->executeStatement('ROLLBACK');
+
+        self::assertSame([], $cache->items);
+        self::assertSame([], $codes(self::connect(self::params())));
+        self::assertCount(1, $cache->items, 'rows read outside a transaction are stored');
+    }
+
+    #[DataProvider('valuesThatReadAsSql')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueIsDataWhateverItHolds(string $value): void
+    {
+        self::assertIsData($this->connection, $value);
+    }
+
+    /** @param \Closure(QueryBuilder): QueryBuilder $query */
+    #[DataProvider('queriesOfOneTenant')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aPredicateWithAnOrStaysInItsScope(\Closure $query): void
+    {
+        self::assertStaysInItsScope($this->connection, $query);
     }
 
     #[Test]
@@ -131,6 +271,100 @@ abstract class ServerTestCase extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
+    public function aRejectedBeginNotificationClosesTheServerTransaction(): void
+    {
+        $failure = new \LogicException('Synthetic begin listener failure.');
+        $connection = $this->connectionFailingOn(TransactionBegun::class, 1, $failure);
+
+        try {
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(): never => throw new \LogicException('Callback must not run.'),
+            ));
+
+            self::assertSame(0, $connection->transactionNestingLevel());
+            $native = $connection->nativeConnection();
+            self::assertInstanceOf(\PDO::class, $native);
+            self::assertFalse($native->inTransaction());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRejectedNestedBeginNotificationPreservesTheCallerBoundary(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic nested begin listener failure.');
+        $connection = $this->connectionFailingOn(TransactionBegun::class, 2, $failure);
+        $other = self::connect(self::params());
+
+        $connection->beginTransaction();
+        try {
+            $connection->insert('kc_parent', ['code' => 'outer']);
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(): never => throw new \LogicException('Callback must not run.'),
+            ));
+
+            self::assertSame(1, $connection->transactionNestingLevel());
+            self::assertSame(['outer'], $connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            self::assertSame([], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            $connection->commit();
+            self::assertSame(['outer'], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRejectedCommitNotificationDoesNotUndoAVisibleServerWrite(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic commit listener failure.');
+        $connection = $this->connectionFailingOn(TransactionCommitted::class, 0, $failure);
+        $other = self::connect(self::params());
+
+        try {
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'committed']),
+            ));
+
+            self::assertSame(0, $connection->transactionNestingLevel());
+            self::assertSame(['committed'], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aRejectedSavepointReleaseNotificationDoesNotRollBackTheCaller(): void
+    {
+        $this->createTables();
+        $failure = new \LogicException('Synthetic savepoint release listener failure.');
+        $connection = $this->connectionFailingOn(TransactionCommitted::class, 1, $failure);
+        $other = self::connect(self::params());
+
+        $connection->beginTransaction();
+        try {
+            $connection->insert('kc_parent', ['code' => 'outer']);
+            $this->assertListenerFailure($failure, static fn(): mixed => $connection->transactional(
+                static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'inner']),
+            ));
+
+            self::assertSame(1, $connection->transactionNestingLevel());
+            self::assertSame(['inner', 'outer'], $connection->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn());
+            self::assertSame([], $other->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+            $connection->commit();
+            self::assertSame(['inner', 'outer'], $other->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn());
+        } finally {
+            $this->closeOpenTransactions($connection);
+        }
+    }
+
+    #[Test]
     public function theIsolationLevelHoldsForTheSession(): void
     {
         $this->connection->setTransactionIsolation(TransactionIsolationLevel::Serializable);
@@ -140,7 +374,80 @@ abstract class ServerTestCase extends TestCase
         self::assertSame(TransactionIsolationLevel::Serializable, $this->connection->transactionIsolation());
     }
 
+    /** The second write breaks a unique key, and the first one goes with it. */
+    #[Group('fail-closed')]
     #[Test]
+    public function aFailedWriteUndoesTheWholeTransaction(): void
+    {
+        $this->createTables();
+
+        self::assertQueryError(6032, fn(): mixed => $this->connection->transactional(static function (DefaultConnection $c): void {
+            $c->insert('kc_parent', ['code' => 'a']);
+            $c->insert('kc_parent', ['code' => 'a']);
+        }));
+
+        self::assertFalse($this->connection->isTransactionActive());
+        self::assertSame([], $this->connection->executeQuery('SELECT code FROM kc_parent')->fetchFirstColumn());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function ASessionThatTheServerClosedStoresNothing(): void
+    {
+        $this->createTables();
+        $lost = self::connect(self::params());
+
+        $failure = $this->failureOf(fn(): mixed => $lost->transactional(function (DefaultConnection $c): mixed {
+            $c->insert('kc_parent', ['code' => 'before']);
+            $this->endSession($c, $this->connection);
+
+            return $c->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'after']));
+        }));
+
+        self::assertLost($failure);
+        self::assertSame([0, false], [$lost->transactionNestingLevel(), $lost->isTransactionActive()]);
+        self::assertSame([], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function byHandTheUsualRollBackFollowsALostSession(): void
+    {
+        $this->createTables();
+        $idle = self::connect(self::params());
+
+        $idle->beginTransaction();
+        $idle->insert('kc_parent', ['code' => 'before']);
+        $this->keepIdleForTooLong($idle);
+        self::assertLost($this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after'])));
+        self::assertSame(6060, $this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after']))?->getCode());
+        $idle->rollBack();
+
+        self::assertLost($this->failureOf(static fn(): int => $idle->insert('kc_parent', ['code' => 'after'])));
+        self::assertSame([], $this->storedCodes());
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aSessionThatIsLostBeforeTheCommitCommitsNothing(): void
+    {
+        $this->createTables();
+        $lost = self::connect(self::params());
+
+        $lost->beginTransaction();
+        $lost->insert('kc_parent', ['code' => 'before']);
+        $this->endSession($lost, $this->connection);
+        self::assertLost($this->failureOf(static function () use ($lost): void {
+            $lost->commit();
+        }));
+        self::assertSame(0, $lost->transactionNestingLevel());
+        $lost->rollBack();
+
+        self::assertSame([], $this->storedCodes());
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
     public function anAdvisoryLockExcludesOtherSessions(): void
     {
         $other = self::connect(self::params());
@@ -268,11 +575,105 @@ abstract class ServerTestCase extends TestCase
         $this->assertExplicitSchemaIsRead($inspector);
     }
 
+    /** The catalog holds the default as SQL, with the escapes of the server. */
+    #[Test]
+    #[TestWith(["it's"], 'a quote')]
+    #[TestWith(['C:\\new\\0'], 'backslashes')]
+    #[TestWith(["one\r\ntwo\tthree"], 'line breaks')]
+    #[TestWith(["a\\'b\\"], 'a backslash before a quote and at the end')]
+    #[TestWith(["'a' = 'b'"], 'quotes at both ends')]
+    public function theDefaultOfAColumnIsWhatAnInsertStores(string $text): void
+    {
+        $native = $this->connection->nativeConnection();
+        self::assertInstanceOf(\PDO::class, $native);
+        $this->connection->executeStatement("CREATE TABLE kc_types (id INT NOT NULL, v VARCHAR(30) DEFAULT {$native->quote($text)})");
+        $this->connection->insert('kc_types', ['id' => 1]);
+
+        self::assertSame($text, $this->connection->executeQuery('SELECT v FROM kc_types')->fetchOne());
+        self::assertSame($text, $this->inspector()->listTableColumns('kc_types')[1]->default);
+    }
+
+    #[Test]
+    public function anAliasNamesTheTableOfAnUpdate(): void
+    {
+        $this->createCodes('a', 'b');
+
+        $updated = $this->connection->createQueryBuilder()->update('kc_types', 'x')->set('code', "'c'")->where("x.code = 'a'")->executeStatement();
+
+        self::assertSame([1, ['b', 'c']], [$updated, $this->codes()]);
+    }
+
+    #[Test]
+    public function anIndexNamesItsColumnsInItsOwnOrder(): void
+    {
+        $this->connection->executeStatement('CREATE TABLE kc_types (id INT NOT NULL, customer_id INT NOT NULL, state VARCHAR(10) NOT NULL, PRIMARY KEY (state, id))');
+        $this->connection->executeStatement('CREATE INDEX kc_open_orders ON kc_types (state, customer_id, id)');
+
+        self::assertSame(['kc_open_orders' => ['state', 'customer_id', 'id'], 'primary' => ['state', 'id']], $this->indexColumns('kc_types'));
+    }
+
     #[DataProvider('builtInTypeSamples')]
     #[Test]
     public function builtInTypeRoundTrips(string $type, mixed $value): void
     {
         self::assertTypeRoundTrips($this->connection, $this->connection->platform, $type, $value);
+    }
+
+    #[DataProvider('floats')]
+    #[Test]
+    public function aFloatKeepsItsDigits(float $value): void
+    {
+        self::assertFloatKeepsItsDigits($this->connection, $value);
+    }
+
+    /** driverOptions replace the defaults, the error mode too: PDO then answers false and throws nothing. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aFailedWriteUndoesTheWholeTransactionWhenPdoIsSilent(): void
+    {
+        $this->createTables();
+        $silent = self::connect(self::params(driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+        $silent->insert('kc_parent', ['code' => 'kept']);
+
+        $failure = $this->failureOf(static fn(): mixed => $silent->transactional(static function (DefaultConnection $c): void {
+            $c->insert('kc_parent', ['code' => 'lost']);
+            $c->insert('kc_parent', ['code' => 'kept']);
+        }));
+
+        self::assertInstanceOf(QueryException::class, $failure);
+        self::assertSame(6039, $failure->getCode());
+        self::assertSame(0, $silent->transactionNestingLevel());
+        self::assertSame(1, (int) ScalarValue::asString($this->connection->executeQuery('SELECT COUNT(*) FROM kc_parent')->fetchOne(), 'count'));
+    }
+
+    protected function failureOf(\Closure $operation): ?\Throwable
+    {
+        try {
+            $operation();
+        } catch (\Throwable $e) {
+            return $e;
+        }
+
+        return null;
+    }
+
+    private static function assertLost(?\Throwable $failure): void
+    {
+        self::assertInstanceOf(ConnectionException::class, $failure);
+        self::assertSame(6011, $failure->getCode());
+    }
+
+    protected function assertNoTransaction(): void
+    {
+        $native = $this->connection->nativeConnection();
+        self::assertInstanceOf(\PDO::class, $native);
+        self::assertSame([0, false, false], [$this->connection->transactionNestingLevel(), $this->connection->isTransactionActive(), $native->inTransaction()]);
+    }
+
+    /** @return array<int, mixed> what another session sees in kc_parent */
+    protected function storedCodes(): array
+    {
+        return self::connect(self::params())->executeQuery('SELECT code FROM kc_parent ORDER BY code')->fetchFirstColumn();
     }
 
     protected function createTables(): void
@@ -285,7 +686,34 @@ abstract class ServerTestCase extends TestCase
         );
     }
 
-    protected static function params(?string $password = null, ?string $database = null): ConnectionParams
+    protected function createCodes(string ...$codes): void
+    {
+        $this->connection->executeStatement('CREATE TABLE kc_types (code VARCHAR(10) NOT NULL)');
+        foreach ($codes as $code) {
+            $this->connection->insert('kc_types', ['code' => $code]);
+        }
+    }
+
+    /** @return array<int, mixed> */
+    protected function codes(): array
+    {
+        return $this->connection->executeQuery('SELECT code FROM kc_types ORDER BY code')->fetchFirstColumn();
+    }
+
+    /** @return array<string, array<int, string>> the columns of each index by its name, which the servers choose for a primary key */
+    protected function indexColumns(string $table): array
+    {
+        $columns = [];
+        foreach ($this->inspector()->listTableIndexes($table) as $index) {
+            $columns[$index->primary ? 'primary' : $index->name] = $index->columns;
+        }
+        ksort($columns);
+
+        return $columns;
+    }
+
+    /** @param array<int, mixed> $driverOptions */
+    protected static function params(?string $password = null, ?string $database = null, ?string $tlsCaFile = null, bool $persistent = false, array $driverOptions = [], ?string $charset = null): ConnectionParams
     {
         $url = getenv(static::urlVariable());
         if (!is_string($url) || $url === '') {
@@ -300,13 +728,53 @@ abstract class ServerTestCase extends TestCase
             database: $database ?? $params->database,
             username: $params->username,
             password: $password ?? $params->password,
-            charset: $params->charset,
+            charset: $charset ?? $params->charset,
+            driverOptions: $persistent ? [\PDO::ATTR_PERSISTENT => true] : $driverOptions,
+            tlsCaFile: $tlsCaFile,
         );
     }
 
     protected static function connect(ConnectionParams $params): DefaultConnection
     {
         return (new ConnectionFactory())->createConnection($params);
+    }
+
+    /** A connection of the tenant with a persistent session. */
+    private static function openedFor(?string $tenant): DefaultConnection
+    {
+        return (new ConnectionFactory([new TenancyMiddleware(static fn(): ?string => $tenant)]))->createConnection(self::params(persistent: true));
+    }
+
+    /** @param class-string<TransactionBegun|TransactionCommitted> $eventType */
+    private function connectionFailingOn(string $eventType, int $level, \LogicException $failure): DefaultConnection
+    {
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->method('dispatch')->willReturnCallback(static function (object $event) use ($eventType, $level, $failure): object {
+            if ($event instanceof $eventType && $event->nestingLevel === $level) {
+                throw $failure;
+            }
+
+            return $event;
+        });
+
+        return (new ConnectionFactory(eventDispatcher: $dispatcher))->createConnection(self::params());
+    }
+
+    private function assertListenerFailure(\LogicException $failure, \Closure $operation): void
+    {
+        try {
+            $operation();
+            self::fail('The listener failure must propagate.');
+        } catch (\LogicException $caught) {
+            self::assertSame($failure, $caught);
+        }
+    }
+
+    private function closeOpenTransactions(DefaultConnection $connection): void
+    {
+        while ($connection->transactionNestingLevel() > 0) {
+            $connection->rollBack();
+        }
     }
 
     private function dropTables(): void
@@ -321,7 +789,7 @@ abstract class ServerTestCase extends TestCase
         try {
             self::connect($params);
             self::fail('the server accepted the connection');
-        } catch (ConfigurationException $e) {
+        } catch (DatabaseException $e) {
             self::assertSame($code, $e->getCode());
             self::assertInstanceOf(\PDOException::class, $e->getPrevious());
         }

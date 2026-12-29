@@ -7,7 +7,9 @@ namespace KaririCode\Database\Tests\Support;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ParameterType;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Core\Type\TypeRegistry;
+use KaririCode\Database\Exception\TypeConversionException;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -24,6 +26,7 @@ trait TypeRoundTrip
         yield 'bigint' => ['bigint', '9007199254740993'];
         yield 'smallint' => ['smallint', 7];
         yield 'float' => ['float', 1.5];
+        yield 'float of 17 digits' => ['float', 0.1 + 0.2];
         yield 'decimal' => ['decimal', '12.34'];
         yield 'string' => ['string', 'olá, mundo'];
         yield 'ascii_string' => ['ascii_string', 'abc-123'];
@@ -35,10 +38,43 @@ trait TypeRoundTrip
         yield 'date' => ['date', new \DateTimeImmutable('2026-11-27')];
         yield 'time' => ['time', new \DateTimeImmutable('1970-01-01 10:11:12')];
         yield 'dateinterval' => ['dateinterval', new \DateInterval('P1Y2M3DT4H5M6S')];
+        yield 'dateinterval with a part back' => ['dateinterval', \DateInterval::createFromDateString('1 month -2 days')];
+        yield 'dateinterval between a day and one before it' => ['dateinterval', (new \DateTimeImmutable('2026-11-27'))->diff(new \DateTimeImmutable('2026-10-25'))];
         yield 'json' => ['json', ['a' => 1, 'b' => [true, null, 'ç']]];
+        yield 'json with floats' => ['json', [1234567890123.45, 0.1 + 0.2, 19.9]];
         yield 'uuid' => ['uuid', '0190a5c4-7b7e-7cc1-9d3e-2f4b5a6c7d8e'];
         yield 'binary' => ['binary', "\x00\x01\xfe\xff"];
         yield 'blob' => ['blob', "\x00blob\xff" . str_repeat("\x7f", 300)];
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function floats(): iterable
+    {
+        yield 'an amount of 15 digits' => [1234567890123.45];
+        yield 'a sum that is not 0.3' => [0.1 + 0.2];
+        yield 'a large number' => [1.0e25];
+        yield 'a small number' => [-2.5e-7];
+    }
+
+    /** PDO leaves the text of a float to PHP, which keeps 14 digits of it by default. */
+    private static function assertFloatKeepsItsDigits(Connection $connection, float $value): void
+    {
+        $connection->executeStatement('DROP TABLE IF EXISTS kc_types');
+        $connection->executeStatement('CREATE TABLE kc_types (d DOUBLE PRECISION, n NUMERIC(50, 20))');
+
+        [$row, $found] = PhpSettings::during(['precision' => '14'], static function () use ($connection, $value): array {
+            $connection->insert('kc_types', ['d' => $value, 'n' => $value]);
+
+            return [
+                $connection->executeQuery('SELECT d, n FROM kc_types')->fetchNumeric(),
+                $connection->executeQuery('SELECT COUNT(*) FROM kc_types WHERE d = ? AND n = ?', [$value, $value])->fetchOne(),
+            ];
+        });
+        $connection->executeStatement('DROP TABLE kc_types');
+
+        Assert::assertIsArray($row);
+        Assert::assertSame([$value, $value], array_map(static fn(mixed $stored): float => ScalarValue::asFloat($stored, 'float'), $row));
+        Assert::assertSame(1, ScalarValue::asInt($found, 'integer'));
     }
 
     private static function assertTypeRoundTrips(Connection $connection, Platform $platform, string $type, mixed $value): void
@@ -58,6 +94,20 @@ trait TypeRoundTrip
         self::assertSameValue($value, $read);
     }
 
+    /** @param string|bool|null $expected the date or time as text, another value as it is, or null for a refusal */
+    protected static function assertRead(string|bool|null $expected, Connection $connection, string $expression, string $type): void
+    {
+        try {
+            $read = (new TypeRegistry())->get($type)->convertToPhpValue($connection->executeQuery("SELECT {$expression}")->fetchOne(), $connection->platform);
+        } catch (TypeConversionException $e) {
+            Assert::assertSame([null, 6120], [$expected, $e->getCode()]);
+
+            return;
+        }
+
+        Assert::assertSame($expected, $read instanceof \DateTimeImmutable ? $read->format('x-m-d H:i:s.u') : $read);
+    }
+
     private static function bindingType(string $type): int
     {
         return match ($type) {
@@ -73,8 +123,8 @@ trait TypeRoundTrip
         if ($expected instanceof \DateInterval) {
             Assert::assertInstanceOf(\DateInterval::class, $actual);
             Assert::assertSame(
-                [$expected->y, $expected->m, $expected->d, $expected->h, $expected->i, $expected->s],
-                [$actual->y, $actual->m, $actual->d, $actual->h, $actual->i, $actual->s],
+                [$expected->invert, $expected->y, $expected->m, $expected->d, $expected->h, $expected->i, $expected->s],
+                [$actual->invert, $actual->y, $actual->m, $actual->d, $actual->h, $actual->i, $actual->s],
             );
 
             return;
@@ -87,12 +137,6 @@ trait TypeRoundTrip
             return;
         }
 
-        if (is_float($expected)) {
-            Assert::assertIsFloat($actual);
-            Assert::assertEqualsWithDelta($expected, $actual, 1e-9);
-
-            return;
-        }
 
         Assert::assertSame($expected, $actual);
     }

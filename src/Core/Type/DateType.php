@@ -13,6 +13,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * It is read back at midnight in PHP's default time zone.
  *
  * Preconditions: the value is a \DateTimeInterface; its time is ignored.
+ * A text that is no existing date, the zero date of MySQL among them, is
+ * refused (6120): read such a column with the "string" type.
  *
  * Thread-safety: stateless.
  *
@@ -49,13 +51,7 @@ final readonly class DateType implements TypeConverter
     #[\Override]
     public function convertToPhpValue(mixed $value, Platform $platform): ?\DateTimeImmutable
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        $dt = \DateTimeImmutable::createFromFormat('!' . self::FORMAT, ScalarValue::asString($value, 'date'));
-
-        return $dt ?: new \DateTimeImmutable(ScalarValue::asString($value, 'date'));
+        return $value === null || $value === '' ? null : DateTimeText::moment($value, 'date');
     }
 
     /**

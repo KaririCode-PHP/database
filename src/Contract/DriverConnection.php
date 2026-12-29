@@ -19,7 +19,20 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     $session->prepare('SELECT 1')->execute()->fetchOne();
+ * ```php
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $session = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $session->exec('CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT)');
+ *
+ * $session->beginTransaction();
+ * $session->prepare('INSERT INTO customers (name) VALUES (?)')->execute(['Ana Souza']);
+ * $id = $session->lastInsertId();
+ * $session->commit();
+ *
+ * assert($id === '1');
+ * ```
  *
  * References: ADR-001; ADR-004; SPEC-001 §2.1.
  *

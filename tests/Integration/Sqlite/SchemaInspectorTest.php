@@ -7,6 +7,7 @@ namespace KaririCode\Database\Tests\Integration\Sqlite;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
 use KaririCode\Database\Tests\Support\Sqlite;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +51,7 @@ final class SchemaInspectorTest extends TestCase
         self::assertSame(ReferentialAction::Cascade, $fks[0]->onDelete);
     }
 
+    #[Group('fail-closed')]
     #[Test]
     public function injectionAttemptIsJustAnUnknownTable(): void
     {

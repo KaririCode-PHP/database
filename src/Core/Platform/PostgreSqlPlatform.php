@@ -16,7 +16,9 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Preconditions: advisory locks are pg_advisory_xact_lock(): take them
  * inside a transaction; they are released at commit or rollback, so
- * releaseAdvisoryLock() has nothing to do.
+ * releaseAdvisoryLock() has nothing to do. getSetSchemaPathSql() refuses a
+ * name that the server would take for another one: more than 63 bytes in
+ * UTF-8, or "$user" (ConfigurationException 6013).
  *
  * Thread-safety: immutable.
  *
@@ -24,10 +26,18 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Example:
  *
- *     $platform = new PostgreSqlPlatform(new PlatformVersion('postgresql', 16));
- *     $platform->getSetSchemaPathSql('tenant_42');   // SET search_path TO "tenant_42", public
+ * ```php
+ * use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
  *
- * References: ADR-003; SPEC-001 §6.
+ * $platform = new PostgreSqlPlatform(new PlatformVersion('postgresql', 16));
+ *
+ * assert($platform->getSetSchemaPathSql('tenant_42') === 'SET search_path TO "tenant_42", public');
+ * assert($platform->getLimitSql('SELECT * FROM orders', 20, 40)
+ *     === 'SELECT * FROM orders LIMIT 20 OFFSET 40');
+ * ```
+ *
+ * References: ADR-003; ADR-019; SPEC-001 §3.3 and §6.
  *
  * @see https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
  *
@@ -147,7 +157,7 @@ final class PostgreSqlPlatform implements Platform
     #[\Override]
     public function getSetSchemaPathSql(string $schema): string
     {
-        return "SET search_path TO {$this->quoteIdentifier($schema)}, public";
+        return 'SET search_path TO ' . PostgreSqlName::searchPath($schema);
     }
 
     #[\Override]
@@ -189,7 +199,7 @@ final class PostgreSqlPlatform implements Platform
     #[\Override]
     public function maxPlaceholders(): int
     {
-        // Limite do libpq: PQ_QUERY_PARAM_MAX_LIMIT = 65535 (libpq-fe.h).
+        // The limit of libpq: PQ_QUERY_PARAM_MAX_LIMIT = 65535 (libpq-fe.h).
         return 65535;
     }
 

@@ -26,4 +26,11 @@ final class TypeRoundTripTest extends TestCase
 
         self::assertTypeRoundTrips($connection, $connection->platform, $type, $value);
     }
+
+    #[DataProvider('floats')]
+    #[Test]
+    public function aFloatKeepsItsDigits(float $value): void
+    {
+        self::assertFloatKeepsItsDigits(Sqlite::connection(), $value);
+    }
 }

@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
+use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -18,7 +19,8 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * block the writer.
  *
  * Preconditions: the directory of a file database exists and is writable;
- * host, port and credentials are ignored.
+ * host, port, credentials and TLS options are ignored, since there is no
+ * server.
  *
  * Thread-safety: stateless; each connect() opens a new handle, and two
  * handles on ":memory:" are two separate databases.
@@ -29,7 +31,21 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Example:
  *
- *     $connection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: '/var/lib/app/app.db'));
+ * ```php
+ * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $file = sys_get_temp_dir() . '/shop-' . bin2hex(random_bytes(4)) . '.db';
+ *
+ * $session = (new PdoSqliteDriver())
+ *     ->connect(new ConnectionParams(driver: 'pdo_sqlite', database: $file));
+ *
+ * assert($session->prepare('PRAGMA journal_mode')->execute()->fetchOne() === 'wal');
+ * assert($session->prepare('PRAGMA foreign_keys')->execute()->fetchOne() === 1);
+ *
+ * unset($session);
+ * array_map(unlink(...), glob($file . '*') ?: []);
+ * ```
  *
  * References: ADR-001; ADR-004; SPEC-001 §3.
  *
@@ -58,8 +74,9 @@ final class PdoSqliteDriver implements Driver
                 ? new \Pdo\Sqlite($dsn, options: $options)
                 : new \PDO($dsn, options: $options);
 
-            $pdo->exec('PRAGMA journal_mode=WAL');
-            $pdo->exec('PRAGMA foreign_keys=ON');
+            if ($pdo->exec('PRAGMA journal_mode=WAL') === false || $pdo->exec('PRAGMA foreign_keys=ON') === false) {
+                throw ConnectionException::connectionFailed();
+            }
 
             return new PdoConnection($pdo, $converter);
         } catch (\PDOException $e) {

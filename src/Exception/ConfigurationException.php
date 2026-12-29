@@ -24,7 +24,19 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * Example:
  *
- *     throw ConfigurationException::invalidDsn();
+ * ```php
+ * use KaririCode\Database\DsnParser;
+ * use KaririCode\Database\Exception\ConfigurationException;
+ *
+ * try {
+ *     (new DsnParser())->parse('oracle://db/shop');
+ * } catch (ConfigurationException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6017);   // unknown scheme: retrying does not help
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-004; SPEC-001 §12 (codes 6012–6020,
  * 6121).

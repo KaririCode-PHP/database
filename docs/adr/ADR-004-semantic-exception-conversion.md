@@ -46,3 +46,14 @@ Until 4.4.0 the converters existed and were tested, but no driver called them: e
 - The drivers convert a refused connection with `AbstractExceptionConverter::convertConnectFailure()`: only configuration and connection outcomes remain (a lost connection is a failed one, anything else is 6010), so `RetryMiddleware` retries a full or unreachable server but not wrong credentials.
 - libpq reports every refused connection as SQLSTATE 08006, so `PostgreSqlExceptionConverter` reads the server message at connect time: "password authentication failed" is 6012, `database "x" does not exist` 6013, "too many clients" 6015. With translated server messages the result is 6010, never a wrong family.
 - New vendor codes: MySQL 1040 (too many connections), 1044 (no access to the database), 2013 (lost during a query); SQLite result codes 5 and 6 (busy, locked) are lock timeouts (6036).
+
+## Amendment — 2026-12-28: a session that the server closed
+
+A lost session is `ConnectionException` 6011, so that a caller knows that it needs a new one and `DefaultConnection` that the transaction is over (ADR-005). Two servers did not say it in a code that the converters knew, and the caller got 6039.
+
+- MySQL 8 closes a session that was idle for too long with 4031, not 2006.
+- PostgreSQL sends an SQLSTATE, such as 57P01 or 25P03. libpq 13 passes it on; libpq 17 drops it when the connection closes, and PDO then reports HY000. So the message decides: an error that starts with `FATAL:` ends the session, whatever its SQLSTATE; and when the server sent none, the words of libpq tell, under HY000 only. The text of an `ERROR` is never searched, because it may repeat a value.
+
+With translated messages the result stays 6039. `PDO::ATTR_CONNECTION_STATUS` would tell without a message, but a converter sees the exception and a statement has no handle, so it would need a change in each class of the driver.
+
+A session lost during `COMMIT` may have stored the transaction, and the failure does not say: whoever repeats the operation has to check first.

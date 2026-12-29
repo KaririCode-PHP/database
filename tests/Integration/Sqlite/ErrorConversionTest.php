@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
@@ -17,7 +18,10 @@ use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -63,7 +67,8 @@ final class ErrorConversionTest extends TestCase
         try {
             $connection->executeQuery($sql)->fetchAllAssociative();
         } catch (QueryException $e) {
-            self::assertSame('SQLSTATE[HY000]: malformed JSON', $e->getPrevious()?->getMessage(), 'the cause carries the driver text from errorInfo()');
+            // PHP 8.4 leaves the text in errorInfo(), and PHP 8.5 throws it.
+            self::assertMatchesRegularExpression('/\ASQLSTATE\[HY000\]: (General error: 1 )?malformed JSON\z/', $e->getPrevious()?->getMessage() ?? '', 'the cause carries the text of the driver');
         }
         self::assertConverted(6039, static fn(): array => $connection->executeQuery($sql)->fetchAllNumeric());
         self::assertConverted(6039, static fn(): array => $connection->executeQuery($sql)->fetchFirstColumn());
@@ -100,6 +105,7 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function transactionCallsOnTheDriverAreConverted(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite'));
@@ -112,6 +118,7 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function AFileThatCannotBeOpenedIsAConnectionFailure(): void
     {
         try {
@@ -124,12 +131,113 @@ final class ErrorConversionTest extends TestCase
     }
 
     #[Test]
+    #[Group('fail-closed')]
     public function pdoErrorModeSilentStillFails(): void
     {
         $driverConnection = (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
 
         self::assertConverted(6038, static fn() => $driverConnection->prepare('SELEC 1'));
         self::assertConverted(6039, static fn() => $driverConnection->exec('SELEC 1'));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function aFailedWriteUndoesTheWholeTransactionWhenPdoIsSilent(): void
+    {
+        $connection = (new ConnectionFactory())->createConnection(new ConnectionParams(driver: 'pdo_sqlite', driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+        $connection->executeStatement('CREATE TABLE t (id INTEGER PRIMARY KEY)');
+        $connection->insert('t', ['id' => 1]);
+
+        self::assertConverted(6039, static fn(): mixed => $connection->transactional(static function (DefaultConnection $c): void {
+            $c->insert('t', ['id' => 2]);
+            $c->insert('t', ['id' => 1]);
+        }));
+        self::assertSame([1], $connection->executeQuery('SELECT id FROM t')->fetchFirstColumn());
+        self::assertConverted(6039, static fn(): mixed => $connection->executeQuery('SELECT id FROM t WHERE id = ?', [1, 2]));
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function AValueThatPdoDoesNotBindFails(): void
+    {
+        $statement = $this->createMock(\PDOStatement::class);
+        $statement->method('bindValue')->willReturn(false);
+
+        self::assertConverted(6037, static fn() => (new PdoStatement($statement, new SqliteExceptionConverter()))->bindValue(1, 'x'));
+    }
+
+    /** Nothing says that keys are checked in a session whose own settings were refused. */
+    #[Test]
+    #[Group('fail-closed')]
+    public function AFileThatIsNoDatabaseOpensNoSessionWhenPdoIsSilent(): void
+    {
+        self::assertConverted(6010, static fn() => (new PdoSqliteDriver())->connect(new ConnectionParams(driver: 'pdo_sqlite', database: __FILE__, driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT])));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function transactionCalls(): iterable
+    {
+        yield 'begin' => ['beginTransaction'];
+        yield 'commit' => ['commit'];
+        yield 'rollback' => ['rollBack'];
+    }
+
+    /** @param 'beginTransaction'|'commit'|'rollBack' $call */
+    #[DataProvider('transactionCalls')]
+    #[Test]
+    #[Group('fail-closed')]
+    public function aTransactionCallThatPdoAnswersWithFalseFails(string $call): void
+    {
+        $pdo = $this->createMock(\PDO::class);
+        $pdo->method($call)->willReturn(false);
+
+        self::assertConverted(6039, static fn() => (new PdoConnection($pdo, new SqliteExceptionConverter()))->{$call}());
+    }
+
+    /** fetchAll() may give the rows before the error and throw nothing; a driver that knows no more than the SQLSTATE gives no text. */
+    #[TestWith(['malformed JSON'])]
+    #[TestWith([null])]
+    #[Test]
+    #[Group('fail-closed')]
+    public function theRowsBeforeAnErrorAreNoResult(?string $text): void
+    {
+        $statement = new class ($text) extends \PDOStatement {
+            public string $queryString = 'SELECT id FROM orders';
+
+            public function __construct(private readonly ?string $text) {}
+
+            /** @return list<array{id: int}> */
+            #[\Override]
+            public function fetchAll(int $mode = \PDO::FETCH_DEFAULT, mixed ...$args): array
+            {
+                return [['id' => 1]];
+            }
+
+            /** @return array{string, null, ?string} */
+            #[\Override]
+            public function errorInfo(): array
+            {
+                return ['HY000', null, $this->text];
+            }
+        };
+
+        try {
+            $rows = (new PdoResult($statement, new SqliteExceptionConverter()))->fetchAllAssociative();
+            self::fail(count($rows) . ' row passed as all of them');
+        } catch (QueryException $e) {
+            self::assertSame(6039, $e->getCode());
+            self::assertStringContainsString($text ?? 'HY000', $e->getPrevious()?->getMessage() ?? '', 'the cause says what the driver knows');
+        }
+    }
+
+    #[Test]
+    #[Group('fail-closed')]
+    public function anIdThatPdoAnswersWithFalseIsNoId(): void
+    {
+        $pdo = $this->createMock(\PDO::class);
+        $pdo->method('lastInsertId')->willReturn(false);
+
+        self::assertConverted(6039, static fn(): string => (new PdoConnection($pdo, new SqliteExceptionConverter()))->lastInsertId());
     }
 
     private static function assertConverted(int $code, \Closure $operation): void
@@ -139,7 +247,7 @@ final class ErrorConversionTest extends TestCase
             self::fail("expected the database error {$code}");
         } catch (DatabaseException $e) {
             self::assertSame($code, $e->getCode());
-            if ($code !== 6038 && !($code === 6039 && $e->getPrevious() === null)) {
+            if ($e->getPrevious() !== null || !in_array($code, [6010, 6037, 6038, 6039], true)) {
                 self::assertInstanceOf(\PDOException::class, $e->getPrevious());
             }
             self::assertInstanceOf($code === 6010 ? ConnectionException::class : QueryException::class, $e);

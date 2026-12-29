@@ -30,3 +30,7 @@ All events implement `DataStoreEvent` marker interface (shared with `kariricode/
 4.3.0 replaced the duck-typed bridge with a PSR-14 `EventDispatcherInterface` (ADR-015), and the six events stayed. `ConnectionEstablished` was never dispatched, although SPEC-001 §2.3 names `ConnectionFactory` as its source. From 4.4.0 `ConnectionFactory::createConnection(ConnectionParams $params, string $name = 'default')` dispatches it after the connect, with the name `ConnectionRegistry` passes, and dispatches `ConnectionError` when the connect fails, before rethrowing.
 
 Listeners of `QueryExecuted` and `ConnectionError` receive the bound values; they must redact them before logging.
+
+## Amendment — 2026-12-28: a rollback by the server
+
+`TransactionRolledBack` also reports a transaction that the server rolled back: once, with level 0, when the caller has ended its last boundary. No event follows an end that was no rollback, or that nobody knows. A listener that throws while a failure is handled does not replace that failure (ADR-005).

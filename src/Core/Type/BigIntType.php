@@ -12,7 +12,8 @@ use KaririCode\Database\Contract\TypeConverter;
  * beyond PHP_INT_MAX on 32-bit builds, or from unsigned columns, keep
  * every digit.
  *
- * Preconditions: the value is an integer or a numeric string.
+ * Preconditions: the value is an integer or a numeric string; another text
+ * is refused (6120).
  *
  * Thread-safety: stateless.
  *
@@ -33,13 +34,13 @@ final readonly class BigIntType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'bigint');
+        return $value === null ? null : ScalarValue::asNumericText($value, 'bigint');
     }
 
     #[\Override]
     public function convertToPhpValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'bigint');
+        return $value === null ? null : ScalarValue::asNumericText($value, 'bigint');
     }
 
     /**

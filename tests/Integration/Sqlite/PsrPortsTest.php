@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Core\Cache\CacheProfile;
+use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\QueryExecuted;
 use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
+use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\RecordingLogger;
@@ -59,6 +62,27 @@ final class PsrPortsTest extends TestCase
         self::assertStringNotContainsString('s3cr3t-value', serialize($logger->records));
         $counts = array_column(array_column($logger->records, 2), 'parameter_count');
         self::assertContains(1, $counts);
+    }
+
+    /** The exception and the event tell of it, so a log without errors does not mean that nothing failed. */
+    #[Test]
+    public function aStatementThatFailsLeavesAnEventButNoRecordAndNoProfile(): void
+    {
+        $logger = new RecordingLogger();
+        $profiler = new ProfilingMiddleware();
+        $events = new RecordingDispatcher();
+        $c = Sqlite::connection([new LoggingMiddleware($logger), $profiler], $events);
+        $before = [$logger->records, $profiler->profiles()];
+
+        try {
+            $c->executeStatement('DROP TABLE missing');
+            self::fail('the statement ran');
+        } catch (QueryException $failure) {
+            $errors = array_filter($events->events, static fn(object $event): bool => $event instanceof ConnectionError);
+            self::assertSame([$failure], array_column($errors, 'exception'));
+        }
+
+        self::assertSame($before, [$logger->records, $profiler->profiles()]);
     }
 
     private function queries(RecordingDispatcher $events): int

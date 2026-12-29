@@ -22,7 +22,23 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * Example:
  *
- *     throw PlatformException::savepointsNotSupported();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Enum\TransactionIsolationLevel;
+ * use KaririCode\Database\Exception\PlatformException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * try {
+ *     $connection->setTransactionIsolation(TransactionIsolationLevel::RepeatableRead);
+ * } catch (PlatformException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6080);
+ * assert($refused->feature === 'isolation level REPEATABLE READ');
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-003; SPEC-001 §12 (codes 6080–6084).
  *

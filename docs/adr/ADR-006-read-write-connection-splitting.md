@@ -40,3 +40,15 @@ Read replicas are selected via round-robin or random strategy (configurable).
 **Negative:**
 - Sticky mode means most request lifecycles end up on primary after first write
 - Replica lag is invisible — stale reads possible in non-sticky mode
+
+## Amendment — 2026-12-28: a transaction that the server ended
+
+Until the caller has ended each boundary of such a transaction, reads stay on the primary, which refuses them, and `ensureConnectedToReplica()` changes nothing (ADR-005). A replica would have answered in the middle of a failed operation.
+
+## Amendment — 2026-12-29: a write through the query builder
+
+`createQueryBuilder()` gives a builder whose `executeStatement()` runs through this connection, so it counts as a write and starts the sticky mode. Its reads go to the primary, as before, and start nothing. Until 5.1.1 the builder was that of the primary: this connection did not see its writes, and a replica could answer the next read without them. A primary that is no `DefaultConnection` still gives the builder that it makes, and those writes are not seen. Nor is it seen that the server ended a transaction of such a primary, so with `sticky: false` a replica answers a read then.
+
+## Erratum — 2026-12-29: the choice of a replica has no strategy to configure
+
+*Decision* says that the replicas are selected via a configurable round-robin or random strategy, and *Consequences* counts that among the advantages. No published version has it. `ReadWriteConnection` picks one replica at random on the first read and keeps it for as long as the object lives, also after `ensureConnectedToReplica()` (SPEC-001 §4.3). With an object for each request the reads spread over the replicas; a worker that keeps the object reads from one of them.

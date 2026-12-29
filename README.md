@@ -5,17 +5,26 @@
 [![PHP](https://img.shields.io/badge/PHP-%5E8.4-777BB4)](composer.json)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ARFA](https://img.shields.io/badge/ARFA-1.3%20level%201-blue)](#conformance)
-[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%201-blue)](SECURITY.md)
-[![Spec](https://img.shields.io/badge/Spec-4.8.1-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.8.1)
+[![ASVS](https://img.shields.io/badge/ASVS-5.0%20level%202-blue)](SECURITY.md)
+[![Spec](https://img.shields.io/badge/Spec-4.11.0-blue)](https://github.com/KaririCode-PHP/specification/releases/tag/v4.11.0)
 
 Driver-agnostic SQL connections with read/write splitting, transactions, a middleware pipeline and a query builder.
 
-A database abstraction layer (DBAL) with platform dialects, an extensible type
-system and read-only schema introspection.
+PDO opens a session and runs a statement. What an application needs around that, it
+writes itself: named connections, transactions that nest, one error for a duplicate key
+on every database, reads sent to a replica. This library is that layer, for people
+who want to write SQL. Use it for the order or billing tables of a service, for a
+report or an export over many rows, for a SaaS that gives each customer its own
+schema, or for a command-line tool that keeps its data in one SQLite file.
+
+It works in any PHP 8.4 project, without a framework, on PostgreSQL, MySQL, MariaDB
+or SQLite through PDO. SQLite in memory is enough to try it and to test with it; the
+others need a running server.
 
 ## Contents
 
 - [Overview](#overview)
+- [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Usage](#usage)
@@ -41,22 +50,132 @@ system and read-only schema introspection.
 
 ## Overview
 
-Three KaririCode packages (ORM, DataFlow, Tenancy) independently reimplemented PDO wrappers, connection management, and transaction handling. `kariricode/database` consolidates this into a single, well-tested DBAL foundation that all three depend on — eliminating duplication, enabling shared middleware (logging, profiling, tenancy), and providing semantic exception conversion across all database operations.
+You write the SQL, or compose it with the query builder, and give the values apart.
+Your code depends on one `Connection` interface; the driver, the dialect and the
+vendor's error codes stay behind it. What every statement needs, such as a log or the
+schema of a tenant, is added once, when the connection is built.
+
+| You want to | Use | See |
+|---|---|---|
+| store an order and its stock change together, or neither | transactions that nest through savepoints | [Transactions](#transactions) |
+| know that an e-mail is already taken, on any database | one code for each kind of failure | [Errors](#errors) |
+| build a search with optional filters | the query builder | [Query builder](#query-builder) |
+| import thousands of rows | bulk inserts, split by the limit of the database | [SPEC-001 §5.1](docs/spec/SPEC-001-database-abstraction-layer.md#51-bulk-insert) |
+| send reads to replicas and still read your own writes | read/write splitting | [Read/Write splitting](#readwrite-splitting) |
+| give each customer a schema or a database of its own | the tenancy middleware | [Middleware pipeline](#middleware-pipeline) |
+| stop two workers from running the same job at once | advisory locks | [Transactions](#transactions) |
+| find slow statements | the profiling middleware or the query events | [Middleware pipeline](#middleware-pipeline) |
+| connect to a server over a network you do not trust | TLS with a verified certificate | [Encrypted connections](#encrypted-connections) |
+
+**Before production**, decide two things: the database, with the table in
+[Features](#features), and the authority that signs its certificate, in `tls_ca_file`.
+Without that file the server is not verified, and MySQL and MariaDB connect in plain
+text.
+
+**Boundaries.** Rows come back as arrays: there is no mapping to objects, no
+migrations and no connection pool. The application writes the SQL, decides who may
+read or change a row, and deletes a cached result after a write. For entities and
+migrations use [`kariricode/orm`](https://github.com/KaririCode-PHP/orm), which has
+connections of its own; for documents, key-value data and search,
+[`kariricode/nosql`](https://github.com/KaririCode-PHP/nosql).
+
+## Features
+
+**Which database.** The code you write against a connection stays the same; these
+differences remain:
+
+| | SQLite | PostgreSQL | MySQL and MariaDB |
+|---|---|---|---|
+| Driver, and scheme of the DSN | `pdo_sqlite`, `sqlite:` | `pdo_pgsql`, `pgsql:` | `pdo_mysql`, `mysql:` or `mariadb:` |
+| Where the data is | a file, or memory | a server | a server |
+| Without `tls_ca_file` | no network | TLS if the server offers it, not verified | plain text |
+| Advisory locks | none | held until the transaction ends | held until released, or until the session ends |
+| A tenant is | not supported | a schema | a database |
+| Isolation levels | read uncommitted, serializable | the four of SQL | the four of SQL |
+| `CREATE` or `ALTER` in a transaction | is part of it | is part of it | commits what came before it |
+| `RETURNING` | from 3.35 | yes | MariaDB, from 10.5 |
+| Common table expressions | from 3.8 | yes | MySQL 8.0, MariaDB 10.2 |
+| Values bound in one statement | 32,766 (999 before 3.32) | 65,535 | 65,535 |
+
+The connection can answer the last three at run time, with the vendor and version of
+the server. It also writes the upsert (`ON CONFLICT` or `ON DUPLICATE KEY UPDATE`),
+the quoted name and the boolean literal of its dialect.
+[SPEC-001 §6](docs/spec/SPEC-001-database-abstraction-layer.md#6-platform-layer)
+
+**Connecting**
+
+- **Named connections.** Declared in one place, as parameters or as a `DATABASE_URL`,
+  and opened on first use. A health check pings each one, for a readiness probe.
+  [Connection management](#connection-management)
+- **Verified TLS.** One option names the authority. The session is then encrypted, with
+  the server you configured, or it does not open; a TLS option that a driver cannot
+  apply is refused, never ignored. [Encrypted connections](#encrypted-connections)
+- **Primary and replicas.** Reads go to a replica; statements, transactions and locks go
+  to the primary. After a write, reads stay there too, unless you turn that off.
+  [Read/Write splitting](#readwrite-splitting)
+
+**Querying**
+
+- **Statements and rows.** Values are bound by native prepared statements. Rows come back
+  as associative, numeric, single-column, key-value or indexed arrays, all at once or
+  one at a time; a row reader gives typed values and refuses a missing column. `insert()`,
+  `update()` and `delete()` take arrays.
+  [SPEC-001 §2.1](docs/spec/SPEC-001-database-abstraction-layer.md#21-contracts-12-interfaces)
+- **Query builder.** Joins, grouping, unions, common table expressions (recursive too),
+  paging, nested conditions and bulk inserts. [Query builder](#query-builder)
+- **Result cache.** Any PSR-16 store, for the time you give each query. An entry stays with
+  the database, user and tenant that the connection opened for, unless you name its key
+  yourself; you delete it after a write.
+  [SPEC-001 §4.1](docs/spec/SPEC-001-database-abstraction-layer.md#41-result-cache)
+- **Types.** 18 converters between PHP and column values, among them dates, decimals and
+  large integers as text, JSON and binary. You call them, and can add your own; a value
+  that does not fit is refused. [SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)
+- **Schema inspection.** Tables, columns, indexes and foreign keys of a live database, one
+  inspector for each kind of database. It reads and never changes the schema.
+  [ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)
+
+**Concurrency**
+
+- **Transactions.** A callback is committed whole or not at all, and a transaction inside
+  another is a savepoint. When the server ends a transaction by itself, as after a
+  deadlock on MySQL, nothing more runs until your code has ended it too.
+  [Transactions](#transactions)
+- **Isolation.** Set the level for the next transactions of the session.
+  [SPEC-001 §4.2](docs/spec/SPEC-001-database-abstraction-layer.md#42-transaction-isolation)
+- **Advisory locks.** Wait for a lock named by a number, or try it without waiting.
+  [Transactions](#transactions)
+
+**Operating**
+
+- **Middleware.** Logging through PSR-3, profiling with a callback for slow statements,
+  retry of a failed connect, and a schema or database for each tenant. You can add your
+  own. [Middleware pipeline](#middleware-pipeline)
+- **Events.** Through PSR-14: a connection opened or failed, a statement run or failed, a
+  transaction begun, committed or rolled back. They carry the bound values, so redact them
+  before you log. [SPEC-001 §2.3](docs/spec/SPEC-001-database-abstraction-layer.md#23-events)
+- **Failures.** Coded exceptions, whose messages hold no SQL, value or credential. A duplicate
+  key, a foreign key and a missing value have one code on every database. A retry policy tells a deadlock or a lost server from an error that a new
+  attempt does not fix. [Errors](#errors)
+- **Your own parts.** Middleware, type converters and the retry policy plug in. A driver or a
+  dialect of your own goes to the constructor of the connection; the registry and the
+  factory build the three above only. [ADR-001](docs/adr/ADR-001-two-layer-driver-connection.md)
 
 ## Requirements
 
-Requires PHP 8.4+ and at least one database extension:
+- PHP ^8.4 with `ext-pdo`
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11, and the interfaces
+  of PSR-3 (`psr/log`), PSR-14 (`psr/event-dispatcher`) and PSR-16 (`psr/simple-cache`), which
+  Composer installs
+- The PDO driver of your database:
 
-```bash
-# MySQL/MariaDB (most common)
-ext-pdo_mysql
+| Database | Extension |
+|---|---|
+| SQLite | `ext-pdo_sqlite` |
+| PostgreSQL | `ext-pdo_pgsql` |
+| MySQL, MariaDB | `ext-pdo_mysql` |
 
-# PostgreSQL
-ext-pdo_pgsql
-
-# SQLite
-ext-pdo_sqlite
-```
+A logger, an event dispatcher and a cache are optional, and any implementation of the PSR
+works.
 
 ## Installation
 
@@ -66,57 +185,101 @@ composer require kariricode/database
 
 ## Usage
 
+This file needs `pdo_sqlite` and no server. It moves money between two accounts, and then
+tries a transfer that the database refuses:
+
 ```php
-// illustrative — needs a database or network connection
+<?php
+
+declare(strict_types=1);
+
+require 'vendor/autoload.php';
+
+use KaririCode\Database\Contract\Connection;
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
+use KaririCode\Database\Enum\ParameterType;
+use KaririCode\Database\Exception\QueryException;
+
+$registry = new ConnectionRegistry(['default' => 'sqlite:///:memory:']);
+$connection = $registry->defaultConnection();   // the connection opens here
+
+$connection->executeStatement(
+    'CREATE TABLE accounts (owner VARCHAR(40) PRIMARY KEY, balance INTEGER NOT NULL CHECK (balance >= 0))',
+);
+$connection->createQueryBuilder()
+    ->insert('accounts')
+    ->bulkValues([['owner' => 'Ana', 'balance' => 100], ['owner' => 'Davi', 'balance' => 50]])
+    ->executeStatement();
+
+// Both updates are stored, or neither.
+$transfer = static fn(int $amount): mixed => $connection->transactional(
+    static function (Connection $c) use ($amount): void {
+        $c->executeStatement('UPDATE accounts SET balance = balance + ? WHERE owner = ?', [$amount, 'Davi']);
+        $c->executeStatement('UPDATE accounts SET balance = balance - ? WHERE owner = ?', [$amount, 'Ana']);
+    },
+);
+
+$transfer(30);
+
+try {
+    $transfer(500);                             // Ana does not have it: the second update is refused
+} catch (QueryException $e) {
+    assert($e->getCode() === 6031);             // a constraint was violated; Davi's update is undone
+}
+
+$query = $connection->createQueryBuilder();
+$balances = $query
+    ->select('owner', 'balance')
+    ->from('accounts')
+    ->where('balance > ' . $query->createNamedParameter(0, ParameterType::INTEGER->value))
+    ->orderBy('owner')
+    ->executeQuery()
+    ->fetchAllKeyValue();
+
+assert($balances === ['Ana' => 70, 'Davi' => 80]);
+print_r($balances);
+```
+
+It prints the balances 70 and 80: the refused transfer left nothing behind.
+
+### Connect to a server
+
+The rest of the code stays the same; only the connection changes:
+
+```php
+// illustrative: needs a PostgreSQL server with a certificate
 use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
-// Configure connections
-$manager = new ConnectionRegistry([
+$registry = new ConnectionRegistry([
     'default' => new ConnectionParams(
-        driver: 'pdo_mysql',
-        host: 'localhost',
-        port: 3306,
-        database: 'myapp',
-        username: 'root',
-        password: 'secret',
-        charset: 'utf8mb4',
+        driver: 'pdo_pgsql',                        // or pdo_mysql
+        host: 'db.internal',
+        port: 5432,                                 // the default is 3306, for any driver
+        database: 'shop',
+        username: 'shop',                           // its own account, with the grants it needs
+        password: (string) getenv('DB_PASSWORD'),
+        tlsCaFile: '/etc/ssl/db-ca.pem',            // the server is verified, or nothing opens
     ),
 ]);
-
-// Get connection (lazy — connects on first use)
-$conn = $manager->defaultConnection();
-
-// Query
-$result = $conn->executeQuery(
-    'SELECT * FROM users WHERE status = ?',
-    ['active'],
-);
-
-foreach ($result->fetchAllAssociative() as $row) {
-    echo $row['name'] . "\n";
-}
-
-// Transactional write
-$conn->transactional(function ($conn) {
-    $conn->executeStatement(
-        'INSERT INTO users (name, email) VALUES (?, ?)',
-        ['Walmir', 'walmir@kariricode.org'],
-    );
-});
 ```
+
+The same in one variable is
+`DATABASE_URL=pgsql://shop:pw@db.internal/shop?tls_ca_file=/etc/ssl/db-ca.pem`, given to
+the registry as text; a DSN without a port uses the one of its database. Percent-encode `@`,
+`:`, `/`, `?`, `#`, `%` and `+` in the user name and the password: a raw `+` is read as a space.
 
 ## Connection management
 
 Named connections with lazy initialization, from `ConnectionParams` or a DSN:
 
 ```php
-// illustrative — a fragment of a larger file
+// illustrative: a fragment that needs both servers
 use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 $manager = new ConnectionRegistry([
-    'primary' => new ConnectionParams(driver: 'pdo_pgsql', ...),
+    'primary' => new ConnectionParams(driver: 'pdo_pgsql', port: 5432, ...),
     'analytics' => 'mysql://app:pw@analytics:3306/events?charset=utf8mb4',
     'cache' => 'sqlite:////var/lib/app/cache.db',   // absolute; sqlite:///cache.db is relative
 ]);
@@ -126,6 +289,25 @@ $analytics = $manager->get('analytics');
 ```
 
 With a PSR-14 dispatcher on the factory, each connect is reported as `ConnectionEstablished` (with the registry name) or `ConnectionError`.
+
+### Encrypted connections
+
+Name the authority that signed the server's certificate for every server that is not on the same machine:
+
+```php
+// illustrative — needs a server with a certificate
+use KaririCode\Database\Core\Connection\ConnectionRegistry;
+use KaririCode\Database\ValueObject\ConnectionParams;
+
+$manager = new ConnectionRegistry([
+    'primary' => new ConnectionParams(driver: 'pdo_pgsql', host: 'db.internal', port: 5432, ..., tlsCaFile: '/etc/ssl/db-ca.pem'),
+    'analytics' => 'mysql://app:pw@analytics.internal/events?tls_ca_file=/etc/ssl/db-ca.pem',
+]);
+```
+
+The session then runs over TLS, with a server whose certificate that authority signed for the configured host, or it does not open: a server without TLS, another authority and another host name are refused (6010). A public authority is in the bundle of the system, such as `/etc/ssl/certs/ca-certificates.crt`.
+
+Without `tlsCaFile` the PHP driver decides, and it does not check the server: `pdo_mysql` connects in plain text, and `pdo_pgsql` uses TLS when the server offers it. A PostgreSQL DSN also takes the TLS parameters of libpq (`sslmode`, `sslrootcert`, `sslcert`, `channel_binding` and the rest, except `sslpassword`, which a stack trace would show). A request for TLS that the driver cannot apply, such as `sslmode` in a MySQL DSN or `tlsCaFile` for a Unix socket of PostgreSQL, is refused before it connects (6021); it is never dropped ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
 
 ## Read/Write splitting
 
@@ -141,7 +323,7 @@ $conn = new ReadWriteConnection(
     sticky: true,
 );
 
-// Routed to random replica
+// Routed to a replica, picked at random on the first read and kept
 $conn->executeQuery('SELECT * FROM users');
 
 // Routed to primary
@@ -150,6 +332,8 @@ $conn->executeStatement('UPDATE users SET ...');
 // Sticky: all subsequent reads go to primary
 $conn->executeQuery('SELECT * FROM users WHERE id = ?', [1]);
 ```
+
+The method decides the route, not the SQL: `executeQuery()` sends an `INSERT … RETURNING` or a `SELECT … FOR UPDATE` to a replica too. Run those in a transaction, or call `ensureConnectedToPrimary()` first. The query builder of this connection always runs on the primary, and its `executeStatement()` is a write like any other. In a worker that keeps the object between requests, `ensureConnectedToReplica()` ends the sticky mode of the last one ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
 
 ## Transactions
 
@@ -165,6 +349,26 @@ $conn->beginTransaction();              // BEGIN
     // Inner work undone, outer still active
 $conn->commit();                        // COMMIT
 ```
+
+`transactional()` does the same around a callback, as in [Usage](#usage): it commits what the callback wrote, or stores nothing of it and throws the first failure. Catch a failure outside the callback, not inside it: on PostgreSQL a failed statement undoes the transaction, and on MySQL a deadlock ends it. A part that may fail goes in a `transactional()` of its own. Leave the end of the transaction to it too. After a `commit()` or `rollBack()` of its own, a callback has no transaction until it begins another one: each statement is stored by itself, and when none is open at the end the caller gets `TransactionException` 6060 ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+
+An advisory lock keeps two processes from doing the same work at the same time. Its name is a number that you choose:
+
+```php
+// illustrative: needs a PostgreSQL, MySQL or MariaDB server; $conn comes from your application
+use KaririCode\Database\Contract\Connection;
+
+$conn->transactional(static function (Connection $c): void {
+    if (!$c->tryAdvisoryLock(42)) {
+        return;                         // another process is closing the day
+    }
+
+    $c->executeStatement('INSERT INTO closings (day) VALUES (CURRENT_DATE)');
+});
+$conn->releaseAdvisoryLock(42);         // MySQL and MariaDB; PostgreSQL released it with the transaction
+```
+
+`advisoryLock()` waits until the lock is free.
 
 ## Middleware pipeline
 
@@ -186,11 +390,15 @@ $factory = new ConnectionFactory([
 ]);
 ```
 
-`RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write.
+`RetryMiddleware` retries only the connect, never a statement, so a retry cannot repeat a write. After a deadlock, repeat the whole `transactional()` in your code; the same policy says whether to try again and how long to wait. It says yes after a lost session (6011) too: open a new connection first, and if `commit()` was the call that failed, check whether the server stored the transaction before the session ended.
+
+`ProfilingMiddleware` keeps each statement that ran in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. A statement that fails leaves neither a profile nor a log record: log its exception, or listen to `ConnectionError`. For a middleware of your own, implement `Contract\Middleware`.
+
+`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). A name that the server would take for another one is refused before the connect (`ConfigurationException` 6013): on PostgreSQL one of more than 63 bytes, or `$user`; on MySQL and MariaDB one with a character beyond U+FFFF, such as an emoji ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
 
 ## Query builder
 
-Entity-agnostic, dialect-aware SQL query builder (ref: Doctrine DBAL 4.4 — QueryBuilder is in DBAL, not ORM):
+It composes `SELECT`, `INSERT`, `UPDATE` and `DELETE`, and knows tables and columns, not entities ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)):
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
@@ -205,21 +413,25 @@ $result = $qb
     ->setParameter(0, 'active')
     ->executeQuery();
 
-// Memory-efficient iteration (generator-backed — O(1) memory)
+// One row at a time; the driver still keeps the whole result (SECURITY.md)
 foreach ($result->iterateAssociative() as $row) {
     process($row);
 }
 ```
 
-The ORM extends this builder with entity-aware features (hydration, relations). DataFlow uses it directly for ETL queries.
+Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR.
+
+Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.2](docs/spec/SPEC-001-database-abstraction-layer.md#52-conditions)).
+
+To turn the filters of a REST request into conditions, use [`kariricode/query-filter`](https://github.com/KaririCode-PHP/query-filter), which compiles them onto this builder.
 
 ## PSR integration
 
 | Concern | Port | Where |
 |---|---|---|
 | Events | PSR-14 `EventDispatcherInterface` | `new ConnectionFactory($middlewares, $dispatcher)` |
-| Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` |
-| Query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs SQL and parameter count, never values |
+| Result cache | PSR-16 `CacheInterface` | `new CacheProfile(ttl: 60, cache: $cache)` — the default key holds the server, database, user and tenant of the connection; `resultCacheKey()` of the `DefaultConnection` gives it, to delete an entry after a write |
+| Connection and query log | PSR-3 `LoggerInterface` | `new LoggingMiddleware($logger)` — logs each connect, a failed one at error level, and each statement that ran with its parameter count, never values |
 | Retry | `Contract\Resilience\RetryPolicy` | `new RetryMiddleware(new TransientFailureRetryPolicy())` |
 
 ## Platform support
@@ -231,79 +443,124 @@ The ORM extends this builder with entity-aware features (hydration, relations). 
 | PostgreSQL 12+ | `pdo_pgsql`     | `PostgreSqlPlatform`|
 | SQLite 3.8+    | `pdo_sqlite`    | `SqlitePlatform`    |
 
-CI runs the server suites (`tests/Integration/Server`) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
+The differences between them are in [Features](#features). On SQLite, the upsert needs 3.24.
+
+CI runs the server suites (`tests/Integration/Server`, except `TlsServerTest`, which needs servers with a certificate) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
 
 ```bash
 export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pw@127.0.0.1:5432/test'
 export KARIRICODE_DATABASE_MYSQL_URL='mysql://user:pw@127.0.0.1:3306/test'
+eval "$(tools/ci/tls-servers.sh start)"   # TlsServerTest: servers with a certificate, in Docker
 composer test
+tools/ci/tls-servers.sh stop
 ```
 
 Without them those tests are skipped.
 
 ## Limits
 
+**Security**
+
+- Without `tlsCaFile` nobody checks the server, and MySQL and MariaDB connect in plain text ([ADR-018](docs/adr/ADR-018-verified-tls.md)).
+- Only values are bound. SQL text, table and column names, the keys of the arrays given to `insert()`, `update()` and `delete()`, and sort directions are written as they are: never take them from a request ([threat model](SECURITY.md#threat-model)).
+- A tenant's schema is routing, not permission; the grants on the server decide ([Middleware pipeline](#middleware-pipeline)).
+
+**Connections**
+
+- There is no pool, other than the persistent sessions of PDO (`driverOptions`), and a lost session does not reconnect. In a long-running worker, call `disconnect()` on the registry and ask for the connection again; until then the health check reports it as down.
+- PDO shares a persistent session between the connections of one process that have the same parameters and tenant, and with it the transaction: open one of them, not two ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)).
+- `ReadWriteConnection` takes connections, not configurations: asking the registry for each replica opens them all. When the chosen replica fails, the read fails; no other one is tried ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
+- It takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
+- A DSN option such as `connect_timeout` is not read by any driver. Use the PDO attributes of `driverOptions` ([SPEC-001 §7](docs/spec/SPEC-001-database-abstraction-layer.md#7-dsn-parser)).
+
+**Transactions and locks**
+
+- On MySQL and MariaDB, `CREATE`, `ALTER` and other DDL commit the open transaction, and nothing can undo that ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 - A nested transaction needs savepoints: on a platform without them, a nested `beginTransaction()` throws instead of becoming a no-op ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
-- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)).
-- `ReadWriteConnection` takes the primary's platform: replicas of another platform are not supported ([ADR-014](docs/adr/ADR-014-spec-naming.md)).
+- Two failures stay hidden, because PDO drops them: one that undoes a single statement later in a procedure of MySQL or MariaDB, so let it return its rows last; and an error among rows that you did not read on PostgreSQL with `PDO::ATTR_PREFETCH` set to 0 (PHP 8.5), after which `commit()` reports success although nothing is stored: read each result to its end there ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+- `transactionIsolation()` returns the level set through this connection, and read committed before that, whatever the default of the server. Set the level outside a transaction: on PostgreSQL a rollback undoes it, and `transactionIsolation()` does not show that.
+- On PostgreSQL an advisory lock taken outside a transaction is gone when the call returns. On MySQL and MariaDB its number is shared by the whole server ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
+
+**Queries and results**
+
+- Rows hold what the driver returns; the type converters run only when you call them ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- An associative row has one value for each column name, so give two columns with the same name an alias each. A cached result holds associative rows only: there `fetchOne()` and `fetchNumeric()` lose the first of the two as well ([SPEC-001 §2.2](docs/spec/SPEC-001-database-abstraction-layer.md#22-types-without-a-contract)).
+- `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` replace a column name that is a whole number, such as `2024`, by a count from 0.
+- A value without a type is bound as text, so `false` becomes an empty string. Give `ParameterType::BOOLEAN->value` in the types ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
+- A float is sent with all its digits, so `0.1 + 0.2` is `0.30000000000000004` and equals no `DECIMAL` of 0.30. Give an amount as text, or round it first ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
+- Reading one row at a time saves PHP arrays, not the driver's memory: it still keeps the whole result ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
+- `setFirstResult()` has no effect without `setMaxResults()`.
+- An alias in `delete()` of the query builder needs MySQL 8.0.16 or MariaDB 11.6. An older server has none in a `DELETE` of one table and refuses the statement.
+- `with()`, `union()` and `addUnion()` take the SQL of another builder, not its parameters: set them on the outer builder, each under its own name, as `$inner->where('id > ' . $outer->createNamedParameter(7))` does. On SQLite a missing one is read as NULL, without an error.
+- A bulk insert may be several statements: run it in a transaction, or those before a failed one stay. It quotes the table as one name, so `schema.table` does not work there ([ADR-012](docs/adr/ADR-012-bulk-insert.md)).
+- A write does not clear the result cache: delete the entry after the commit, or accept rows as old as its `ttl` ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- While a transaction is open, `executeCacheQuery()` stores nothing, because its rows may be undone. It still reads an entry that is there, so use `executeQuery()` for rows that the transaction has changed ([ADR-010](docs/adr/ADR-010-result-cache.md)).
+- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)). It does not say that an index has a condition, such as `WHERE deleted_at IS NULL`, so a unique one looks unique for the whole table. On SQLite it leaves out generated columns, and it gives the index of a `UNIQUE` constraint as the primary key.
+
+**Tested servers**
+
+- CI runs PostgreSQL 16, MariaDB 10.11 and SQLite. It does not run MySQL, or the tests of TLS against real servers ([Platform support](#platform-support)).
 
 ## Architecture
 
 | Layer      | Files | Purpose                                   |
 |------------|------:|-------------------------------------------|
-| Contract   | 12    | Interfaces (promoted to kariricode/contract in Phase 2) |
-| Driver     | 10    | PDO drivers, wrappers and exception converters |
-| Core\Connection | 4     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
+| Contract   | 12    | The interfaces that applications and extensions use |
+| Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
+| Core\Connection | 7     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
 | Cache      | 2     | Result cache profile and cached result    |
-| Query      | 3     | Entity-agnostic SQL query builder         |
+| Query      | 4     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
-| Platform   | 3     | SQL dialect abstraction                   |
-| Type       | 20    | PHP↔DB type conversion registry           |
+| Platform   | 4     | SQL dialect abstraction                   |
+| Type       | 21    | PHP↔DB type conversion registry           |
 | Schema     | 3     | Read-only metadata introspection          |
 | ValueObject| 8     | Immutable configuration and metadata objects |
 | Enum       | 7     | Driver, parameter, column and isolation types |
 | Event      | 6     | PSR-14 connection, query and transaction events |
-| Exception  | 8     | Semantic exception hierarchy with factories |
+| Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **92** |                                          |
+| **Total**  | **100** |                                         |
 
 ## Ecosystem
 
-`kariricode/database` is the DBAL foundation layer:
-
-```
-kariricode/contract  ←  kariricode/database
-                            ↑        ↑        ↑
-                      kariricode/  dataflow  tenancy
-                          orm
-```
-
-It replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy with a single, tested implementation featuring middleware support, semantic exceptions, and platform-aware type conversion.
+| Package | How it relates |
+|---|---|
+| [`kariricode/contract`](https://github.com/KaririCode-PHP/contract) | the exception families and the retry policy used here |
+| [`kariricode/tenancy`](https://github.com/KaririCode-PHP/tenancy) | resolves the tenant of a request, and sets the schema or the row-level security of a connection of this package |
+| [`kariricode/query-filter`](https://github.com/KaririCode-PHP/query-filter) | compiles the filters of a REST request into the query builder |
+| [`kariricode/cache`](https://github.com/KaririCode-PHP/cache), [`kariricode/logging`](https://github.com/KaririCode-PHP/logging), [`kariricode/event-dispatcher`](https://github.com/KaririCode-PHP/event-dispatcher) | optional PSR-16, PSR-3 and PSR-14 implementations |
+| [`kariricode/orm`](https://github.com/KaririCode-PHP/orm) | maps objects to tables, with connections of its own: an application that uses both opens two |
 
 ## Errors
 
-Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.8.1 §8.4), so an edge maps it without knowing this package:
+Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.11.0 §8.4), so an edge maps it without knowing this package:
 
-| Family | Classes | HTTP |
-|---|---|---|
-| `Runtime` | `ConnectionException`, `TransactionException`, `QueryException`, `TypeConversionException` | 503 or 500 |
-| `Configuration` | `ConfigurationException`, `PlatformException`, `SchemaException` (and `NotFound`, its 5.0 family, until 6.0.0) | 500 |
+| Class | Family | Codes | When |
+|---|---|---|---|
+| `ConnectionException` | `Runtime` | 6010, 6011, 6014, 6015 | the server cannot be reached, dropped the session or is full |
+| `QueryException` | `Runtime` | 6030–6041, 6102 | a statement failed: syntax 6030, unique 6032, foreign key 6033, not null 6034, deadlock 6035, lock timeout 6036, number of parameters 6037 |
+| `TransactionException` | `Runtime` | 6060–6063 | no active transaction, a refused commit or a lock not acquired |
+| `TypeConversionException` | `Runtime` | 6120 | a value is not one of its type |
+| `ConfigurationException` | `Configuration` | 6012, 6013, 6016–6020, 6121 | credentials, database or tenant name, DSN, connection name, charset, driver or type name |
+| `UnusableTlsOptionException` | `Configuration` | 6021 | a TLS option that the driver cannot apply |
+| `PlatformException` | `Configuration` | 6080–6084 | the database lacks the feature |
+| `SchemaException` | `Configuration`, and `NotFound` until 6.0.0 | 6100, 6101 | for schema tools built on this package, which does not throw it itself |
 
-The application's code or its migrations name a table and a column, so a missing one is a fault of the setup, and `Category::of()` of `kariricode/exception` reads `Configuration` first. `PlatformException::$feature` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
+A `Configuration` failure is HTTP 500; a `Runtime` one is 503 or 500. A statement on a table that does not exist is a `QueryException`: 6030 on the servers and 6039 on SQLite. `PlatformException::$feature`, `UnusableTlsOptionException::$option` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
-Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: SPEC §12.
+Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: [SPEC-001 §12](docs/spec/SPEC-001-database-abstraction-layer.md#12-error-codes-and-ecosystem-registry).
 
-Driver errors are converted where they happen (ADR-004): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller.
+Driver errors are converted where they happen ([ADR-004](docs/adr/ADR-004-semantic-exception-conversion.md)): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller, except from the PDO object that `nativeConnection()` returns.
 
 ## Conformance
 
-This revision declares KaririCode Specification 4.8.1, ARFA 1.3 level 1 and ASVS 5.0 level 1 (`composer.json`, `extra.kariricode`). Its quality record, measured on the CI run of the revision, is [QD-V480-COMPLIANCE](docs/quality/QD-V480-COMPLIANCE.md); the records of earlier versions stay in [docs/quality](docs/quality).
+This revision declares KaririCode Specification 4.11.0, ARFA 1.3 level 1 and ASVS 5.0 level 2 (`composer.json`, `extra.kariricode`). Its quality record is [QD-V4110-COMPLIANCE](docs/quality/QD-V4110-COMPLIANCE.md).
 
 | Standard | Declared in `composer.json` |
 |---|---|
-| KaririCode Specification | 4.8.1 |
+| KaririCode Specification | 4.11.0 |
 | ARFA | 1.3, level 1 |
-| OWASP ASVS | 5.0, level 1 |
+| OWASP ASVS | 5.0, level 2 |
 | Error codes | 6000–6199 |
 
 The ASVS 5.0 requirements, one by one, with the tests behind them:
@@ -311,19 +568,21 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 73 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, and does not change a signature in a way that breaks a caller (KaririCode Specification 4.6 §32.3). The 19 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, does not change a signature in a way that breaks a caller, does not narrow what a method accepts and does not add an exception that the method does not document (KaririCode Specification 4.11.0 §32.3). 5.2.0 made an exception of its own, which the Specification does not provide for: it refuses some inputs that 5.1.1 accepted, because they were a security risk or gave a wrong value. [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them all with their reasons. The 26 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
 
 ## Development
 
-The quality gates run through KaririCode Devkit (`kcode` 1.9.0), with
-the configs committed at the root; the package has no `require-dev`,
-Docker or Makefile.
+The tools come from
+[KaririCode Devkit](https://github.com/KaririCode-PHP/devkit) (`kcode`), with
+the configs committed at the root; the package has no `require-dev`, Docker or
+Makefile. Install once the release that [ci.yml](.github/workflows/ci.yml) pins
+by version and SHA-256, then run the commands below.
 
 ```bash
 composer install     # the runtime dependencies, from composer.lock
 kcode init           # the toolchain pinned in devkit.php, into .kcode/
 composer check       # style, PHPStan, Psalm, complexity, the suites, mutation
-composer security    # validate, audit of both locks, secret scan
+composer security    # validate, audit of both locks, secret scan, refusal tests
 composer perf-cachegrind  # instruction lanes of a query and of the builder (needs Valgrind)
 composer sbom        # CycloneDX 1.5 to sbom.cdx.json
 ```
@@ -333,7 +592,7 @@ perf-cachegrind` keeps the speed of a query through the connection stack and of
 the query builder: it counts the instructions of the lanes in
 [tools/quality](tools/quality), with OPcache and with the JIT, and fails when
 one grows more than 1% over the baseline committed in
-`tools/quality/devkit-instructions.json` (KaririCode Specification 4.8.1 §13.4;
+`tools/quality/devkit-instructions.json` (KaririCode Specification 4.11.0 §13.4;
 [ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
 
 ## Documentation
@@ -358,13 +617,22 @@ one grows more than 1% over the baseline committed in
 | [ADR-015](docs/adr/ADR-015-spec-v433-migration.md) | Spec V4.3.3 migration |
 | [ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md) | Gates through KaririCode Devkit; mutation floor |
 | [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: typed failure data, families, names, instruction lanes |
-| [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | vs Doctrine DBAL, Laravel DB |
-| [Critical Review](docs/CRITICAL-REVIEW.md) | 14 issues found and resolved |
+| [ADR-018](docs/adr/ADR-018-verified-tls.md) | Verified TLS to the server |
+| [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) | Inputs refused since 5.2.0 |
+| [Quality records](docs/quality) | The measurements of each release |
+| [Competitive Analysis](docs/COMPETITIVE-ANALYSIS.md) | The design of March 2026 beside Doctrine DBAL and Laravel |
+| [Gap Analysis](docs/GAP-ANALYSIS-BEST-IN-CLASS.md) | What that design lacked, for this package and NoSQL |
+| [Gap Closure](docs/GAP-CLOSURE-VERIFICATION.md) | How each of those gaps was closed or deferred |
+| [Critical Review](docs/CRITICAL-REVIEW.md) | The review of the first design |
 
 ## Security
 
 Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes;
 please do not open a public issue.
+That policy also has the threat model, the ASVS 5.0 requirements with the test
+behind each one, and what is left to the application and its deployment. Run the
+rejection tests with `kcode test --group=fail-closed`; the server cases need the
+servers of [Platform support](#platform-support).
 
 ## Contributing
 
@@ -379,4 +647,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](https://github.com/KaririCode-PHP/devkit/blob/main/LICENSE) © Walmir Silva / KaririCode Framework
+[MIT](LICENSE) © Walmir Silva / KaririCode Framework

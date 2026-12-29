@@ -15,7 +15,8 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  *
  * Preconditions: the user can read the catalog (information_schema,
  * pg_catalog or PRAGMA); $schema defaults to the current database or
- * search path.
+ * search path, and one that PostgreSQL would cut is refused
+ * (ConfigurationException 6013).
  *
  * Thread-safety: holds a connection; not safe to share.
  *
@@ -23,11 +24,24 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  *
  * Example:
  *
- *     if (!$inspector->tableExists('migrations')) {
- *         $connection->executeStatement('CREATE TABLE migrations (version VARCHAR(32) PRIMARY KEY)');
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
  *
- * References: ADR-008 (read-only inspector); SPEC-001 §2.1.
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $inspector = new SqliteSchemaInspector($connection);
+ *
+ * if (!$inspector->tableExists('migrations')) {
+ *     $connection->executeStatement('CREATE TABLE migrations (version VARCHAR(32) PRIMARY KEY)');
+ * }
+ *
+ * assert($inspector->listTableNames() === ['migrations']);
+ * assert($inspector->listTableColumns('migrations')[0]->name === 'version');
+ * ```
+ *
+ * References: ADR-008 (read-only inspector); SPEC-001 §2.1 and §3.3.
  *
  * @see https://www.postgresql.org/docs/current/information-schema.html
  *

@@ -16,7 +16,21 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $qb->union('SELECT id FROM archived')->addUnion('SELECT id FROM active', UnionType::All);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Enum\UnionType;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $emails = static fn(UnionType $type): array => $connection->createQueryBuilder()
+ *     ->union("SELECT 'ana@example.com'")
+ *     ->addUnion("SELECT 'ana@example.com'", $type)
+ *     ->executeQuery()
+ *     ->fetchFirstColumn();
+ *
+ * assert(count($emails(UnionType::All)) === 2);
+ * assert(count($emails(UnionType::Distinct)) === 1);
+ * ```
  *
  * References: ADR-009; SPEC-001 §5.
  *

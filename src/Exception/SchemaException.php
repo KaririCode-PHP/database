@@ -28,7 +28,24 @@ use KaririCode\Contract\Exception\NotFound;
  *
  * Example:
  *
- *     throw SchemaException::tableNotFound();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Schema\SqliteSchemaInspector;
+ * use KaririCode\Database\Exception\SchemaException;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $inspector = new SqliteSchemaInspector($connection);
+ * try {
+ *     // the inspectors answer false or []: the caller decides that it is an error
+ *     $inspector->tableExists('orders') || throw SchemaException::tableNotFound();
+ * } catch (SchemaException $e) {
+ *     $refused = $e;
+ * }
+ *
+ * assert(isset($refused));
+ * assert($refused->getCode() === 6100);
+ * ```
  *
  * References: Spec V4.3.3 §8.4; ADR-008; SPEC-001 §12 (codes 6100, 6101).
  *

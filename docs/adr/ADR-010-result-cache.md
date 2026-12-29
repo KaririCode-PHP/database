@@ -27,3 +27,41 @@ Bridge: uses `kariricode/cache` when available, otherwise any PSR-6 `CacheItemPo
 
 **Positive:** Parity with Doctrine. Composable with `kariricode/cache`. Per-query TTL.
 **Negative:** Cache invalidation is consumer's responsibility (no automatic invalidation on writes).
+
+## Amendment — 2026-12-28: the default key knows the connection
+
+The store is a PSR-16 `CacheInterface` since 4.3.0 (ADR-015), not a PSR-6 pool.
+
+The default key held the SQL, the parameters and their types. Two connections
+that shared a store shared the entry too, whatever database, user or tenant they
+were opened for: with `TenancyMiddleware` on PostgreSQL 16, the second tenant
+read the rows of the first. The key now holds the scope of the connection as
+well: its driver, server, database, user and charset, and the schema of
+`TenancyMiddleware`. `ConnectionFactory` gives it to the connection when it
+opens.
+
+The connection does not see a later `SET search_path`, `USE` or session
+variable, and asking the server before each cached query would undo the cache.
+An application that serves several tenants on one session gives each tenant its
+own store (kariricode/tenancy decorates one) or its own `key`.
+
+The replicas of a `ReadWriteConnection` are different servers, so each keeps its
+own entry unless the profile names a `key`. An SQLite database in memory belongs
+to one connection, so its scope holds a random value and nothing else reads its
+entries.
+
+While a transaction is open on the session, `executeCacheQuery()` stores nothing.
+What the session sees there may be undone, and the other connections of the store
+would read it; or it is older than what another session has committed since the
+transaction began. The handle of PDO knows of a transaction written as SQL too. An
+entry that is there is still read, as outside a transaction, so after a write of
+its own the transaction asks with `executeQuery()`. Keeping the rows until the
+commit was rejected: by then they may be older than an entry that another session
+has stored or deleted.
+
+Invalidation stays with the application, which needs the key for it:
+`DefaultConnection::resultCacheKey(string $sql, array $params, array $types, CacheProfile $cacheProfile)`
+returns the one that `executeCacheQuery()` uses for the same arguments.
+`CacheProfile::generateCacheKey()` does not know the connection, so without the
+scope it gives the key of no entry. Delete after the commit: before it, another
+session can store the old rows again.

@@ -24,9 +24,21 @@ use KaririCode\Database\Exception\TypeConversionException;
  *
  * Example:
  *
- *     $registry = new TypeRegistry();
- *     $registry->register('money', new MoneyType());
- *     $amount = $registry->get('money')->convertToPhpValue($row['amount'], $connection->platform);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Type\TypeRegistry;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $types = new TypeRegistry();
+ *
+ * $stored = $types->get('json')->convertToDatabaseValue(['sku' => 'A-1'], $connection->platform);
+ * $paid = $types->get('boolean')->convertToPhpValue(1, $connection->platform);
+ *
+ * assert($stored === '{"sku":"A-1"}');
+ * assert($paid === true);
+ * assert($types->has('uuid') && !$types->has('money'));   // register() adds your own
+ * ```
  *
  * References: ADR-007 (extensible type registry); SPEC-001 §2.4.
  *

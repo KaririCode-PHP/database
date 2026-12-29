@@ -16,11 +16,16 @@ use KaririCode\Database\Exception\QueryException;
  * Named parameters are :dcValue1, :dcValue2...; values() binds the INSERT
  * values to its "?" placeholders; a bulk insert takes the union of the
  * columns of every row (a missing column is NULL) and splits the rows so
- * no statement passes the platform's placeholder limit.
+ * no statement passes the platform's placeholder limit. Beside other
+ * conditions, one that would not stay whole gets parentheses; any other
+ * keeps its text.
  *
  * Preconditions: those of QueryBuilder. Table and column names are written
  * unquoted, except in a bulk insert, which quotes them through the
- * platform. values() replaces the parameters set before it.
+ * platform. values() replaces the parameters set before it. Each builder
+ * numbers its named parameters from 1, so those of a builder given to
+ * with(), union() or addUnion() are created on the builder that runs. On
+ * SQLite a parameter that nobody set is NULL, without an error.
  *
  * Thread-safety: mutable; one builder per statement.
  *
@@ -30,10 +35,25 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Example:
  *
- *     $inserted = $connection->createQueryBuilder()
- *         ->insert('readings')
- *         ->bulkValues([['sensor' => 1, 'value' => 20.5], ['sensor' => 2, 'value' => 19.0, 'flag' => 'late']])
- *         ->executeStatement();   // 2; the first row gets flag NULL
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE readings (sensor INTEGER, value REAL, flag TEXT)');
+ *
+ * $inserted = $connection->createQueryBuilder()->insert('readings')->bulkValues([
+ *     ['sensor' => 1, 'value' => 20.5],
+ *     ['sensor' => 2, 'value' => 19.0, 'flag' => 'late'],   // the first row gets flag NULL
+ * ])->executeStatement();
+ *
+ * $query = $connection->createQueryBuilder()->select('sensor')->from('readings');
+ * $query->where('value > ' . $query->createNamedParameter(20));
+ *
+ * assert($inserted === 2);
+ * assert($query->sql() === 'SELECT sensor FROM readings WHERE value > :dcValue1');
+ * assert($query->executeQuery()->fetchFirstColumn() === [1]);
+ * ```
  *
  * References: ADR-009 (builder in the DBAL); ADR-012 (bulk insert,
  * GAP-DB-05); SPEC-001 §5.
@@ -85,8 +105,11 @@ final class SqlQueryBuilder implements QueryBuilder
     /** @var array<int|string, int> */
     private array $parameterTypes = [];
 
-    /** @var array<int, array{query: string, type: UnionType}> */
+    /** @var array<int, array{query: string, type: UnionType}> the queries of a union that union() began */
     private array $unions = [];
+
+    /** @var array<int, array{query: string, type: UnionType}> those that addUnion() adds to the SELECT of the builder */
+    private array $addedUnions = [];
 
     /** @var array<int, array{name: string, query: string, recursive: bool}> */
     private array $ctes = [];
@@ -341,8 +364,13 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function addUnion(string|QueryBuilder $query, UnionType $type = UnionType::Distinct): static
     {
-        $sql = $query instanceof QueryBuilder ? $query->sql() : $query;
-        $this->unions[] = ['query' => $sql, 'type' => $type];
+        $added = ['query' => $query instanceof QueryBuilder ? $query->sql() : $query, 'type' => $type];
+
+        if ($this->type === 'UNION') {
+            $this->unions[] = $added;
+        } else {
+            $this->addedUnions[] = $added;
+        }
 
         return $this;
     }
@@ -445,15 +473,21 @@ final class SqlQueryBuilder implements QueryBuilder
         $platform = $this->connection->platform;
         $columns = implode(', ', $this->selectColumns);
         $distinct = $this->isDistinct ? 'DISTINCT ' : '';
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
+        $from = match (true) {
+            $this->tableAlias !== null => " FROM {$this->table} {$this->tableAlias}",
+            $this->table !== '' => " FROM {$this->table}",
+            default => '',
+        };
 
-        $sql = "SELECT {$distinct}{$columns} FROM {$table}";
+        $sql = "SELECT {$distinct}{$columns}{$from}";
         $sql .= $this->buildJoins();
         $sql .= $this->buildWhere();
         $sql .= $this->buildGroupBy();
         $sql .= $this->buildHaving();
+        if ($this->addedUnions !== []) {
+            // A builder without select() and from() has no SELECT of its own: the first added query begins the union.
+            $sql = self::unionOf($this->selectColumns === [] && $this->table === '' ? '' : $sql, $this->addedUnions);
+        }
         $sql .= $this->buildOrderBy();
 
         return $platform->getLimitSql(query: $sql, limit: $this->maxResults, offset: $this->firstResult ?: null);
@@ -461,23 +495,29 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildUnion(): string
     {
-        $parts = [];
-
-        foreach ($this->unions as $i => $union) {
-            if ($i > 0) {
-                $keyword = $union['type'] === UnionType::All ? 'UNION ALL' : 'UNION';
-                $parts[] = $keyword;
-            }
-
-            $parts[] = $union['query'];
-        }
-
-        $sql = implode(' ', $parts);
+        $sql = self::unionOf('', $this->unions);
         $sql .= $this->buildOrderBy();
 
         $platform = $this->connection->platform;
 
         return $platform->getLimitSql(query: $sql, limit: $this->maxResults, offset: $this->firstResult ?: null);
+    }
+
+    /**
+     * @param string $sql the query before the others, or '' when the first of them begins
+     * @param array<int, array{query: string, type: UnionType}> $others
+     */
+    private static function unionOf(string $sql, array $others): string
+    {
+        foreach ($others as $other) {
+            if ($sql !== '') {
+                $sql .= $other['type'] === UnionType::All ? ' UNION ALL ' : ' UNION ';
+            }
+
+            $sql .= $other['query'];
+        }
+
+        return $sql;
     }
 
     private function prependCte(string $sql): string
@@ -526,11 +566,7 @@ final class SqlQueryBuilder implements QueryBuilder
             $sets[] = "{$column} = {$value}";
         }
 
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
-
-        $sql = "UPDATE {$table} SET " . implode(', ', $sets);
+        $sql = "UPDATE {$this->changedTable()} SET " . implode(', ', $sets);
         $sql .= $this->buildWhere();
 
         return $sql;
@@ -538,14 +574,16 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildDelete(): string
     {
-        $table = $this->tableAlias !== null
-            ? "{$this->table} {$this->tableAlias}"
-            : $this->table;
-
-        $sql = "DELETE FROM {$table}";
+        $sql = "DELETE FROM {$this->changedTable()}";
         $sql .= $this->buildWhere();
 
         return $sql;
+    }
+
+    /** SQLite reads the alias of an update or a delete only after AS, which every other server reads too. */
+    private function changedTable(): string
+    {
+        return $this->tableAlias === null ? $this->table : "{$this->table} AS {$this->tableAlias}";
     }
 
     // ── Clause Builders ──────────────────────────────────────────────────
@@ -566,17 +604,37 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildWhere(): string
     {
-        if (empty($this->wheres)) {
-            return '';
+        return $this->wheres === [] ? '' : ' WHERE ' . self::joined($this->wheres);
+    }
+
+    /**
+     * A predicate alone keeps its text; beside others each one stays whole.
+     *
+     * @param array<int, array{predicate: string, connector: string}> $predicates
+     */
+    private static function joined(array $predicates): string
+    {
+        $sql = self::inOrder($predicates);
+        if (count($predicates) === 1 || !WholePredicate::mayComeApart($sql)) {
+            return $sql;
         }
 
-        $parts = [];
-        foreach ($this->wheres as $i => $where) {
-            $prefix = $i === 0 ? '' : " {$where['connector']} ";
-            $parts[] = $prefix . $where['predicate'];
+        foreach ($predicates as $i => $part) {
+            $predicates[$i]['predicate'] = WholePredicate::of($part['predicate']);
         }
 
-        return ' WHERE ' . implode('', $parts);
+        return self::inOrder($predicates);
+    }
+
+    /** @param array<int, array{predicate: string, connector: string}> $predicates in the order of the calls */
+    private static function inOrder(array $predicates): string
+    {
+        $sql = '';
+        foreach ($predicates as $i => $part) {
+            $sql .= $i === 0 ? $part['predicate'] : " {$part['connector']} {$part['predicate']}";
+        }
+
+        return $sql;
     }
 
     private function buildGroupBy(): string
@@ -590,17 +648,7 @@ final class SqlQueryBuilder implements QueryBuilder
 
     private function buildHaving(): string
     {
-        if (empty($this->havings)) {
-            return '';
-        }
-
-        $parts = [];
-        foreach ($this->havings as $i => $having) {
-            $prefix = $i === 0 ? '' : " {$having['connector']} ";
-            $parts[] = $prefix . $having['predicate'];
-        }
-
-        return ' HAVING ' . implode('', $parts);
+        return $this->havings === [] ? '' : ' HAVING ' . self::joined($this->havings);
     }
 
     private function buildOrderBy(): string

@@ -2,7 +2,7 @@
 includes:
     # Spec V4.3.3 §13: cognitive complexity <= 15 per method, which
     # tools/complexity.php measured before kcode complexity (devkit.php).
-    - .kcode/vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+    - .kcode/cognitive/extension.neon
 
 parameters:
     level: max

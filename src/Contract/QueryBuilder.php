@@ -11,9 +11,25 @@ use KaririCode\Database\Enum\UnionType;
  * (joins, grouping, unions, CTEs, pagination, bulk inserts) and runs them
  * on the connection that created it, with values as bound parameters.
  *
- * Preconditions: predicates, columns and table names are SQL written in
- * code, not request input; values go through setParameter(),
- * createNamedParameter() or values(). A builder serves one statement.
+ * Preconditions: predicates, columns, table names, sort directions and the
+ * second argument of set() are SQL written in code, not request input;
+ * values go through setParameter(), createNamedParameter(), values() or
+ * bulkValues(), as in set('name', $qb->createNamedParameter($name)). A
+ * builder serves one statement. with(), union() and addUnion() take the SQL
+ * of another builder and none of its parameters: create them on the builder
+ * that runs, as in $inner->where('id > ' . $qb->createNamedParameter(7)).
+ *
+ * Conditions: where() starts them, and andWhere() and orWhere() add to them
+ * in the order of the calls. SQL reads AND before OR, so
+ * where('a')->orWhere('b')->andWhere('c') means a OR (b AND c); for the
+ * other meaning put both in one: where('a OR b')->andWhere('c'). Each one
+ * applies as a whole: one with an OR, XOR or || of its own gets parentheses
+ * beside others. having() and andHaving() work the same way.
+ *
+ * Unions: union() begins one with the query that it gets, whatever select()
+ * said, and addUnion() adds a query to it. Without union() it adds to the
+ * SELECT of this builder, or begins the union when there is none. The order
+ * and the limit are those of the whole union.
  *
  * Thread-safety: mutable; one per statement.
  *
@@ -22,11 +38,24 @@ use KaririCode\Database\Enum\UnionType;
  *
  * Example:
  *
- *     $qb = $connection->createQueryBuilder();
- *     $rows = $qb->select('id', 'name')->from('users')
- *         ->where('status = ' . $qb->createNamedParameter('active'))
- *         ->setMaxResults(20)
- *         ->executeQuery()->fetchAllAssociative();
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $connection->executeStatement('CREATE TABLE users (name TEXT, status TEXT)');
+ * $connection->insert('users', ['name' => 'Ana', 'status' => 'active']);
+ * $connection->insert('users', ['name' => 'Bruno', 'status' => 'blocked']);
+ *
+ * $qb = $connection->createQueryBuilder();
+ * $names = $qb->select('name')->from('users')
+ *     ->where('status = ' . $qb->createNamedParameter('active'))
+ *     ->setMaxResults(20)
+ *     ->executeQuery()->fetchFirstColumn();
+ *
+ * assert($names === ['Ana']);
+ * ```
  *
  * References: ADR-009 (builder in the DBAL); ADR-012 (bulk insert);
  * SPEC-001 §5.
@@ -65,6 +94,7 @@ interface QueryBuilder
 
     // ── DELETE ───────────────────────────────────────────────────────────
 
+    /** With an alias the statement needs MySQL 8.0.16 or MariaDB 11.6: an older server refuses it (QueryException 6030). */
     public function delete(string $table, ?string $alias = null): static;
 
     // ── WHERE ────────────────────────────────────────────────────────────

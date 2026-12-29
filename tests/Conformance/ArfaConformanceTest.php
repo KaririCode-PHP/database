@@ -56,9 +56,9 @@ final class ArfaConformanceTest extends TestCase
         $meta = $extra['kariricode'] ?? null;
         self::assertIsArray($meta);
         self::assertSame('database', $meta['component'] ?? null);
-        self::assertSame('4.8.1', $meta['spec'] ?? null);
+        self::assertSame('4.11.0', $meta['spec'] ?? null);
         self::assertSame(['version' => '1.3', 'level' => 1], $meta['arfa'] ?? null);
-        self::assertSame(['version' => '5.0', 'level' => 1], $meta['asvs'] ?? null);
+        self::assertSame(['version' => '5.0', 'level' => 2], $meta['asvs'] ?? null);
         self::assertSame('6000–6199', $meta['error-code-range'] ?? null);
     }
 }

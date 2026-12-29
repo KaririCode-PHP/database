@@ -15,7 +15,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * the instant is written in UTC there and read back in UTC: the moment
  * survives, the original offset does not.
  *
- * Preconditions: the PHP value is a \DateTimeInterface or null.
+ * Preconditions: the PHP value is a \DateTimeInterface or null. A text
+ * that is no existing date and time is refused (6120).
  *
  * Thread-safety: stateless.
  *
@@ -60,12 +61,7 @@ final readonly class DateTimeTzType implements TypeConverter
             return null;
         }
 
-        $text = ScalarValue::asString($value, 'datetimetz');
-        $dt = self::keepsNoOffset($platform)
-            ? \DateTimeImmutable::createFromFormat(format: self::UTC_FORMAT, datetime: $text, timezone: new \DateTimeZone('UTC'))
-            : \DateTimeImmutable::createFromFormat(self::FORMAT, $text);
-
-        return $dt ?: new \DateTimeImmutable($text);
+        return DateTimeText::moment(value: $value, dbType: 'datetimetz', zone: self::keepsNoOffset($platform) ? new \DateTimeZone('UTC') : null);
     }
 
     /**

@@ -11,10 +11,13 @@ use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
+use KaririCode\Database\ValueObject\ForeignKeyMetadata;
 use KaririCode\Database\ValueObject\IndexMetadata;
 use KaririCode\Database\ValueObject\ResultRow;
+use KaririCode\Database\ValueObject\TableMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +33,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(CachedResult::class)]
 #[CoversClass(ColumnMetadata::class)]
 #[CoversClass(IndexMetadata::class)]
+#[CoversClass(TableMetadata::class)]
 #[CoversClass(ConnectionParams::class)]
 #[CoversClass(ConnectionException::class)]
 #[CoversClass(ConfigurationException::class)]
@@ -103,6 +107,27 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertSame('fixed', (new CacheProfile(key: 'fixed'))->generateCacheKey('SELECT 1', [], []));
     }
 
+    /** A store that speaks a line protocol, such as memcached, reads a line break in a key as a new command. */
+    #[Test]
+    public function theDefaultCacheKeyIsHexadecimalWhateverTheQueryHolds(): void
+    {
+        $key = (new CacheProfile())->generateCacheKey("SELECT ?\r\nflush_all\r\n", ["\r\nset x 0 0 1\r\n", "\0\xff"], []);
+
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $key);
+    }
+
+    /** serialize() writes the digits of the setting "serialize_precision"; all of them are bound. */
+    #[Test]
+    public function theDefaultCacheKeyTellsTwoFloatsApartWhateverTheSettings(): void
+    {
+        $key = static fn(float|string $value): string => (new CacheProfile())->generateCacheKey('SELECT ?', [$value], []);
+        $short = static fn(float|string $value): string => PhpSettings::during(['serialize_precision' => '14'], static fn(): string => $key($value));
+
+        self::assertNotSame($short(1234567890123.4), $short(1234567890123.45));
+        self::assertSame($key(1234567890123.45), $short(1234567890123.45));
+        self::assertNotSame($short('0.5'), $short(0.5));
+    }
+
     #[Test]
     public function cachedResultReturnsOnlyTheRowsNotYetFetched(): void
     {
@@ -124,6 +149,27 @@ final class ValuesAndDefaultsTest extends TestCase
         self::assertFalse($index->unique);
         self::assertFalse($index->primary);
         self::assertSame(3306, (new ConnectionParams(driver: 'pdo_mysql'))->port);
+    }
+
+    #[Test]
+    public function aTableHasOnlyWhatItWasGiven(): void
+    {
+        $columns = [new ColumnMetadata('id', 'INTEGER'), new ColumnMetadata('user_id', 'INTEGER')];
+        $indexes = [new IndexMetadata('orders_pk', ['id'])];
+        $foreignKeys = [new ForeignKeyMetadata(name: 'orders_user', localColumns: ['user_id'], foreignTable: 'users', foreignColumns: ['id'])];
+        $bare = new TableMetadata('orders', $columns);
+        $full = new TableMetadata(name: 'orders', columns: $columns, indexes: $indexes, foreignKeys: $foreignKeys, comment: 'one row per order');
+
+        self::assertSame(['orders', $columns, [], [], null], [$bare->name, $bare->columns, $bare->indexes, $bare->foreignKeys, $bare->comment]);
+        self::assertSame([$indexes, $foreignKeys, 'one row per order'], [$full->indexes, $full->foreignKeys, $full->comment]);
+    }
+
+    #[Test]
+    public function theParametersNameNoDefaultAccount(): void
+    {
+        $params = new ConnectionParams(driver: 'pdo_mysql');
+
+        self::assertSame(['', ''], [$params->username, $params->password]);
     }
 
     /** @return iterable<string, array{\Closure(\Throwable): \Throwable, int}> */

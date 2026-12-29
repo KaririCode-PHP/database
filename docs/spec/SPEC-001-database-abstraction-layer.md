@@ -1,279 +1,296 @@
-# SPEC-001 — KaririCode\Database v3 (All Gaps Closed)
+# SPEC-001 — KaririCode\Database
 
 | Field             | Value                                    |
 |-------------------|------------------------------------------|
-| Status            | Final Draft                              |
-| Date              | 2026-03-08                               |
+| Status            | Final                                    |
+| Date              | 2026-03-08, revised 2026-12-28 for 5.2.0 |
 | ARFA Version      | 1.3                                      |
-| Conformance Level | 2 (Behavioral)                           |
+| Conformance Level | 1                                        |
 | Error Code Range  | DB-6000–6199                             |
-| Revision          | v3 — 14 review issues + 8 best-in-class gaps closed |
+
+This document describes the source in `src/`. Where they differ, the source and its docblocks are right.
 
 ---
 
 ## §1 Purpose and Scope
 
-SQL-only DBAL foundation layer. Replaces duplicated PDO wrappers in ORM, DataFlow, and Tenancy. Explicit SQL-relational scope — NoSQL is `kariricode/nosql`.
+SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. NoSQL is `kariricode/nosql`.
 
-## §2 Contract Catalog (Final — All Gaps Closed)
+## §2 Contract Catalog
 
-### §2.1 Core Contracts (12 interfaces — local Phase 1, promoted to kariricode/contract Phase 2)
+### §2.1 Contracts (12 interfaces)
 
-**Connection** — the primary consumer-facing API:
+**Connection** — the API that applications use:
 - `executeQuery(string $sql, array $params = [], array $types = []): Result`
-- `executeCacheQuery(string $sql, array $params, array $types, CacheProfile $cache): Result` ← **GAP-DB-01**
+- `executeCacheQuery(string $sql, array $params, array $types, CacheProfile $cacheProfile): Result`
 - `executeStatement(string $sql, array $params = [], array $types = []): int`
-- `beginTransaction(): void`
-- `commit(): void`
-- `rollBack(): void`
+- `beginTransaction(): void`, `commit(): void`, `rollBack(): void`
 - `transactional(callable $callback): mixed`
-- `createSavepoint(string $name): void`
-- `releaseSavepoint(string $name): void`
-- `rollBackSavepoint(string $name): void`
-- `isTransactionActive(): bool`
-- `transactionNestingLevel(): int`
-- `setTransactionIsolation(TransactionIsolationLevel $level): void` ← **GAP-DB-04**
-- `transactionIsolation(): TransactionIsolationLevel` ← **GAP-DB-04**
-- `advisoryLock(int $key): void`
-- `tryAdvisoryLock(int $key): bool`
-- `platform: Platform`
-- `getConfiguration(): Configuration`
-- `nativeConnection(): object`
+- `isTransactionActive(): bool`, `transactionNestingLevel(): int`
+- `createSavepoint(string $name): void`, `releaseSavepoint(string $name): void`, `rollBackSavepoint(string $name): void`
+- `setTransactionIsolation(TransactionIsolationLevel $level): void`, `transactionIsolation(): TransactionIsolationLevel`
+- `advisoryLock(int $key): void`, `tryAdvisoryLock(int $key): bool`, `releaseAdvisoryLock(int $key): bool`
+- `platform: Platform`, `nativeConnection(): object`
 - `createQueryBuilder(): QueryBuilder`
-- `ping(): bool` ← **GAP-CROSS-01**
-- `lastInsertId(?string $name = null): string`
+- `lastInsertId(?string $name = null): string`, `ping(): bool`
+- `insert(string $table, array $data, array $types = []): int`
+- `update(string $table, array $data, array $criteria, array $types = []): int`
+- `delete(string $table, array $criteria, array $types = []): int`
 
-**Result** — query result abstraction:
-- `fetchAssociative(): array|false`
-- `fetchNumeric(): array|false`
-- `fetchOne(): mixed`
-- `fetchAllAssociative(): array`
-- `fetchAllNumeric(): array`
-- `fetchFirstColumn(): array`
-- `iterateAssociative(): \Generator<int, array<string, mixed>>`
-- `iterateNumeric(): \Generator<int, array<int, mixed>>`
-- `iterateColumn(int $index = 0): \Generator<int, mixed>`
-- `rowCount(): int`
-- `columnCount(): int`
-- `free(): void`
+**Result** — the rows of a query:
+- one row: `fetchAssociative(): array|false`, `fetchNumeric(): array|false`, `fetchOne(): mixed`
+- every row: `fetchAllAssociative()`, `fetchAllNumeric()`, `fetchFirstColumn()`, `fetchAllKeyValue()`, `fetchAllAssociativeIndexed()`, each `: array`
+- one at a time: `iterateAssociative()`, `iterateNumeric()`, `iterateColumn(int $index = 0)`, `iterateKeyValue()`, `iterateAssociativeIndexed()`, each `: \Generator`
+- `rowCount(): int`, `columnCount(): int`, `free(): void`
 
-**QueryBuilder** — entity-agnostic SQL builder (ref: Doctrine DBAL 4.4):
-- `select(string ...$columns): self`
-- `from(string $table, ?string $alias = null): self`
-- `insert(string $table): self`
-- `update(string $table, ?string $alias = null): self`
-- `delete(string $table, ?string $alias = null): self`
-- `values(array $values): self` — single-row INSERT values
-- `bulkValues(array $rows): self` — multi-row INSERT with auto-chunking ← **GAP-DB-05**
-- `set(string $column, string $value): self` — UPDATE SET
-- `where(string $predicate): self`
-- `andWhere(string $predicate): self`
-- `orWhere(string $predicate): self`
-- `innerJoin(string $fromAlias, string $table, string $alias, string $condition): self`
-- `leftJoin(string $fromAlias, string $table, string $alias, string $condition): self`
-- `groupBy(string ...$columns): self`
-- `addGroupBy(string ...$columns): self`
-- `having(string $predicate): self`
-- `andHaving(string $predicate): self`
-- `orderBy(string $column, string $direction = 'ASC'): self`
-- `addOrderBy(string $column, string $direction = 'ASC'): self`
-- `setMaxResults(?int $limit): self`
-- `setFirstResult(int $offset): self`
-- `setParameter(int|string $key, mixed $value, ?int $type = null): self`
-- `sql(): string`
-- `parameters(): array`
-- `parameterTypes(): array`
-- `executeQuery(): Result`
-- `executeStatement(): int`
+**QueryBuilder** — each method that adds a clause returns `static`:
+- `select(string ...$columns)`, `distinct(bool $flag = true)`, `from(string $table, ?string $alias = null)`; a `SELECT` without `from()` has no `FROM`
+- `insert(string $table)`, `values(array $values)`, `bulkValues(array $rows)`
+- `update(string $table, ?string $alias = null)`, `set(string $column, string $value)`, where `$value` is SQL
+- `delete(string $table, ?string $alias = null)`; an alias needs MySQL 8.0.16 or MariaDB 11.6, and an older server refuses the statement (6030)
+- `where(string $predicate)`, `andWhere(string $predicate)`, `orWhere(string $predicate)`
+- `innerJoin()`, `leftJoin()`, `rightJoin()`, each `(string $fromAlias, string $table, string $alias, string $condition)`
+- `groupBy(string ...$columns)`, `addGroupBy(string ...$columns)`, `having(string $predicate)`, `andHaving(string $predicate)`
+- `orderBy(string $column, string $direction = 'ASC')`, `addOrderBy(string $column, string $direction = 'ASC')`
+- `setMaxResults(?int $limit)`, `setFirstResult(int $offset)`
+- `union(string|self $query)`, `addUnion(string|self $query, UnionType $type = UnionType::Distinct)`; without `union()`, the second adds to the `SELECT` of the builder, or begins the union when there is none
+- `with(string $name, string|self $query, bool $recursive = false)`
+- `setParameter(int|string $key, mixed $value, ?int $type = null)`
+- `createNamedParameter(mixed $value, ?int $type = null, ?string $placeHolder = null): string`
+- `createPositionalParameter(mixed $value, ?int $type = null): string`
+- `sql(): string`, `parameters(): array`, `parameterTypes(): array`
+- `executeQuery(): Result`, `executeStatement(): int`
 
-**Platform** — dialect abstraction with version awareness:
+**Platform** — the SQL that differs between databases:
+- `version: PlatformVersion`
 - `quoteIdentifier(string $identifier): string`
-- `getLimitSql(string $query, ?int $limit, ?int $offset): string`
+- `getLimitSql(string $query, ?int $limit, ?int $offset = null): string`
 - `currentTimestampSql(): string`
 - `getUpsertSql(string $table, array $columns, array $conflictColumns): string`
-- `getBulkInsertSql(string $table, array $columns, int $rowCount): string` ← **GAP-DB-05**
-- `maxPlaceholders(): int` ← **GAP-DB-05** (MySQL: 65535, SQLite: 999, PgSQL: 34464)
-- `supportsReturning(): bool`
-- `supportsSavepoints(): bool`
-- `supportsSchemas(): bool`
-- `supportsAdvisoryLocks(): bool`
-- `supportsCommonTableExpressions(): bool` ← **GAP-DB-02**
-- `supportsJsonOperations(): bool` ← **GAP-DB-02**
-- `getAdvisoryLockSql(int $key): string`
-- `getSetSchemaPathSql(string $schema): string`
-- `setTransactionIsolationSql(TransactionIsolationLevel $level): string` ← **GAP-DB-04**; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
+- `getBulkInsertSql(string $table, array $columns, int $rowCount): string`
+- `setTransactionIsolationSql(TransactionIsolationLevel $level): string`; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
 - `getBooleanLiteral(bool $value): string`
-- `version: PlatformVersion` ← **GAP-DB-02**
+- `getAdvisoryLockSql(int $key): string`, `getTryAdvisoryLockSql(int $key): string`, `getReleaseAdvisoryLockSql(int $key): ?string`
+- `getSetSchemaPathSql(string $schema): string`; a name that the server would take for another is refused (§3.3)
+- `supportsSavepoints()`, `supportsSchemas()`, `supportsReturning()`, `supportsAdvisoryLocks()`, `supportsCommonTableExpressions()`, `supportsJsonOperations()`, each `: bool`
+- `maxPlaceholders(): int` (MySQL, MariaDB and PostgreSQL 65535; SQLite 32766, and 999 before 3.32)
 
-**Other contracts:** `Driver`, `DriverConnection`, `Statement`, `TypeConverter`, `SchemaInspector`, `Middleware`, `ExceptionConverter` — unchanged from v2.
+**The driver side:**
+- `Driver`: `connect(ConnectionParams $params): DriverConnection`
+- `DriverConnection`: `prepare(string $sql): Statement`, `exec(string $sql): int`, `lastInsertId(?string $name = null): string`, `beginTransaction(): void`, `commit(): void`, `rollBack(): void`, `nativeConnection(): object`
+- `Statement`: `bindValue(int|string $param, mixed $value, int $type = 2): void`, `execute(?array $params = null): Result`
+- `Middleware`: `wrap(Driver $driver): Driver`
+- `ExceptionConverter`: `convert(\Throwable $exception, ?string $sql = null): DatabaseException`
 
-### §2.2 New Contracts (Gap Fixes)
+**The rest:**
+- `TypeConverter`: `convertToDatabaseValue()`, `convertToPhpValue()`, `getSqlDeclaration()` (§2.4)
+- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3). An `IndexMetadata` names the columns in the order of the index, with an empty string for a part that is an expression, such as `lower(email)`, and without the columns that PostgreSQL only stores with it (`INCLUDE`). A `ForeignKeyMetadata` pairs its columns by position; a key of SQLite that names no column has those of the primary key that it refers to
+- `DataStoreEvent`: the marker of every event (§2.3)
 
-**CacheProfile** (readonly VO) ← **GAP-DB-01**:
-- `ttl: int` (seconds)
-- `key: ?string` (null = auto-generate from SQL+params hash)
-- `cache: ?object` (PSR-6 CacheItemPoolInterface, null = use connection's default)
+### §2.2 Types without a contract
 
-**CachedResult** (implements Result) ← **GAP-DB-01**:
-- Wraps `array<int, array>` materialized from cache
-- All `fetch*` methods operate on the in-memory array
-- `iterate*` generators yield from the array
-- `free()` releases the array reference
+**CacheProfile** (readonly value object, `Core\Cache`):
+- `ttl: int` in seconds; 0 leaves it to the store
+- `key: ?string`; null means a hash of the SQL, the parameters, their types and the scope of the connection
+- `cache: ?CacheInterface`, a PSR-16 store; null means the default store of the `DefaultConnection`
+- `generateCacheKey(string $sql, array $params, array $types, string $scope = ''): string`
 
-**Configuration** (readonly VO):
-- `resultCache: ?object` (PSR-6 pool, default for all queries)
-- `middlewares: array<Middleware>`
-- `autoCommit: bool` (default true)
+**CachedResult** implements `Result` over the rows from the store; `free()` releases them. Like the result of a query it has one cursor, so each `fetch*()` and `iterate*()` goes on from the current row, and it refuses a NULL as a key (6120). The rows are associative: of two columns with the same name only the last is left.
 
-**PlatformVersion** (readonly VO) ← **GAP-DB-02**:
-- `vendor: string` ('mysql', 'mariadb', 'postgresql', 'sqlite')
-- `major: int`, `minor: int`, `patch: int`
+**PlatformVersion** (readonly value object):
+- `vendor: string` (`mysql`, `mariadb`, `postgresql` or `sqlite`), `major: int`, `minor: int`, `patch: int`
 - `isMySQL(): bool`, `isMariaDb(): bool`, `isPostgreSql(): bool`, `isSqlite(): bool`
 - `gte(int $major, int $minor = 0): bool`
 
-**DsnParser** ← **GAP-DB-03**:
-- `parse(string $dsn): ConnectionParams`
-- Supports `mysql://`, `pgsql://`, `sqlite://`, `mariadb://` schemes
-- Follows RFC 3986 URI syntax: `driver://user@host:port/database?charset=utf8mb4`, the user optionally followed by `:password`
-- Custom scheme mapping: `new DsnParser(['custom' => 'pdo_mysql'])`
+`ConnectionParams` and `DsnParser` are in §7.
 
-### §2.3 Event VOs ← **GAP-DB-07**
+### §2.3 Events
 
-| Event VO | Properties | Emitted By |
+| Event | Properties | Dispatched by |
 |---|---|---|
-| `ConnectionEstablished` | `connectionName`, `driverType`, `durationMs` | ConnectionFactory |
-| `QueryExecuted` | `sql`, `params`, `types`, `executionTimeMs`, `rowCount` | Connection |
-| `TransactionBegun` | `nestingLevel` | Connection |
-| `TransactionCommitted` | `nestingLevel` | Connection |
-| `TransactionRolledBack` | `nestingLevel`, `toSavepoint` | Connection |
-| `ConnectionError` | `exception`, `sql`, `params` | Connection |
+| `ConnectionEstablished` | `connectionName`, `driverType`, `durationMs` | `ConnectionFactory` |
+| `QueryExecuted` | `sql`, `params`, `types`, `executionTimeMs`, `rowCount` | `DefaultConnection` |
+| `TransactionBegun` | `nestingLevel` | `DefaultConnection` |
+| `TransactionCommitted` | `nestingLevel` | `DefaultConnection` |
+| `TransactionRolledBack` | `nestingLevel`, `toSavepoint` | `DefaultConnection` |
+| `ConnectionError` | `exception`, `sql`, `params` | `ConnectionFactory` for a failed connect, `DefaultConnection` for a failed statement |
 
-Published via `EventDispatcherBridge` — duck-typed callable `(object $event): void`. Zero hard dependency on `kariricode/event-dispatcher`.
+They go to a PSR-14 `EventDispatcherInterface` (§8).
 
-### §2.4 Enums (Updated)
+### §2.4 Enums and types
 
-| Enum | Type | Values | Notes |
-|---|---|---|---|
-| `DriverType` | `string` | `pdo_mysql`, `pdo_pgsql`, `pdo_sqlite` | E-003 justified |
-| `ParameterType` | `int` | `NULL=0`, `INTEGER=1`, `STRING=2`, `BINARY=3`, `BOOLEAN=5`, `ASCII=17` | PDO::PARAM_* compat |
-| `TransactionIsolationLevel` | `int` | `READ_UNCOMMITTED=1`, `READ_COMMITTED=2`, `REPEATABLE_READ=3`, `SERIALIZABLE=4` | Now consumed by Connection ← **GAP-DB-04** |
-| `FetchMode` | Pure | `ASSOCIATIVE`, `NUMERIC`, `FIRST_COLUMN`, `KEY_VALUE` | — |
-| `ColumnType` | Pure | 16 values (INTEGER through UUID) | — |
-| `ReferentialAction` | `string` | `CASCADE`, `SET_NULL`, `SET_DEFAULT`, `RESTRICT`, `NO_ACTION` | E-003 justified |
+| Enum | Backed by | Cases |
+|---|---|---|
+| `DriverType` | `string` | `PdoMysql`, `PdoPgsql`, `PdoSqlite` |
+| `ParameterType` | `int` | `NULL` 0, `INTEGER` 1, `STRING` 2, `BINARY` 3, `BOOLEAN` 5, `ASCII` 17 |
+| `TransactionIsolationLevel` | `int` | `ReadUncommitted` 1, `ReadCommitted` 2, `RepeatableRead` 3, `Serializable` 4 |
+| `ReferentialAction` | `string` | `Cascade`, `SetNull`, `SetDefault`, `Restrict`, `NoAction` |
+| `FetchMode` | – | `Associative`, `Numeric`, `FirstColumn`, `KeyValue` |
+| `ColumnType` | – | 16 cases, `Integer` to `Uuid` |
+| `UnionType` | – | `Distinct`, `All` |
+
+A value without a type is bound as `STRING`, where PDO writes `false` as an empty string. A float bound as `STRING`, `ASCII` or `BINARY` is the shortest text that gives the same float back, such as `1234567890123.45`, `0.30000000000000004` or `1.0E+25`, whatever `precision` and `serialize_precision` are set to; the types that return text, the documents of `json` and the array keys write a float the same way. A host that fixes `serialize_precision` in its pool, or disables `ini_set()`, keeps the digits of its setting in a `json` document. `INF` and `NAN` go as these words. SQLite may read a text of 16 or 17 digits as the float next to it.
+
+`TypeRegistry` holds 18 converters, and `register()` adds others or replaces them. A text that is no value of its type is refused with 6120 (ADR-007):
+
+| Type | What it reads | PHP value |
+|---|---|---|
+| `integer`, `smallint` | an integer within the range of PHP | `int` |
+| `bigint` | a number | `string` |
+| `decimal` | a number, and `NaN` and `Infinity` of PostgreSQL | `string` |
+| `float` | a number within the range of a float | `float` |
+| `boolean` | a number, or `t`, `true`, `y`, `yes`, `on` and their opposites | `bool` |
+| `date`, `datetime`, `datetimetz` | an existing day, with or without a time, a fraction and an offset, as the servers write it; another spelling, such as `2026/11/27`, as PHP reads it | `\DateTimeImmutable`; without an offset in the time zone of PHP, but `datetimetz` on MySQL and MariaDB, which keep no offset, is written and read in UTC |
+| `time` | a time of day, up to `24:00:00` | `\DateTimeImmutable` on 1970-01-01; `24:00:00` is the midnight after it |
+| `dateinterval` | an ISO 8601 duration. The type writes a `-` at each negative part, and one in front for an inverted interval, which PostgreSQL does not read as an `INTERVAL` | `\DateInterval` of the parts from years to seconds |
+| `json` | a JSON document | arrays and scalars |
+| `string`, `ascii_string`, `text`, `uuid` | any text, unchecked | `string` |
+| `binary`, `blob` | any bytes | `string` |
 
 ## §3 Driver Layer
 
-Phase 1: PDO-only (3 drivers). PHP 8.4 PDO subclasses used ← **GAP-DB-08**:
+Three drivers over PDO. Each uses the PDO subclass of its database (`Pdo\Mysql`, `Pdo\Pgsql`, `Pdo\Sqlite`), which `nativeConnection()` returns:
 
 ```php
-// illustrative — needs ext-pdo_mysql and a MySQL server
-// PdoMySqlDriver uses Pdo\Mysql (PHP 8.4) instead of generic PDO
-$pdo = new \Pdo\Mysql($dsn, $user, $password, $options);
-// nativeConnection() returns Pdo\Mysql, not PDO
+// illustrative — $params names a MySQL server
+use KaririCode\Database\Core\Driver\PdoMySqlDriver;
+
+(new PdoMySqlDriver())->connect($params)->nativeConnection();   // Pdo\Mysql
 ```
 
-Version detection: Driver queries `SELECT VERSION()` (MySQL/MariaDB) or `SHOW server_version` (PgSQL) or `sqlite_version()` on first connect. Result parsed into `PlatformVersion` VO.
+`ConnectionFactory` reads `PDO::ATTR_SERVER_VERSION` after the connect and turns it into the `PlatformVersion` of the platform.
+
+A failure is an exception in every PDO error mode: `driverOptions` may set another one, and the exception then has a code that says less (6037, 6038, 6039).
 
 ### §3.1 Exception Conversion
 
-`AbstractExceptionConverter` handles standard SQLSTATE codes. Per-driver converters add vendor-specific codes. Unchanged from v2.
+`AbstractExceptionConverter` handles the standard SQLSTATE codes, and the converter of each driver adds the codes of its vendor (ADR-004). A session that the server closed is 6011 on every server; PostgreSQL tells it in the message only, which is matched in English.
+
+### §3.2 Transport
+
+`TlsOptions` turns what `ConnectionParams` ask of the transport into the terms of each driver; a request is applied or refused (6021), never dropped (ADR-018):
+
+| Request | PostgreSQL | MySQL and MariaDB |
+|---|---|---|
+| `tlsCaFile` | `sslmode=verify-full`, `sslrootcert` and `gssencmode=disable`, over any other value | `ATTR_SSL_CA`, `ATTR_SSL_VERIFY_SERVER_CERT` and an empty `ATTR_SSL_CAPATH`, over any other value |
+| `ssl*` in `options` | to libpq as written, except `sslpassword`, which is refused; `verify-full` when no `sslmode` that needs TLS comes with it, and `gssencmode=disable` when no other comes | refused |
+| `channel_binding`, `gssencmode` in `options` | to libpq as written | refused |
+| `tls*`, `useSSL`, `requiressl` and other spellings in `options` | refused | refused |
+| `ATTR_SSL_*` in `driverOptions` | – | to PDO as written; `ATTR_SSL_VERIFY_SERVER_CERT` alone, which starts no TLS, is refused; with `ATTR_PERSISTENT` they name the pool |
+| any of them, for a Unix socket or a `host` that could hide one | refused: libpq would ignore it | `tlsCaFile` fails to connect (6010) |
+| a value such as `disable`, `prefer` or `false` | no change | no change |
+| nothing | libpq's `prefer`: TLS if offered, server not checked | plain text |
+
+### §3.3 Names that choose the data
+
+The name of a schema or a database decides which rows a session reads. PostgreSQL and MySQL take some names for another one without an error: PostgreSQL uses the first 63 bytes only, and in a `search_path` it reads `$user` as the schema named after the account; MySQL knows no character beyond U+FFFF, such as an emoji, in a name. Such a name is refused (6013) before anything is sent, so no session opens with it, and an open one keeps its schema (ADR-019):
+
+| Name | PostgreSQL | MySQL and MariaDB |
+|---|---|---|
+| the tenant of `TenancyMiddleware`, the argument of `getSetSchemaPathSql()` | refused: more than 63 bytes, and `$user` | refused: a character beyond U+FFFF and, in a tenant, a byte that is no UTF-8; the server refuses more than 64 characters (6030) |
+| `$schema` of `SchemaInspector` | refused: more than 63 bytes | compared whole |
+| `database` of `ConnectionParams` | refused: more than 63 bytes, and what the driver cannot carry: a NUL byte, `;`, `user=` and `password=` | refused: a NUL byte, a character beyond U+FFFF, a byte that is no UTF-8, and more than 192 bytes, where MySQL would cut it; the server refuses the others of more than 64 characters (6010) |
+
+- Bytes are counted, not characters: 31 characters of two bytes fit in 63, and 32 do not. With an empty `charset`, or another one than UTF-8, the middleware counts three for each byte that is not ASCII, the most that it can take on the server, so it refuses a few names that would fit. `getSetSchemaPathSql()` and the inspector do not know the charset and take the name as UTF-8.
+- 63 is the limit of a standard build, as `SHOW max_identifier_length` says. A server that is built with another one is not covered: a lower limit still cuts names, and a higher one gets no longer name, so rename the schema or the database there. Nor is a database in an encoding that needs more bytes for a character than UTF-8, such as EUC_JP. On MySQL a name in another `charset` than UTF-8 is not checked.
+- Left to the application: PostgreSQL also cuts the name of an account, where the password decides, and that of a table, so a table name that is made of a tenant's has to fit. On MySQL such a table name can have no character beyond U+FFFF; MariaDB refuses one.
 
 ## §4 Connection Layer
 
-### §4.1 Result Cache ← **GAP-DB-01**
+### §4.1 Result Cache
 
 ```php
-// illustrative — $conn comes from your application or an earlier example
+// illustrative — $conn and $psr16Cache come from your application
 use KaririCode\Database\Core\Cache\CacheProfile;
-use KaririCode\Database\Enum\ParameterType;
 
-// Per-query caching
-$result = $conn->executeCacheQuery(
-    'SELECT * FROM users WHERE status = ?',
-    ['active'],
-    [ParameterType::STRING],
-    new CacheProfile(ttl: 300, key: 'active_users'),
-);
+$sql = 'SELECT id, name FROM users WHERE status = ?';
+$profile = new CacheProfile(ttl: 300, cache: $psr16Cache);
+$rows = $conn->executeCacheQuery($sql, ['active'], [], $profile)->fetchAllAssociative();
 
-// Default cache for all queries (via Configuration)
-$config = new Configuration(resultCache: $psr6Pool);
+// after the commit of a write that changes those rows; $conn is a DefaultConnection
+$psr16Cache->delete($conn->resultCacheKey($sql, ['active'], [], $profile));
 ```
 
-Cache key auto-generation: `sha256(sql . serialize(params) . serialize(types))`. On cache hit, returns `CachedResult` wrapping the deserialized array. On miss, executes query, materializes result via `fetchAllAssociative()`, stores in cache, returns `CachedResult`.
+The default key is `sha256(serialize([scope, sql, params, types]))`, with a float as the text of §2.4, where the scope is the driver, server, database, user, charset and `TenancyMiddleware` schema that the connection opened with, so connections that may see other rows never share an entry (ADR-010). On a hit the rows come back in a `CachedResult`. On a miss, or when the entry is not a list of rows, the query runs and its rows are stored, unless a transaction is open on the session: they may be undone. Without a store in the profile or in the connection, the query runs each time.
 
-Ref: Doctrine DBAL 4.4 — "Caching": `executeCacheQuery()` with `QueryCacheProfile` providing TTL and PSR-6 pool.
-
-### §4.2 Transaction Isolation ← **GAP-DB-04**
+### §4.2 Transaction Isolation
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 
-$conn->setTransactionIsolation(TransactionIsolationLevel::SERIALIZABLE);
-// MySQL: SET TRANSACTION ISOLATION LEVEL SERIALIZABLE
-// PgSQL: SET default_transaction_isolation TO 'serializable'
-$conn->beginTransaction();
-// ... all queries run at SERIALIZABLE level
-$conn->commit();
+$conn->setTransactionIsolation(TransactionIsolationLevel::Serializable);
+// MySQL: SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE
+// PostgreSQL: SET default_transaction_isolation TO 'serializable'
 ```
+
+The level holds for the transactions that the session begins afterwards. Set it outside a transaction: PostgreSQL undoes it with a rollback, and `transactionIsolation()` still returns the level that was asked for. SQLite has `ReadUncommitted` and `Serializable` only (6080 otherwise).
 
 ### §4.3 ReadWriteConnection
 
-Unchanged from v2 — `beginTransaction()` forces primary-only, sticky mode after first write.
+`executeQuery()` and `executeCacheQuery()` go to one replica, picked at random on the first read and kept. Statements, transactions, locks, savepoints and the query builder go to the primary. A transaction keeps every read on the primary until its outermost boundary has ended, and with `sticky: true`, the default, a write keeps later reads there too, also one through the query builder. `ensureConnectedToPrimary()` and `ensureConnectedToReplica()` choose by hand; the second changes nothing inside a transaction (ADR-006).
 
-### §4.4 Health Check ← **GAP-CROSS-01**
+### §4.4 Health Check
 
-```php
-// illustrative — a fragment of a larger file
-$conn->ping(): bool  // executes platform-specific ping (SELECT 1)
-$manager->healthCheck(): array<string, bool>  // pings all named connections
-```
+`Connection::ping()` runs `SELECT 1` and returns a boolean. `ConnectionRegistry::healthCheck()` opens and pings each configured connection and returns `array<string, bool>`.
 
-## §5 Query Builder (Updated with Bulk Insert) ← **GAP-DB-05**
+### §4.5 The end of a transaction
+
+After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, `ObservedResult` reports a failure that comes with the rows, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules, the questions for each server and the two failures that PDO hides.
+
+## §5 Query Builder
 
 ### §5.1 Bulk Insert
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
-use KaririCode\Database\Contract\Platform;
-
-$qb = $conn->createQueryBuilder();
-$affected = $qb
+$affected = $conn->createQueryBuilder()
     ->insert('users')
     ->bulkValues([
         ['name' => 'Alice', 'email' => 'alice@example.com'],
         ['name' => 'Bob', 'email' => 'bob@example.com'],
-        // ... 10,000 rows
     ])
     ->executeStatement();
-// Generates: INSERT INTO users (name, email) VALUES (?, ?), (?, ?), ...
-// Auto-chunks by Platform::maxPlaceholders() (MySQL: 65535, SQLite: 999)
+// INSERT INTO users (name, email) VALUES (?, ?), (?, ?)
 ```
 
-The Platform determines the maximum placeholder count per statement. `bulkValues()` auto-splits into multiple INSERT statements if the row count × column count exceeds the limit. Each chunk executes within the current transaction.
+The rows are split into as many statements as `Platform::maxPlaceholders()` needs, and the result is the sum of their rows. Run it in a transaction: without one, the statements before a failed one stay.
 
-## §6 Platform Layer (Updated with Version Awareness) ← **GAP-DB-02**
+### §5.2 Conditions
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
-$platform = $conn->platform;
-$version = $platform->version;
-// PlatformVersion { vendor: 'mariadb', major: 10, minor: 11, patch: 6 }
-
-$platform->supportsReturning();              // true (MariaDB 10.5+)
-$platform->supportsCommonTableExpressions(); // true (MySQL 8.0+, all PgSQL, SQLite 3.8.3+)
-$platform->supportsJsonOperations();         // true (MySQL 5.7+, PgSQL 9.4+, SQLite 3.38+)
+$conn->createQueryBuilder()->select('id')->from('orders')
+    ->where('tenant = :tenant')
+    ->andWhere('status = 1 OR owner = :user')
+    ->sql();
+// SELECT id FROM orders WHERE tenant = :tenant AND (status = 1 OR owner = :user)
 ```
 
-No separate Platform class per version — one class with conditional checks on `PlatformVersion`. Avoids Doctrine's 10-class inheritance chain.
+The predicates of `where()`, `andWhere()` and `orWhere()` are written in the order of the calls, and SQL reads `AND` before `OR`: `where('a')->orWhere('b')->andWhere('c')` is `a OR b AND c`, which means `a OR (b AND c)`. For the other meaning put both in one predicate: `where('a OR b')->andWhere('c')`.
 
-## §7 DSN Parser ← **GAP-DB-03**
+With more than one, a predicate that has `OR`, `XOR` or `||` at its top level is put in parentheses, and so is one that has them and cannot be read without the dialect, such as one with a comment. Any other keeps its text, and so does a predicate alone. `having()` and `andHaving()`, and the groups of `ExpressionBuilder`, do the same (ADR-009).
+
+## §6 Platform Layer
+
+```php
+// illustrative — $conn comes from your application or an earlier example
+$platform = $conn->platform;                 // MySqlPlatform, PostgreSqlPlatform or SqlitePlatform
+$platform->version;                          // PlatformVersion { vendor: 'mariadb', major: 10, minor: 11, patch: 6 }
+$platform->supportsReturning();              // MariaDB 10.5, PostgreSQL, SQLite 3.35
+$platform->supportsCommonTableExpressions(); // MySQL 8.0, MariaDB 10.2, PostgreSQL, SQLite 3.8
+$platform->supportsJsonOperations();         // MySQL 5.7, MariaDB 10.2, PostgreSQL 9.4, SQLite 3.38
+```
+
+One class serves every version of a database and asks its `PlatformVersion` (ADR-003).
+
+## §7 DSN Parser
 
 ```php
 use KaririCode\Database\DsnParser;
 
 $parser = new DsnParser();
-$params = $parser->parse('mysql://root:pw@localhost:3306/myapp?charset=utf8mb4');
+$params = $parser->parse('mysql://app:pw@localhost:3306/myapp?charset=utf8mb4');
 // ConnectionParams { driver: 'pdo_mysql', host: 'localhost', port: 3306, database: 'myapp', ... }
 
 // Custom scheme mapping
@@ -281,140 +298,70 @@ $parser = new DsnParser(['mariadb' => 'pdo_mysql', 'cockroach' => 'pdo_pgsql']);
 $params = $parser->parse('cockroach://user:pw@crdb:26257/mydb');
 ```
 
-## §8 Connection Events ← **GAP-DB-07, GAP-CROSS-02**
+The schemes are `mysql`, `mariadb`, `pgsql`, `postgres`, `postgresql`, `sqlite` and the `pdo_*` names. User, password, options and the path of an SQLite file are percent-decoded once; the database name of a server is taken as written, within the limits of §3.3. A raw `#` in the DSN of a server is refused (6016).
+
+What each driver reads of a DSN:
+
+| Part | PostgreSQL | MySQL and MariaDB | SQLite |
+|---|---|---|---|
+| user, password, host, port | yes | yes | ignored |
+| path | the database | the database | the file, or `:memory:` |
+| `charset` | the encoding of the client; `utf8mb4` and `utf8` mean `UTF8` | the charset of the connection | ignored |
+| `tls_ca_file` | yes (§3.2) | yes (§3.2) | ignored: there is no network |
+| `ssl*`, `channel_binding`, `gssencmode` | yes (§3.2) | refused (§3.2) | ignored |
+| `tls*`, `useSSL`, `requiressl` and the like | refused (§3.2) | refused (§3.2) | ignored |
+| any other, such as `application_name`, `connect_timeout` or `mode` | ignored | ignored | ignored |
+
+An ignored option stays in `ConnectionParams::$options` for the application. PDO attributes, such as a timeout, go in `ConnectionParams::$driverOptions`, which a DSN cannot carry.
+
+## §8 Connection Events
 
 ```php
-// illustrative — needs the setup of your application
+// illustrative — $dispatcher is a PSR-14 dispatcher of your application
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 
-// Bridge to kariricode/event-dispatcher (optional, duck-typed)
-$factory = new ConnectionFactory(
-    eventDispatcher: function (object $event): void {
-        // $event is ConnectionEstablished | QueryExecuted | TransactionBegun | ...
-        $this->logger->info($event::class, (array) $event);
-    },
-);
+$factory = new ConnectionFactory(middlewares: [], eventDispatcher: $dispatcher);
 ```
 
-Events are readonly VOs. All implement a common `DataStoreEvent` marker interface (shared with `kariricode/nosql` for unified observability).
+The events are readonly value objects that implement `DataStoreEvent`. `QueryExecuted` and `ConnectionError` carry the bound values.
 
-## §9 File Inventory (Final — v3)
+## §9 Source Layout
 
-```
-src/
-├── Contract/                        # 12 interfaces
-│   ├── Connection.php
-│   ├── Driver.php
-│   ├── DriverConnection.php
-│   ├── Statement.php
-│   ├── Result.php
-│   ├── Platform.php
-│   ├── TypeConverter.php
-│   ├── SchemaInspector.php
-│   ├── QueryBuilder.php
-│   ├── Middleware.php
-│   ├── ExceptionConverter.php
-│   └── DataStoreEvent.php           # shared marker with NoSQL
-├── Core/
-│   ├── Driver/                      # 6 files
-│   │   ├── PdoMySqlDriver.php       # uses Pdo\Mysql (PHP 8.4)
-│   │   ├── PdoPgSqlDriver.php       # uses Pdo\Pgsql (PHP 8.4)
-│   │   ├── PdoSqliteDriver.php      # uses Pdo\Sqlite (PHP 8.4)
-│   │   └── Pdo/
-│   │       ├── PdoConnection.php
-│   │       ├── PdoStatement.php
-│   │       └── PdoResult.php
-│   ├── Connection/                  # 5 files
-│   │   ├── DefaultConnection.php
-│   │   ├── ReadWriteConnection.php
-│   │   ├── ConnectionRegistry.php
-│   │   ├── ConnectionFactory.php
-│   │   └── Configuration.php
-│   ├── Cache/                       # 2 files  ← GAP-DB-01
-│   │   ├── CacheProfile.php
-│   │   └── CachedResult.php
-│   ├── Query/                       # 3 files
-│   │   ├── SqlQueryBuilder.php      # includes bulkValues() ← GAP-DB-05
-│   │   ├── ExpressionBuilder.php
-│   │   └── CompositeExpression.php
-│   ├── Middleware/                   # 4 files
-│   │   ├── LoggingMiddleware.php
-│   │   ├── ProfilingMiddleware.php
-│   │   ├── TenancyMiddleware.php
-│   │   └── RetryMiddleware.php
-│   ├── Platform/                    # 3 files  (version-aware) ← GAP-DB-02
-│   │   ├── MySqlPlatform.php
-│   │   ├── PostgreSqlPlatform.php
-│   │   └── SqlitePlatform.php
-│   ├── Type/                        # 14 files
-│   │   ├── TypeRegistry.php
-│   │   └── ...  (13 type converters)
-│   └── Schema/                      # 3 files
-│       ├── MySqlSchemaInspector.php
-│       ├── PostgreSqlSchemaInspector.php
-│       └── SqliteSchemaInspector.php
-├── Driver/ExceptionConverter/       # 4 files
-│   ├── AbstractExceptionConverter.php
-│   ├── MySqlExceptionConverter.php
-│   ├── PostgreSqlExceptionConverter.php
-│   └── SqliteExceptionConverter.php
-├── ValueObject/                     # 9 files  (+3 new)
-│   ├── ConnectionParams.php
-│   ├── PlatformVersion.php          # ← GAP-DB-02
-│   ├── CacheProfile.php             # ← GAP-DB-01 (alias, actual in Cache/)
-│   ├── ColumnMetadata.php
-│   ├── IndexMetadata.php
-│   ├── ForeignKeyMetadata.php
-│   ├── QueryResult.php
-│   └── TableMetadata.php
-├── Event/                           # 6 files  ← GAP-DB-07
-│   ├── ConnectionEstablished.php
-│   ├── QueryExecuted.php
-│   ├── TransactionBegun.php
-│   ├── TransactionCommitted.php
-│   ├── TransactionRolledBack.php
-│   └── ConnectionError.php
-├── Enum/                            # 6 files
-│   ├── DriverType.php
-│   ├── ParameterType.php
-│   ├── TransactionIsolationLevel.php
-│   ├── FetchMode.php
-│   ├── ColumnType.php
-│   └── ReferentialAction.php
-├── Exception/                       # 7 files
-│   ├── DatabaseException.php
-│   ├── ConnectionException.php
-│   ├── QueryException.php
-│   ├── TransactionException.php
-│   ├── PlatformException.php
-│   ├── SchemaException.php
-│   └── TypeConversionException.php
-├── Bridge/                          # 3 files
-│   ├── LoggingBridge.php
-│   ├── ObservabilityBridge.php
-│   └── EventDispatcherBridge.php
-└── DsnParser.php                    # ← GAP-DB-03
-```
+| Folder of `src/` | Files | Types |
+|---|---:|---|
+| `Contract/` | 12 | §2.1 |
+| `Core/Cache/` | 2 | `CacheProfile`, `CachedResult` |
+| `Core/Connection/` | 7 | `ConnectionFactory`, `ConnectionRegistry`, `DefaultConnection`, `ObservedResult`, `ReadWriteConnection`, `ServerTransaction`, `TransactionBoundaries` |
+| `Core/Driver/` | 11 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`; `ExceptionConverter/` with the abstract one and one for each driver |
+| `Core/Middleware/` | 4 | `LoggingMiddleware`, `ProfilingMiddleware`, `RetryMiddleware`, `TenancyMiddleware` |
+| `Core/Platform/` | 4 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform`, `PostgreSqlName` |
+| `Core/Query/` | 4 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression`, `WholePredicate` |
+| `Core/Resilience/` | 1 | `TransientFailureRetryPolicy` |
+| `Core/Schema/` | 3 | an inspector for each database |
+| `Core/Type/` | 21 | `TypeRegistry`, its 18 converters, `ScalarValue`, `DateTimeText` |
+| `Enum/` | 7 | §2.4 |
+| `Event/` | 6 | §2.3 |
+| `Exception/` | 9 | §12, and the interface `DatabaseException` |
+| `ValueObject/` | 8 | `ConnectionParams`, `PlatformVersion`, `ResultRow`, `QueryResult`, and the metadata of a table, column, index and foreign key |
+| `DsnParser.php` | 1 | §7 |
 
-**Final totals: ~85 source files, ~8,500–10,000 LoC**
+## §10 ARFA 1.3
 
-## §10 ARFA 1.3 Errata Compliance
+`composer.json` declares ARFA 1.3 level 1, and `tests/Conformance/ArfaConformanceTest.php` checks the source. The four backed enums carry the values of PDO or of SQL (E-003).
 
-All 12 errata pass. 25 semantic exception factories. 4 backed enums with E-003 justification. Level 2 conformance in `composer.json`.
+## §11 Gaps closed by version 3 of this document
 
-## §11 Gap Closure Verification
-
-| Gap | Description | Status | Section |
-|---|---|---|---|
-| DB-01 | Result cache (PSR-6) | ✅ Closed | §4.1 |
-| DB-02 | Version-specific platforms | ✅ Closed | §6 |
-| DB-03 | DSN parser | ✅ Closed | §7 |
-| DB-04 | Transaction isolation level | ✅ Closed | §4.2 |
-| DB-05 | Bulk insert | ✅ Closed | §5.1 |
-| DB-07 | Connection events | ✅ Closed | §8 |
-| DB-08 | PHP 8.4 PDO subclasses | ✅ Closed | §3 |
-| CROSS-01 | Health check / ping | ✅ Closed | §4.4 |
-| CROSS-02 | Unified DataStoreEvent | ✅ Closed | §8 |
+| Gap | Description | Section |
+|---|---|---|
+| DB-01 | Result cache (PSR-16) | §4.1 |
+| DB-02 | One platform for each database, aware of its version | §6 |
+| DB-03 | DSN parser | §7 |
+| DB-04 | Transaction isolation level | §4.2 |
+| DB-05 | Bulk insert | §5.1 |
+| DB-07 | Connection events | §8 |
+| DB-08 | PDO subclasses of PHP 8.4 | §3 |
+| CROSS-01 | Health check and ping | §4.4 |
+| CROSS-02 | `DataStoreEvent` | §8 |
 
 ## §12 Error Codes and Ecosystem Registry
 
@@ -433,6 +380,7 @@ Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest
 | 6018 | `ConfigurationException` | `connectionNotConfigured()` | Configuration | No connection is configured under the requested name. |
 | 6019 | `ConfigurationException` | `invalidCharset()` | Configuration | Invalid charset: only letters, digits, hyphen and underscore are allowed. |
 | 6020 | `ConfigurationException` | `unknownDriver()` | Configuration | Unknown driver: the supported drivers are pdo_mysql, pdo_pgsql and pdo_sqlite. |
+| 6021 | `UnusableTlsOptionException` | `named()` (`$option`) | Configuration | The driver cannot apply the TLS option named in $option: over a network set tlsCaFile, or tls_ca_file in a DSN, to a readable CA file; a Unix socket takes none. |
 | 6030 | `QueryException` | `syntaxError()` | Runtime | The statement has a syntax error or violates an access rule. |
 | 6031 | `QueryException` | `constraintViolation()` | Runtime | An integrity constraint was violated. |
 | 6032 | `QueryException` | `uniqueViolation()` | Runtime | A unique constraint was violated. |

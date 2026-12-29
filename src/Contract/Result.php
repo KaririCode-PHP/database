@@ -19,9 +19,22 @@ namespace KaririCode\Database\Contract;
  *
  * Example:
  *
- *     foreach ($connection->executeQuery('SELECT * FROM audit_log')->iterateAssociative() as $row) {
- *         $export->write($row);
- *     }
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())
+ *     ->createConnection(new ConnectionParams(driver: 'pdo_sqlite'));
+ * $result = $connection->executeQuery("SELECT 'login' AS action UNION ALL SELECT 'logout'");
+ *
+ * $actions = [];
+ * foreach ($result->iterateAssociative() as $row) {
+ *     $actions[] = $row['action'];
+ * }
+ *
+ * assert($actions === ['login', 'logout']);
+ * assert($result->fetchAssociative() === false);   // the one cursor is at the end
+ * ```
  *
  * References: SPEC-001 §2.1 (ISSUE-002, lazy iteration).
  *
@@ -66,7 +79,7 @@ interface Result
      */
     public function fetchAllAssociativeIndexed(): array;
 
-    // ── Lazy Iteration (generator-backed, O(1) memory) ───────────────────
+    // ── Lazy Iteration (generator-backed, one row at a time) ─────────────
 
     /** @return \Generator<int, array<string, mixed>> */
     public function iterateAssociative(): \Generator;

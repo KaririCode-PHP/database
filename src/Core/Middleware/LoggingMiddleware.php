@@ -9,13 +9,16 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
+use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use Psr\Log\LoggerInterface;
 
 /**
- * Logs the connect (driver, host, port, database, duration) at info level
- * and every statement (SQL, parameter count, duration) at debug level
- * through a PSR-3 logger.
+ * Logs the connect (driver, host, port, database, duration) at info level,
+ * a failed one at error level with its exception, and each statement that
+ * ran (SQL, parameter count, duration) at debug level through a PSR-3
+ * logger. A statement that fails leaves no record, and neither do begin,
+ * commit and rollback: its exception and the PSR-14 events tell of them.
  *
  * Preconditions: the SQL is logged as written, so it must not embed
  * secrets; parameter values are never logged, only how many there were.
@@ -26,7 +29,29 @@ use Psr\Log\LoggerInterface;
  *
  * Example:
  *
- *     $factory = new ConnectionFactory([new LoggingMiddleware($logger)]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\Log\AbstractLogger;
+ *
+ * $logger = new class extends AbstractLogger {
+ *     public array $messages = [];
+ *
+ *     public function log($level, string|Stringable $message, array $context = []): void
+ *     {
+ *         $this->messages[] = "{$level}: {$message}";
+ *     }
+ * };
+ *
+ * $factory = new ConnectionFactory([new LoggingMiddleware($logger)]);
+ * $factory->createConnection(new ConnectionParams(driver: 'pdo_sqlite'))->executeQuery('SELECT 1');
+ *
+ * assert($logger->messages === [
+ *     'info: Database connection established.',
+ *     'debug: Statement executed.',
+ * ]);
+ * ```
  *
  * References: ADR-002 (middleware order: outermost); SPEC-001 §2.1.
  *
@@ -52,10 +77,18 @@ final class LoggingMiddleware implements Middleware
             #[\Override]
             public function connect(ConnectionParams $params): DriverConnection
             {
+                $server = ['driver' => $params->driver, 'host' => $params->host, 'port' => $params->port, 'database' => $params->database];
                 $start = hrtime(true);
-                $conn = $this->inner->connect($params);
-                $ms = (hrtime(true) - $start) / 1_000_000;
-                $this->logger->info('Database connection established.', ['driver' => $params->driver, 'host' => $params->host, 'port' => $params->port, 'database' => $params->database, 'duration_ms' => $ms]);
+
+                try {
+                    $conn = $this->inner->connect($params);
+                } catch (DatabaseException $e) {
+                    $this->logger->error('Database connection failed.', [...$server, 'duration_ms' => (hrtime(true) - $start) / 1_000_000, 'exception' => $e]);
+
+                    throw $e;
+                }
+
+                $this->logger->info('Database connection established.', [...$server, 'duration_ms' => (hrtime(true) - $start) / 1_000_000]);
 
                 return new class ($conn, $this->logger) implements DriverConnection {
                     public function __construct(

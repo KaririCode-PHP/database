@@ -21,9 +21,29 @@ use KaririCode\Database\Contract\DataStoreEvent;
  *
  * Example:
  *
- *     if ($event instanceof QueryExecuted && $event->executionTimeMs > 200.0) {
- *         $logger->warning('Slow query.', ['sql' => $event->sql, 'ms' => $event->executionTimeMs]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\QueryExecuted;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $log = new class implements EventDispatcherInterface {
+ *     public ?QueryExecuted $last = null;
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         $this->last = $event instanceof QueryExecuted ? $event : $this->last;
+ *
+ *         return $event;
  *     }
+ * };
+ * $connection = (new ConnectionFactory(eventDispatcher: $log))
+ *     ->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $connection->executeQuery('SELECT ?', [99]);
+ *
+ * assert($log->last?->sql === 'SELECT ?' && $log->last->params === [99]);
+ * assert($log->last->executionTimeMs >= 0.0);   // compare with your slow-query limit
+ * ```
  *
  * References: ADR-013; SPEC-001 §2.3.
  *

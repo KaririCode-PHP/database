@@ -19,7 +19,21 @@ namespace KaririCode\Database\Enum;
  *
  * Example:
  *
- *     $connection->executeQuery('SELECT * FROM files WHERE id = ?', [$id], [ParameterType::INTEGER->value]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Enum\ParameterType;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ *
+ * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ *
+ * $stored = $connection->executeQuery(
+ *     'SELECT typeof(?), typeof(?)',
+ *     ['42', '42'],
+ *     [ParameterType::INTEGER->value, ParameterType::STRING->value],
+ * )->fetchNumeric();
+ *
+ * assert($stored === ['integer', 'text']);
+ * ```
  *
  * References: SPEC-001 §2.4.
  *

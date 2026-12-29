@@ -18,7 +18,28 @@ use KaririCode\Database\Contract\DataStoreEvent;
  *
  * Example:
  *
- *     $histogram->observe($event->durationMs, ['connection' => $event->connectionName]);
+ * ```php
+ * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Event\ConnectionEstablished;
+ * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use Psr\EventDispatcher\EventDispatcherInterface;
+ *
+ * $log = new class implements EventDispatcherInterface {
+ *     public array $events = [];
+ *
+ *     public function dispatch(object $event): object
+ *     {
+ *         return $this->events[] = $event;
+ *     }
+ * };
+ *
+ * (new ConnectionFactory(eventDispatcher: $log))
+ *     ->createConnection(new ConnectionParams('pdo_sqlite'), name: 'reporting');
+ * [$opened] = $log->events;
+ *
+ * assert($opened instanceof ConnectionEstablished && $opened->connectionName === 'reporting');
+ * assert($opened->driverType === 'pdo_sqlite' && $opened->durationMs >= 0.0);
+ * ```
  *
  * References: ADR-013; SPEC-001 §2.3.
  *

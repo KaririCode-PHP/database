@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Conformance;
 
 use DirectoryIterator;
+use KaririCode\Database\Tests\Support\SourceFiles;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -36,6 +37,25 @@ final class ProjectStructureTest extends TestCase
     public function theTestsHoldOnlyTheSuitesAndWhatTheyShare(): void
     {
         self::assertSame([], array_values(array_diff(self::folders('tests'), self::TESTS)));
+    }
+
+    /** ASVS V15.2.3: composer installs the source and its documents, no test, tool or lock of the development. */
+    #[Test]
+    public function anInstallationHoldsTheSourceAndItsDocuments(): void
+    {
+        $entries = array_map(basename(...), glob(self::ROOT . '/*') ?: []);
+        $shipped = array_diff($entries, self::listed('.gitattributes', '#^/(\S+)\s+export-ignore$#m'), self::listed('.gitignore', '#^/([^/\s]+)/?$#m'));
+        sort($shipped);
+
+        self::assertSame(['CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', 'README.md', 'SECURITY.md', 'composer.json', 'src'], $shipped);
+    }
+
+    /** @return list<string> the entries of the root that the file lists */
+    private static function listed(string $file, string $pattern): array
+    {
+        preg_match_all($pattern, SourceFiles::read(self::ROOT . '/' . $file), $matches);
+
+        return $matches[1];
     }
 
     /**

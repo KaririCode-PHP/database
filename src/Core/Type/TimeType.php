@@ -13,7 +13,9 @@ use KaririCode\Database\Exception\TypeConversionException;
  * is read back on 1970-01-01 in PHP's default time zone.
  *
  * Preconditions: the value is a \DateTimeInterface; its date is ignored
- * and fractions of a second are dropped.
+ * and fractions of a second are dropped when it is written. A TIME of
+ * MySQL that is a duration, negative or above 24 hours, is no time of day
+ * and is refused (6120): read it with the "string" type.
  *
  * Thread-safety: stateless.
  *
@@ -50,13 +52,7 @@ final readonly class TimeType implements TypeConverter
     #[\Override]
     public function convertToPhpValue(mixed $value, Platform $platform): ?\DateTimeImmutable
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        $dt = \DateTimeImmutable::createFromFormat('!' . self::FORMAT, ScalarValue::asString($value, 'time'));
-
-        return $dt ?: new \DateTimeImmutable(ScalarValue::asString($value, 'time'));
+        return $value === null || $value === '' ? null : DateTimeText::time($value, 'time');
     }
 
     /**
