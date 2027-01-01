@@ -65,3 +65,10 @@ returns the one that `executeCacheQuery()` uses for the same arguments.
 `CacheProfile::generateCacheKey()` does not know the connection, so without the
 scope it gives the key of no entry. Delete after the commit: before it, another
 session can store the old rows again.
+
+## Amendment — 2027-01-01: every column of a result
+
+The store held associative rows, which keep the last of two columns with one name, so
+`fetchOne()`, `fetchNumeric()` and the reads by a key gave another value than the query. An
+entry now is `['columns' => names, 'rows' => lists]`. One of another shape, such as those
+that 5.x stored, is a miss, and the query fills it again.

@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
 use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Query\SqlQueryBuilder;
+use KaririCode\Database\Core\Query\TakenQuery;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Core\Middleware\LoggingMiddleware;
-use KaririCode\Database\Core\Query\SqlQueryBuilder;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Core\Type\ScalarValue;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -24,6 +26,7 @@ use PHPUnit\Framework\TestCase;
  * limit.
  */
 #[CoversClass(SqlQueryBuilder::class)]
+#[CoversClass(TakenQuery::class)]
 final class QueryBuilderSqlTest extends TestCase
 {
     private DefaultConnection $connection;
@@ -307,6 +310,14 @@ final class QueryBuilderSqlTest extends TestCase
         $builder->sql();
     }
 
+    /** Ana, 30, and Bruno, 41. */
+    private function createPeople(): void
+    {
+        $this->connection->executeStatement('CREATE TABLE people (id INTEGER, name TEXT, age INTEGER)');
+        $this->connection->insert('people', ['id' => 1, 'name' => 'Ana', 'age' => 30]);
+        $this->connection->insert('people', ['id' => 2, 'name' => 'Bruno', 'age' => 41]);
+    }
+
     private function builder(): SqlQueryBuilder
     {
         $builder = $this->connection->createQueryBuilder();
@@ -345,5 +356,120 @@ final class QueryBuilderSqlTest extends TestCase
     private function rowCount(string $table): int
     {
         return ScalarValue::asInt($this->connection->executeQuery("SELECT COUNT(*) FROM {$table}")->fetchOne(), 'integer');
+    }
+
+    /** Both builders call their first parameter :dcValue1, and a forgotten one was NULL on SQLite. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aQueryBringsItsParametersWithIt(): void
+    {
+        $this->createPeople();
+        $old = $this->builder();
+        $old->select('id')->from('people')->where('age > ' . $old->createNamedParameter(40, ParameterType::INTEGER->value));
+        $named = $this->builder();
+        $named->select('id')->from('people')->where('name = :name AND age < :age')->setParameter('name', 'Ana')->setParameter(':age', 40, ParameterType::INTEGER->value);
+        $outer = $this->builder();
+        $outer->select('p.id')->from('people', 'p')->with('old', $old)->addUnion($named, UnionType::All)
+            ->where('p.id IN (SELECT id FROM old)')->andWhere('p.name <> ' . $outer->createNamedParameter('Zoe'))->orderBy('id');
+
+        self::assertSame(
+            'WITH old AS (SELECT id FROM people WHERE age > :dcInner1) SELECT p.id FROM people p WHERE p.id IN (SELECT id FROM old) AND p.name <> :dcValue1'
+            . ' UNION ALL SELECT id FROM people WHERE name = :dcInner2 AND age < :dcInner3 ORDER BY id ASC',
+            $outer->sql(),
+        );
+        self::assertSame([':dcValue1' => 'Zoe', ':dcInner1' => 40, ':dcInner2' => 'Ana', ':dcInner3' => 40], $outer->parameters());
+        self::assertSame([':dcInner1' => ParameterType::INTEGER->value, ':dcInner3' => ParameterType::INTEGER->value], $outer->parameterTypes());
+        self::assertSame([1, 2], $outer->executeQuery()->fetchFirstColumn());
+    }
+
+    /** A query inside a query inside a query, and one with "?". */
+    #[Test]
+    public function theParametersOfEachLevelAreKept(): void
+    {
+        $this->createPeople();
+        $first = $this->builder();
+        $first->select('id')->from('people')->where('age > ' . $first->createPositionalParameter(20))->andWhere('age < ' . $first->createPositionalParameter(35));
+        $second = $this->builder();
+        $second->select('id')->from('young')->with('young', $first)->where('id <> ' . $second->createNamedParameter(5));
+        $third = $this->builder()->union($second)->addUnion($first);
+
+        self::assertSame([5, 20, 35, 20, 35], array_values($third->parameters()));
+        self::assertSame([1], $third->executeQuery()->fetchFirstColumn());
+        self::assertSame(1, substr_count($third->sql(), ':dcInner1 '), 'each place has a name of its own');
+    }
+
+    /** Before 6.0.0 this was the only way, and it still works. */
+    #[Test]
+    public function aParameterThatTheOuterBuilderHoldsStaysThere(): void
+    {
+        $this->createPeople();
+        $outer = $this->builder();
+        $inner = $this->builder()->select('id')->from('people')->where('age > ' . $outer->createNamedParameter(40));
+        $outer->select('id')->from('old')->with('old', $inner);
+
+        self::assertSame([':dcValue1' => 40], $outer->parameters());
+        self::assertSame([2], $outer->executeQuery()->fetchFirstColumn());
+    }
+
+    /** @return iterable<string, array{string}> SQL that holds ":age" and "?" without a parameter */
+    public static function textsThatHoldNoParameter(): iterable
+    {
+        yield 'a text' => ["'it''s :age ?'"];
+        yield 'a quoted name' => ['(SELECT 1 AS ":age ?")'];
+        yield 'a name in backquotes' => ['(SELECT 1 AS `:age ?`)'];
+        yield 'a comment' => ['1 /* :age ? */'];
+        yield 'a comment of a line' => ["1 -- :age ?\n"];
+    }
+
+    #[DataProvider('textsThatHoldNoParameter')]
+    #[Test]
+    public function aTextThatLooksLikeAParameterKeepsItsPlace(string $text): void
+    {
+        $inner = $this->builder()->select($text)->from('people')->where('age > :age')->setParameter('age', 1);
+
+        self::assertStringStartsWith("SELECT {$text} FROM people WHERE age > :dcInner1", $this->builder()->union($inner)->sql());
+    }
+
+    /** @return iterable<string, array{string, string, string}> the server, the condition, and the same with a new name */
+    public static function conditionsOfOneServer(): iterable
+    {
+        yield 'a cast of PostgreSQL' => ['postgresql', 'born > :age::date', 'born > :dcInner1::date'];
+        yield 'an operator with a question mark' => ['postgresql', 'tags ?? :age', 'tags ?? :dcInner1'];
+        yield 'a text in dollars' => ['postgresql', 'note = $q$ :age $q$ AND a = :age', 'note = $q$ :age $q$ AND a = :dcInner1'];
+        yield 'a backslash before a quote, a text of MySQL' => ['mysql', "note = 'it\\' :age' AND a = :age", "note = 'it\\' :age' AND a = :dcInner1"];
+        yield 'a comment of MySQL' => ['mariadb', "a = 1 # :age\n AND a = :age", "a = 1 # :age\n AND a = :dcInner1"];
+        yield 'a backslash at the end of a text' => ['sqlite', "note = 'C:\\' AND a = :age", "note = 'C:\\' AND a = :dcInner1"];
+    }
+
+    #[DataProvider('conditionsOfOneServer')]
+    #[Test]
+    public function aParameterIsFoundInTheWayOfTheServer(string $vendor, string $condition, string $renamed): void
+    {
+        $inner = $this->builder()->select('id')->from('t')->where($condition)->setParameter('age', 1);
+
+        self::assertSame("SELECT id FROM t WHERE {$renamed}", TakenQuery::of($inner, 0, \in_array($vendor, ['mysql', 'mariadb'], true))->sql);
+    }
+
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueForSomeOfTheQuestionMarksIsRefused(): void
+    {
+        $inner = $this->builder()->select('id')->from('people')->where('age > ? AND id > ?')->setParameter(0, 40);
+
+        $this->expectExceptionObject(QueryException::invalidParameterCount());
+        $this->builder()->with('old', $inner);
+    }
+
+    /** PDO takes either kind in one statement. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function questionMarksBesideTheParametersOfAnotherQueryAreRefused(): void
+    {
+        $inner = $this->builder()->select('id')->from('people')->where('age > :age')->setParameter('age', 40);
+        $outer = $this->builder();
+        $outer->select('id')->from('old')->with('old', $inner)->where('id > ' . $outer->createPositionalParameter(1));
+
+        $this->expectExceptionObject(QueryException::invalidParameterCount());
+        $outer->executeQuery();
     }
 }

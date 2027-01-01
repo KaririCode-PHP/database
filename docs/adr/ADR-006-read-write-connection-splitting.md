@@ -52,3 +52,11 @@ Until the caller has ended each boundary of such a transaction, reads stay on th
 ## Erratum — 2026-12-29: the choice of a replica has no strategy to configure
 
 *Decision* says that the replicas are selected via a configurable round-robin or random strategy, and *Consequences* counts that among the advantages. No published version has it. `ReadWriteConnection` picks one replica at random on the first read and keeps it for as long as the object lives, also after `ensureConnectedToReplica()` (SPEC-001 §4.3). With an object for each request the reads spread over the replicas; a worker that keeps the object reads from one of them.
+
+## Amendment — 2027-01-01: a primary of another class
+
+`ReadWriteConnection` asked its two questions, whether the primary refuses statements and
+which builder lets it see the writes, of a `DefaultConnection` only. Behind a decorator of
+the application, or another `ReadWriteConnection`, a write through the builder was not
+seen, and a replica answered after the server had ended the transaction. The contract
+`PrimaryConnection` holds both questions, and any class can implement it.

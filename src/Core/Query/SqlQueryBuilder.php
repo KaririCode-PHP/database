@@ -105,16 +105,19 @@ final class SqlQueryBuilder implements QueryBuilder
     /** @var array<int|string, int> */
     private array $parameterTypes = [];
 
-    /** @var array<int, array{query: string, type: UnionType}> the queries of a union that union() began */
+    /** @var array<int, array{query: TakenQuery, type: UnionType}> the queries of a union that union() began */
     private array $unions = [];
 
-    /** @var array<int, array{query: string, type: UnionType}> those that addUnion() adds to the SELECT of the builder */
+    /** @var array<int, array{query: TakenQuery, type: UnionType}> those that addUnion() adds to the SELECT of the builder */
     private array $addedUnions = [];
 
-    /** @var array<int, array{name: string, query: string, recursive: bool}> */
+    /** @var array<int, array{name: string, query: TakenQuery, recursive: bool}> */
     private array $ctes = [];
 
     private int $boundCounter = 0;
+
+    /** How many parameters of inner builders got a name of this one. */
+    private int $takenParameters = 0;
 
     public function __construct(
         private readonly Connection $connection,
@@ -355,8 +358,7 @@ final class SqlQueryBuilder implements QueryBuilder
     public function union(string|QueryBuilder $query): static
     {
         $this->type = 'UNION';
-        $sql = $query instanceof QueryBuilder ? $query->sql() : $query;
-        $this->unions = [['query' => $sql, 'type' => UnionType::Distinct]];
+        $this->unions = [['query' => $this->taken($query), 'type' => UnionType::Distinct]];
 
         return $this;
     }
@@ -364,7 +366,7 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function addUnion(string|QueryBuilder $query, UnionType $type = UnionType::Distinct): static
     {
-        $added = ['query' => $query instanceof QueryBuilder ? $query->sql() : $query, 'type' => $type];
+        $added = ['query' => $this->taken($query), 'type' => $type];
 
         if ($this->type === 'UNION') {
             $this->unions[] = $added;
@@ -380,10 +382,30 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function with(string $name, string|QueryBuilder $query, bool $recursive = false): static
     {
-        $sql = $query instanceof QueryBuilder ? $query->sql() : $query;
-        $this->ctes[] = ['name' => $name, 'query' => $sql, 'recursive' => $recursive];
+        $this->ctes[] = ['name' => $name, 'query' => $this->taken($query), 'recursive' => $recursive];
 
         return $this;
+    }
+
+    private function taken(string|QueryBuilder $query): TakenQuery
+    {
+        $version = $this->connection->platform->version;
+        $taken = TakenQuery::of(query: $query, names: $this->takenParameters, backslashEscapes: $version->isMySQL() || $version->isMariaDb());
+        $this->takenParameters += count($taken->parameters);
+
+        return $taken;
+    }
+
+    /** @return list<TakenQuery> the queries of other builders in the statement, in its order */
+    private function takenQueries(): array
+    {
+        $unions = match ($this->type) {
+            'UNION' => $this->unions,
+            'SELECT' => $this->addedUnions,
+            default => [],
+        };
+
+        return [...array_column($this->ctes, 'query'), ...array_column($unions, 'query')];
     }
 
     // ── Named/Positional Parameters ──────────────────────────────────────
@@ -431,13 +453,20 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function parameters(): array
     {
-        return $this->parameters;
+        $taken = array_merge(...array_map(static fn(TakenQuery $query): array => $query->parameters, $this->takenQueries()));
+
+        // PDO takes "?" or names, never both in one statement, and those of the inner builders are names.
+        if ($taken !== [] && array_any(array_keys($this->parameters), static fn(int|string $key): bool => is_int($key))) {
+            throw QueryException::invalidParameterCount();
+        }
+
+        return $this->parameters + $taken;
     }
 
     #[\Override]
     public function parameterTypes(): array
     {
-        return $this->parameterTypes;
+        return $this->parameterTypes + array_merge(...array_map(static fn(TakenQuery $query): array => $query->types, $this->takenQueries()));
     }
 
     // ── Execution ────────────────────────────────────────────────────────
@@ -447,8 +476,8 @@ final class SqlQueryBuilder implements QueryBuilder
     {
         return $this->connection->executeQuery(
             sql: $this->sql(),
-            params: $this->parameters,
-            types: $this->parameterTypes,
+            params: $this->parameters(),
+            types: $this->parameterTypes(),
         );
     }
 
@@ -461,8 +490,8 @@ final class SqlQueryBuilder implements QueryBuilder
 
         return $this->connection->executeStatement(
             sql: $this->sql(),
-            params: $this->parameters,
-            types: $this->parameterTypes,
+            params: $this->parameters(),
+            types: $this->parameterTypes(),
         );
     }
 
@@ -505,7 +534,7 @@ final class SqlQueryBuilder implements QueryBuilder
 
     /**
      * @param string $sql the query before the others, or '' when the first of them begins
-     * @param array<int, array{query: string, type: UnionType}> $others
+     * @param array<int, array{query: TakenQuery, type: UnionType}> $others
      */
     private static function unionOf(string $sql, array $others): string
     {
@@ -514,7 +543,7 @@ final class SqlQueryBuilder implements QueryBuilder
                 $sql .= $other['type'] === UnionType::All ? ' UNION ALL ' : ' UNION ';
             }
 
-            $sql .= $other['query'];
+            $sql .= $other['query']->sql;
         }
 
         return $sql;
@@ -534,7 +563,7 @@ final class SqlQueryBuilder implements QueryBuilder
                 $hasRecursive = true;
             }
 
-            $cteParts[] = "{$cte['name']} AS ({$cte['query']})";
+            $cteParts[] = "{$cte['name']} AS ({$cte['query']->sql})";
         }
 
         $keyword = $hasRecursive ? 'WITH RECURSIVE' : 'WITH';

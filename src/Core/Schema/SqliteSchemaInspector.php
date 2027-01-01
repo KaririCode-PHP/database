@@ -54,6 +54,9 @@ use KaririCode\Database\ValueObject\ResultRow;
  */
 final class SqliteSchemaInspector implements SchemaInspector
 {
+    /** The column number that pragma_index_info() gives to a part that is an expression. */
+    private const int AN_EXPRESSION = -2;
+
     public function __construct(
         private readonly Connection $connection,
     ) {}
@@ -71,8 +74,9 @@ final class SqliteSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableColumns(string $table, ?string $schema = null): array
     {
-        // pragma_*() aceita parametro ligado; PRAGMA table_info({$table}) interpolava o nome.
-        $result = $this->connection->executeQuery(sql: 'SELECT * FROM pragma_table_info(?)', params: [$table]);
+        // pragma_*() takes a bound parameter. Generated columns are hidden (2 or 3); 1 is for a column of a virtual
+        // table that SELECT * leaves out too.
+        $result = $this->connection->executeQuery(sql: 'SELECT * FROM pragma_table_xinfo(?) WHERE hidden <> 1', params: [$table]);
         $columns = [];
 
         foreach ($result->iterateAssociative() as $values) {
@@ -92,23 +96,38 @@ final class SqliteSchemaInspector implements SchemaInspector
     #[\Override]
     public function listTableIndexes(string $table, ?string $schema = null): array
     {
-        $result = $this->connection->executeQuery(sql: 'SELECT * FROM pragma_index_list(?)', params: [$table]);
+        // The pragmas name the columns; what an expression and a condition say is only in the statement.
+        $result = $this->connection->executeQuery(
+            sql: "SELECT list.name, list.\"unique\", list.origin, master.sql FROM pragma_index_list(?) AS list
+                  LEFT JOIN sqlite_master AS master ON master.type = 'index' AND master.name = list.name ORDER BY list.seq",
+            params: [$table],
+        );
         $indexes = [];
 
         foreach ($result->iterateAssociative() as $values) {
             $index = new ResultRow($values);
             $name = $index->string('name');
+            $statement = SqliteIndexStatement::of($index->nullableString('sql') ?? '');
             $columns = [];
+            $expressions = [];
 
-            foreach ($this->connection->executeQuery(sql: 'SELECT name FROM pragma_index_info(?)', params: [$name])->iterateAssociative() as $column) {
-                $columns[] = (new ResultRow($column))->string('name');
+            foreach ($this->connection->executeQuery(sql: 'SELECT name, cid FROM pragma_index_info(?)', params: [$name])->iterateAssociative() as $values) {
+                $part = new ResultRow($values);
+
+                if ($part->int('cid') === self::AN_EXPRESSION) {
+                    $expressions[count($columns)] = $statement->parts[count($columns)] ?? '';
+                }
+
+                $columns[] = $part->string('name');
             }
 
             $indexes[] = new IndexMetadata(
                 name: $name,
                 columns: $columns,
                 unique: $index->int('unique') === 1,
-                primary: $index->string('origin') === 'pk' || str_starts_with($name, 'sqlite_autoindex_'),
+                primary: $index->string('origin') === 'pk',
+                condition: $statement->condition,
+                expressions: $expressions,
             );
         }
 

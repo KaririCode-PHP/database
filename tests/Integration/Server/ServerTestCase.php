@@ -646,6 +646,32 @@ abstract class ServerTestCase extends TestCase
         self::assertSame(1, (int) ScalarValue::asString($this->connection->executeQuery('SELECT COUNT(*) FROM kc_parent')->fetchOne(), 'count'));
     }
 
+    /** @return iterable<string, array{\Closure(DefaultConnection): mixed}> */
+    public static function firstCallsAfterALoss(): iterable
+    {
+        yield 'a statement with parameters' => [static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'after'])];
+        yield 'a statement without them' => [static fn(DefaultConnection $c): int => $c->executeStatement('DELETE FROM kc_parent')];
+        yield 'the begin of a transaction' => [static fn(DefaultConnection $c): null => $c->beginTransaction()];
+    }
+
+    /**
+     * No exception and no text says it, and 6039 would say that trying again is of no use.
+     *
+     * @param \Closure(DefaultConnection): mixed $call
+     */
+    #[DataProvider('firstCallsAfterALoss')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aLostSessionIsToldWhenPdoIsSilent(\Closure $call): void
+    {
+        $this->createTables();
+        $silent = self::connect(self::params(driverOptions: [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_SILENT]));
+        $this->endSession($silent, $this->connection);
+
+        self::assertLost($this->failureOf(static fn(): mixed => $call($silent)));
+        self::assertLost($this->failureOf(static fn(): mixed => $call($silent)));
+    }
+
     protected function failureOf(\Closure $operation): ?\Throwable
     {
         try {

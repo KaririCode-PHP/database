@@ -66,16 +66,26 @@ final class MySqlSchemaInspectorTest extends TestCase
         self::assertSame(['state' => $default], array_column($columns, 'default', 'name'));
     }
 
-    /** MySQL 8 answers NULL for a part that is an expression; MariaDB has no such index. */
-    #[Test]
-    public function anExpressionKeepsItsPlaceInAnIndex(): void
+    /** @return iterable<string, array{PlatformVersion, string, ?string, array<int, string>}> the server, what it is asked, its answer and the expressions */
+    public static function servers(): iterable
     {
-        $part = static fn(?string $column): array => ['INDEX_NAME' => 'orders_email', 'COLUMN_NAME' => $column, 'NON_UNIQUE' => 0];
-        $answer = new CachedResult([$part('tenant'), $part(null), $part('id')]);
-        $connection = new DefaultConnection(new ScriptedSession(result: $answer), new MySqlPlatform(new PlatformVersion('mysql', 8, 4)));
+        yield 'MySQL with expression indexes' => [new PlatformVersion('mysql', 8, 4), 'NON_UNIQUE, EXPRESSION', 'lower(`email`)', [1 => 'lower(`email`)']];
+        yield 'the first MySQL with them' => [new PlatformVersion('mysql', 8, 0, 13), 'NON_UNIQUE, EXPRESSION', 'lower(`email`)', [1 => 'lower(`email`)']];
+        yield 'MySQL before them' => [new PlatformVersion('mysql', 8, 0, 12), 'NULL AS EXPRESSION', null, []];
+        yield 'MariaDB, whose catalog lacks the column' => [new PlatformVersion('mariadb', 11, 4), 'NULL AS EXPRESSION', null, []];
+    }
 
-        [$index] = (new MySqlSchemaInspector($connection))->listTableIndexes('orders', 'shop');
+    /** @param array<int, string> $expressions */
+    #[DataProvider('servers')]
+    #[Test]
+    public function anExpressionKeepsItsPlaceInAnIndex(PlatformVersion $version, string $asked, ?string $expression, array $expressions): void
+    {
+        $part = static fn(?string $column, ?string $expression = null): array => ['INDEX_NAME' => 'orders_email', 'COLUMN_NAME' => $column, 'NON_UNIQUE' => 0, 'EXPRESSION' => $expression];
+        $session = new ScriptedSession(result: new CachedResult([$part('tenant'), $part(null, $expression), $part('id')]));
 
-        self::assertSame([['tenant', '', 'id'], true], [$index->columns, $index->unique]);
+        [$index] = (new MySqlSchemaInspector(new DefaultConnection($session, new MySqlPlatform($version))))->listTableIndexes('orders', 'shop');
+
+        self::assertSame([['tenant', '', 'id'], true, $expressions], [$index->columns, $index->unique, $index->expressions]);
+        self::assertStringContainsString($asked, implode("\n", $session->received));
     }
 }

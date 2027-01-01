@@ -112,3 +112,11 @@ statements that end with their first result by their first word, after any
 comment; another one, such as `SET`, counts as a `CALL`. A `;` between quotes
 starts no second statement, unless there is a backslash between quotes too,
 whose meaning depends on the `sql_mode`.
+
+## Amendment — 2027-01-01: a callback that ends its own transaction
+
+A callback of `transactional()` stores all of its writes or none. After a `commit()` or
+`rollBack()` of its own, each of its statements was stored by itself, and the caller got
+6060 although it was. The statement itself is now refused with 6060, and runs again when
+the callback has begun another transaction. A callback that works in batches calls
+`transactional()` for each of them.

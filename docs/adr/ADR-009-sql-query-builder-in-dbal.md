@@ -72,3 +72,14 @@ Rejected:
 
 - **Parentheses around every predicate.** Simpler, but the SQL of each query with two of them changes, and with it whatever is kept by the text of a statement.
 - **Grouping what the earlier calls gave**, as Doctrine DBAL does, so that the example means `(A OR B) AND C`. Queries that are right today would find other rows; that is for 6.0.0 to decide.
+
+## Amendment — 2027-01-01: the parameters of an inner query
+
+- `with()`, `union()` and `addUnion()` took the SQL of another builder and left its
+  parameters behind. A forgotten one was an error of the servers, but NULL on SQLite, and
+  the result was wrong without an error. `TakenQuery` now brings the values and their types.
+- Both builders call their first parameter `:dcValue1`, and two queries may use one name
+  for two values, so every parameter of the inner one gets a new name (`:dcInner1`). A
+  placeholder without a value in the inner builder keeps its name, for the outer one.
+- A builder with positional parameters cannot take them (6037): PDO reads "?" or names in
+  one statement, not both.

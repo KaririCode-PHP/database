@@ -19,7 +19,7 @@ declare -A ports=([postgres]=15432:5432 [mariadb]=13306:3306) # here:in the cont
 
 # The image of a service, with its digest: the workflow stays the only place that pins it.
 image() {
-    sed -n "s/^ *image: \($1:.*\)$/\1/p" "$root/.github/workflows/ci.yml"
+    sed -n "s/^ *image: \($1:.*\)$/\1/p" "$root/.github/workflows/ci.yml" | sort -u
 }
 
 authority() {

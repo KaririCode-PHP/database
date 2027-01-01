@@ -106,7 +106,7 @@ final class PdoPgSqlDriver implements Driver
                 throw ConnectionException::connectionFailed();
             }
 
-            return new PdoConnection($pdo, $converter);
+            return new PdoConnection($pdo, new PostgreSqlExceptionConverter($pdo));
         } catch (\PDOException $e) {
             throw $converter->convertConnectFailure($e);
         }

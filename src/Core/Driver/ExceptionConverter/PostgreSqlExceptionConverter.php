@@ -22,7 +22,8 @@ use KaririCode\Database\Exception\QueryException;
  * Preconditions: the messages are matched in English, the default of the
  * server (lc_messages) and of libpq (the locale of the process); with
  * translated messages a refused connection and a missing parameter are
- * connectionFailed (6010), and a lost session is executeFailed (6039).
+ * connectionFailed (6010). A lost session is known in every language by the
+ * state that PDO gives of the connection, when the converter has it.
  *
  * Thread-safety: stateless.
  *
@@ -50,6 +51,14 @@ use KaririCode\Database\Exception\QueryException;
  */
 final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
 {
+    /** How PDO writes PQstatus() of a lost session, in every language. */
+    private const string BAD_CONNECTION = 'Bad connection.';
+
+    /** @param ?\PDO $session whose state tells a lost session when the message is translated; null while it connects */
+    public function __construct(
+        private readonly ?\PDO $session = null,
+    ) {}
+
     /** What libpq says of a session that ended without a word of the server: closed, in plain text or over TLS, or cut by the network. */
     private const string LOST_SESSION = '/server closed the connection unexpectedly|SSL connection has been closed unexpectedly|SSL (?:SYSCALL )?error:'
         . '|could not (?:receive data from|send data to) server|lost synchronization with server|no connection to the server|connection not open/';
@@ -67,7 +76,7 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
         return match ($exception instanceof \PDOException ? $exception->getCode() : null) {
             '08006' => ConnectionException::connectionLost($exception),
             '08P01' => str_contains($exception->getMessage(), 'bind message supplies') ? QueryException::invalidParameterCount($exception) : null,
-            default => self::endedTheSession($exception) ? ConnectionException::connectionLost($exception) : null,
+            default => self::endedTheSession($exception) || $this->sessionIsBad() ? ConnectionException::connectionLost($exception) : null,
         };
     }
 
@@ -82,6 +91,16 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
             str_contains($message, 'too many clients') => ConnectionException::tooManyConnections($exception),
             default => null,
         };
+    }
+
+    /** libpq writes its messages in the language of the system, and a call in a silent mode has none. */
+    private function sessionIsBad(): bool
+    {
+        try {
+            return $this->session?->getAttribute(\PDO::ATTR_CONNECTION_STATUS) === self::BAD_CONNECTION;
+        } catch (\PDOException) {
+            return false;
+        }
     }
 
     /** The text of an ERROR may repeat a value, so it is not searched. */

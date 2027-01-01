@@ -18,7 +18,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 
 ## §2 Contract Catalog
 
-### §2.1 Contracts (12 interfaces)
+### §2.1 Contracts (13 interfaces)
 
 **Connection** — the API that applications use:
 - `executeQuery(string $sql, array $params = [], array $types = []): Result`
@@ -36,6 +36,10 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `insert(string $table, array $data, array $types = []): int`
 - `update(string $table, array $data, array $criteria, array $types = []): int`
 - `delete(string $table, array $criteria, array $types = []): int`
+
+**PrimaryConnection** — a `Connection` that `ReadWriteConnection` can follow as its primary; `DefaultConnection` and `ReadWriteConnection` implement it, and a decorator of an application can:
+- `refusesStatements(): bool`, whether a transaction is over and a caller still has to end it
+- `createQueryBuilderFor(Connection $connection): QueryBuilder`, whose statements run on `$connection`
 
 **Result** — the rows of a query:
 - one row: `fetchAssociative(): array|false`, `fetchNumeric(): array|false`, `fetchOne(): mixed`
@@ -84,7 +88,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 
 **The rest:**
 - `TypeConverter`: `convertToDatabaseValue()`, `convertToPhpValue()`, `getSqlDeclaration()` (§2.4)
-- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3). An `IndexMetadata` names the columns in the order of the index, with an empty string for a part that is an expression, such as `lower(email)`, and without the columns that PostgreSQL only stores with it (`INCLUDE`). A `ForeignKeyMetadata` pairs its columns by position; a key of SQLite that names no column has those of the primary key that it refers to
+- `SchemaInspector`: `listTableNames()`, `listTableColumns()`, `listTableIndexes()`, `listTableForeignKeys()`, `tableExists()`, each with an optional `$schema` (§3.3). An `IndexMetadata` names the columns in the order of the index, with an empty string for a part that is an expression, such as `lower(email)`, whose text is in `expressions` under the same place. `condition` is that of a partial index, and `included` the columns that PostgreSQL only stores with it (`INCLUDE`). On SQLite the index of a `UNIQUE` constraint is no primary key, and generated columns are in the list of the columns. A `ForeignKeyMetadata` pairs its columns by position; a key of SQLite that names no column has those of the primary key that it refers to
 - `DataStoreEvent`: the marker of every event (§2.3)
 
 ### §2.2 Types without a contract
@@ -95,7 +99,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `cache: ?CacheInterface`, a PSR-16 store; null means the default store of the `DefaultConnection`
 - `generateCacheKey(string $sql, array $params, array $types, string $scope = ''): string`
 
-**CachedResult** implements `Result` over the rows from the store; `free()` releases them. Like the result of a query it has one cursor, so each `fetch*()` and `iterate*()` goes on from the current row, and it refuses a NULL as a key (6120). The rows are associative: of two columns with the same name only the last is left.
+**CachedResult** implements `Result` over the rows from the store; `free()` releases them. Like the result of a query it has one cursor, so each `fetch*()` and `iterate*()` goes on from the current row, and it refuses a NULL as a key (6120). The store holds the names of the columns once and the rows as lists, so each `fetch*()` gives what the result of the query gives, also for two columns with one name. An entry of another shape, such as that of 5.x, is a miss.
 
 **PlatformVersion** (readonly value object):
 - `vendor: string` (`mysql`, `mariadb`, `postgresql` or `sqlite`), `major: int`, `minor: int`, `patch: int`
@@ -139,8 +143,8 @@ A value without a type is bound as `STRING`, where PDO writes `false` as an empt
 | `bigint` | a number | `string` |
 | `decimal` | a number, and `NaN` and `Infinity` of PostgreSQL | `string` |
 | `float` | a number within the range of a float | `float` |
-| `boolean` | a number, or `t`, `true`, `y`, `yes`, `on` and their opposites | `bool` |
-| `date`, `datetime`, `datetimetz` | an existing day, with or without a time, a fraction and an offset, as the servers write it; another spelling, such as `2026/11/27`, as PHP reads it | `\DateTimeImmutable`; without an offset in the time zone of PHP, but `datetimetz` on MySQL and MariaDB, which keep no offset, is written and read in UTC |
+| `boolean` | a number, or `t`, `true`, `y`, `yes`, `on` and their opposites, read and written | `bool` |
+| `date`, `datetime`, `datetimetz` | an existing day, with or without a time, a fraction and an offset, as the servers write it; any other spelling, such as `2026/11/27`, is refused | `\DateTimeImmutable`; without an offset in the time zone of PHP, but `datetimetz` on MySQL and MariaDB, which keep no offset, is written and read in UTC |
 | `time` | a time of day, up to `24:00:00` | `\DateTimeImmutable` on 1970-01-01; `24:00:00` is the midnight after it |
 | `dateinterval` | an ISO 8601 duration. The type writes a `-` at each negative part, and one in front for an inverted interval, which PostgreSQL does not read as an `INTERVAL` | `\DateInterval` of the parts from years to seconds |
 | `json` | a JSON document | arrays and scalars |
@@ -164,7 +168,7 @@ A failure is an exception in every PDO error mode: `driverOptions` may set anoth
 
 ### §3.1 Exception Conversion
 
-`AbstractExceptionConverter` handles the standard SQLSTATE codes, and the converter of each driver adds the codes of its vendor (ADR-004). A session that the server closed is 6011 on every server; PostgreSQL tells it in the message only, which is matched in English.
+`AbstractExceptionConverter` handles the standard SQLSTATE codes, and the converter of each driver adds the codes of its vendor (ADR-004). A session that the server closed is 6011 on every server; PostgreSQL tells it in the message, which is matched in English, and PDO in the state of the connection, in every language.
 
 ### §3.2 Transport
 
@@ -236,7 +240,7 @@ The level holds for the transactions that the session begins afterwards. Set it 
 
 ### §4.5 The end of a transaction
 
-After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, `ObservedResult` reports a failure that comes with the rows, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules, the questions for each server and the two failures that PDO hides.
+A callback of `transactional()` that committed or rolled back its own transaction has none: its statements are refused (6060) until it begins another one. After any failure the transaction of the caller is intact, or nothing of it is stored: the level is 0, and statements, savepoints, locks, begin and commit are refused (6060) until each open boundary is ended. `ServerTransaction` asks the server whether the transaction is still there, `ObservedResult` reports a failure that comes with the rows, and `TransactionBoundaries` keeps what the caller opened. ADR-005 has the rules, the questions for each server and the two failures that PDO hides.
 
 ## §5 Query Builder
 
@@ -256,7 +260,11 @@ $affected = $conn->createQueryBuilder()
 
 The rows are split into as many statements as `Platform::maxPlaceholders()` needs, and the result is the sum of their rows. Run it in a transaction: without one, the statements before a failed one stay.
 
-### §5.2 Conditions
+### §5.2 Inner queries
+
+`with()`, `union()` and `addUnion()` take the SQL of another builder and its parameters, each under a new name (`:dcInner1`, `:dcInner2`), so that two queries can use one name for two values. What the inner builder looks like afterwards does not matter. A placeholder without a value in the inner builder keeps its name, for a parameter of the outer one. Texts, quoted names, comments and casts are left alone, in the way of the server. Positional parameters of the inner builder get names too; an outer builder that has positional ones refuses those of another builder (6037), because PDO reads one kind in a statement.
+
+### §5.3 Conditions
 
 ```php
 // illustrative — $conn comes from your application or an earlier example
@@ -329,15 +337,15 @@ The events are readonly value objects that implement `DataStoreEvent`. `QueryExe
 
 | Folder of `src/` | Files | Types |
 |---|---:|---|
-| `Contract/` | 12 | §2.1 |
-| `Core/Cache/` | 2 | `CacheProfile`, `CachedResult` |
+| `Contract/` | 13 | §2.1 |
+| `Core/Cache/` | 3 | `CacheProfile`, `CachedResult`, `ColumnarResult` |
 | `Core/Connection/` | 7 | `ConnectionFactory`, `ConnectionRegistry`, `DefaultConnection`, `ObservedResult`, `ReadWriteConnection`, `ServerTransaction`, `TransactionBoundaries` |
-| `Core/Driver/` | 11 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`; `ExceptionConverter/` with the abstract one and one for each driver |
+| `Core/Driver/` | 12 | `PdoMySqlDriver`, `PdoPgSqlDriver`, `PdoSqliteDriver`, `TlsOptions`; `Pdo/` with `PdoConnection`, `PdoStatement`, `PdoResult`, `SilentFailure`; `ExceptionConverter/` with the abstract one and one for each driver |
 | `Core/Middleware/` | 4 | `LoggingMiddleware`, `ProfilingMiddleware`, `RetryMiddleware`, `TenancyMiddleware` |
 | `Core/Platform/` | 4 | `MySqlPlatform`, `PostgreSqlPlatform`, `SqlitePlatform`, `PostgreSqlName` |
-| `Core/Query/` | 4 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression`, `WholePredicate` |
+| `Core/Query/` | 5 | `SqlQueryBuilder`, `ExpressionBuilder`, `CompositeExpression`, `TakenQuery`, `WholePredicate` |
 | `Core/Resilience/` | 1 | `TransientFailureRetryPolicy` |
-| `Core/Schema/` | 3 | an inspector for each database |
+| `Core/Schema/` | 4 | an inspector for each database, `SqliteIndexStatement` |
 | `Core/Type/` | 21 | `TypeRegistry`, its 18 converters, `ScalarValue`, `DateTimeText` |
 | `Enum/` | 7 | §2.4 |
 | `Event/` | 6 | §2.3 |

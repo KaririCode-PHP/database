@@ -2,6 +2,46 @@
 
 ## [Unreleased]
 
+### Added
+
+- `PrimaryConnection`, which a decorator of your own around the primary of a `ReadWriteConnection` can implement:
+  writes through its query builder are then seen, and no replica answers after the server has ended a transaction.
+  Another `ReadWriteConnection` can be the primary too.
+- `IndexMetadata` tells the condition of a partial index (`$condition`), the text of its expressions (`$expressions`)
+  and the columns of `INCLUDE` (`$included`).
+
+### Changed
+
+- **Breaking:** `with()`, `union()` and `addUnion()` take the parameters of another builder along, with their types,
+  under new names (`:dcInner1`). A parameter that you set on the inner builder and again on the outer one is one too
+  many now: remove it from the outer one. On SQLite a forgotten one was read as NULL, without an error. A builder with
+  positional parameters of its own refuses those of another one (6037).
+- **Breaking:** after a callback of `transactional()` has committed or rolled back its own transaction, each of its
+  statements is refused with 6060 until it begins another one. They were stored one by one, also when the caller got
+  6060. A callback that works in batches calls `transactional()` for each of them.
+- **Breaking:** the types `date`, `datetime`, `datetimetz` and `time` read only the spelling that the databases write.
+  PHP read `01/02/2026` as 2 January and moved `Sat, 27 Nov 2026` to the 28th. The README shows how to register a type
+  for a column with a format of its own.
+- **Breaking:** the type `boolean` writes by the words that it reads: `'false'`, `'no'` and `'off'` are false, and a
+  text that it does not know, a list or an object is refused (6120). They were written as true.
+- **Breaking:** an entry of the result cache holds the names of the columns once and the rows as lists. Entries of 5.x
+  count as absent. Code of your own that reads the store has to follow.
+
+### Fixed
+
+- `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` keep a column name that is a whole number, such as
+  `2024`. It became a count from 0.
+- A cached result gives every column of the query, also two with the same name, and the number of its columns when it
+  has no row.
+- On SQLite the schema inspector lists generated columns, and reports the index of a `UNIQUE` constraint as what it
+  is, not as the primary key.
+- A lost session of PostgreSQL is 6011, so that a retry policy says yes, also with translated messages, in the silent
+  modes of PDO and at a `beginTransaction()` after the loss. In the silent modes this holds on MySQL too.
+
+### Tests
+
+- CI runs the server tests with MySQL 8.4 and PHP 8.5, and those of TLS against PostgreSQL and MariaDB.
+
 ## [5.2.0] — 2026-12-29
 
 ### Before you update

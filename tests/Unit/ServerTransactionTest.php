@@ -486,7 +486,7 @@ final class ServerTransactionTest extends TestCase
         }));
 
         self::assertSame(6060, $refused?->getCode());
-        self::assertSame(['BEGIN', 'COMMIT', 'BEGIN', 'NESTED', 'COMMIT', 'INSERT'], $session->received);
+        self::assertSame(['BEGIN', 'COMMIT', 'BEGIN', 'NESTED', 'COMMIT'], $session->received, 'the INSERT would be stored by itself');
     }
 
     #[Test]

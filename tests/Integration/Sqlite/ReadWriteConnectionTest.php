@@ -11,14 +11,17 @@ use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Tests\Support\ArrayCache;
+use KaririCode\Database\Tests\Support\DecoratedPrimary;
 use KaririCode\Database\Tests\Support\ScriptedSession;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\DataProvider;
-use KaririCode\Database\Core\Type\ScalarValue;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -283,5 +286,45 @@ final class ReadWriteConnectionTest extends TestCase
     private static function mySql(ScriptedSession $session): DefaultConnection
     {
         return new DefaultConnection($session, new MySqlPlatform(new PlatformVersion('mysql', 8)));
+    }
+
+    /** @return iterable<string, array{\Closure(DefaultConnection): Connection}> what stands around the primary */
+    public static function primariesOfAnotherClass(): iterable
+    {
+        yield 'a decorator of the application' => [static fn(DefaultConnection $primary): Connection => new DecoratedPrimary($primary)];
+        yield 'another ReadWriteConnection' => [static fn(DefaultConnection $primary): Connection => new ReadWriteConnection($primary, [self::who('inner replica')])];
+    }
+
+    /** @param \Closure(DefaultConnection): Connection $around */
+    #[DataProvider('primariesOfAnotherClass')]
+    #[Test]
+    public function aWriteThroughTheBuilderOfSuchAPrimaryIsSeen(\Closure $around): void
+    {
+        $connection = new ReadWriteConnection($around(self::who('primary')), [self::who('replica')]);
+
+        self::assertSame('replica', $connection->executeQuery('SELECT n FROM who')->fetchOne());
+        $connection->createQueryBuilder()->update('who')->set('n', "'written'")->executeStatement();
+
+        self::assertSame('written', $connection->executeQuery('SELECT n FROM who')->fetchOne());
+    }
+
+    /**
+     * The server ended the transaction, and its callers are not done: a replica would answer outside of it.
+     *
+     * @param \Closure(DefaultConnection): Connection $around
+     */
+    #[DataProvider('primariesOfAnotherClass')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function noReplicaAnswersForSuchAPrimaryAfterItsTransaction(\Closure $around): void
+    {
+        $connection = new ReadWriteConnection($around(self::who('primary')), [self::who('replica')], sticky: false);
+
+        $this->expectExceptionObject(TransactionException::noActiveTransaction());
+        $connection->transactional(static function (Connection $primary) use ($connection): mixed {
+            $primary->commit();
+
+            return $connection->executeQuery('SELECT n FROM who')->fetchOne();
+        });
     }
 }

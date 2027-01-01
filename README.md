@@ -35,6 +35,7 @@ others need a running server.
 - [Query builder](#query-builder)
 - [PSR integration](#psr-integration)
 - [Platform support](#platform-support)
+- [A type of your own](#a-type-of-your-own)
 - [Limits](#limits)
 - [Architecture](#architecture)
 - [Ecosystem](#ecosystem)
@@ -333,7 +334,7 @@ $conn->executeStatement('UPDATE users SET ...');
 $conn->executeQuery('SELECT * FROM users WHERE id = ?', [1]);
 ```
 
-The method decides the route, not the SQL: `executeQuery()` sends an `INSERT … RETURNING` or a `SELECT … FOR UPDATE` to a replica too. Run those in a transaction, or call `ensureConnectedToPrimary()` first. The query builder of this connection always runs on the primary, and its `executeStatement()` is a write like any other. In a worker that keeps the object between requests, `ensureConnectedToReplica()` ends the sticky mode of the last one ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
+The method decides the route, not the SQL: `executeQuery()` sends an `INSERT … RETURNING` or a `SELECT … FOR UPDATE` to a replica too. Run those in a transaction, or call `ensureConnectedToPrimary()` first. The query builder of this connection always runs on the primary, and its `executeStatement()` is a write like any other. A decorator of your own around the primary implements `PrimaryConnection`, so that this also holds for its builder and for a transaction that the server ended. In a worker that keeps the object between requests, `ensureConnectedToReplica()` ends the sticky mode of the last one ([ADR-006](docs/adr/ADR-006-read-write-connection-splitting.md)).
 
 ## Transactions
 
@@ -350,7 +351,7 @@ $conn->beginTransaction();              // BEGIN
 $conn->commit();                        // COMMIT
 ```
 
-`transactional()` does the same around a callback, as in [Usage](#usage): it commits what the callback wrote, or stores nothing of it and throws the first failure. Catch a failure outside the callback, not inside it: on PostgreSQL a failed statement undoes the transaction, and on MySQL a deadlock ends it. A part that may fail goes in a `transactional()` of its own. Leave the end of the transaction to it too. After a `commit()` or `rollBack()` of its own, a callback has no transaction until it begins another one: each statement is stored by itself, and when none is open at the end the caller gets `TransactionException` 6060 ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+`transactional()` does the same around a callback, as in [Usage](#usage): it commits what the callback wrote, or stores nothing of it and throws the first failure. Catch a failure outside the callback, not inside it: on PostgreSQL a failed statement undoes the transaction, and on MySQL a deadlock ends it. A part that may fail goes in a `transactional()` of its own. Leave the end of the transaction to it too. After a `commit()` or `rollBack()` of its own, a callback has no transaction: each statement is `TransactionException` 6060 until it begins another one, and so is the end of the callback when none is open. A callback that works in batches calls `transactional()` for each of them ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 
 An advisory lock keeps two processes from doing the same work at the same time. Its name is a number that you choose:
 
@@ -421,7 +422,7 @@ foreach ($result->iterateAssociative() as $row) {
 
 Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR.
 
-Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.2](docs/spec/SPEC-001-database-abstraction-layer.md#52-conditions)).
+Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.3](docs/spec/SPEC-001-database-abstraction-layer.md#53-conditions)).
 
 To turn the filters of a REST request into conditions, use [`kariricode/query-filter`](https://github.com/KaririCode-PHP/query-filter), which compiles them onto this builder.
 
@@ -457,6 +458,48 @@ tools/ci/tls-servers.sh stop
 
 Without them those tests are skipped.
 
+## A type of your own
+
+A text column may hold dates in the format of another program. Register a type that names the format, and read the column with it:
+
+```php
+use KaririCode\Database\Contract\Platform;
+use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Core\Platform\SqlitePlatform;
+use KaririCode\Database\Core\Type\TypeRegistry;
+use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\ValueObject\PlatformVersion;
+
+$brazilianDate = new class implements TypeConverter {
+    public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
+    {
+        return $value instanceof DateTimeInterface ? $value->format('d/m/Y') : null;
+    }
+
+    public function convertToPhpValue(mixed $value, Platform $platform): ?DateTimeImmutable
+    {
+        $date = is_string($value) ? DateTimeImmutable::createFromFormat('!d/m/Y', $value) : null;
+
+        // A day that does not exist is only a warning to PHP.
+        return $date === false || DateTimeImmutable::getLastErrors() !== false
+            ? throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: 'brazilian_date')
+            : $date;
+    }
+
+    public function getSqlDeclaration(array $column, Platform $platform): string
+    {
+        return 'CHAR(10)';
+    }
+};
+
+$types = new TypeRegistry();
+$types->register('brazilian_date', $brazilianDate);
+
+$day = $types->get('brazilian_date')->convertToPhpValue('01/02/2026', new SqlitePlatform(new PlatformVersion('sqlite', 3)));
+
+assert($day->format('Y-m-d') === '2026-02-01');
+```
+
 ## Limits
 
 **Security**
@@ -483,43 +526,42 @@ Without them those tests are skipped.
 
 **Queries and results**
 
-- Rows hold what the driver returns; the type converters run only when you call them ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
-- An associative row has one value for each column name, so give two columns with the same name an alias each. A cached result holds associative rows only: there `fetchOne()` and `fetchNumeric()` lose the first of the two as well ([SPEC-001 §2.2](docs/spec/SPEC-001-database-abstraction-layer.md#22-types-without-a-contract)).
-- `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` replace a column name that is a whole number, such as `2024`, by a count from 0.
+- Rows hold what the driver returns; the type converters run only when you call them. `date`, `datetime`, `datetimetz` and `time` read the spelling of the databases and refuse any other (6120); for a column with a format of its own, [register a type](#a-type-of-your-own) ([ADR-007](docs/adr/ADR-007-type-registry-extensible.md)).
+- An associative row has one value for each column name, so give two columns with the same name an alias each, or read them with `fetchNumeric()` ([SPEC-001 §2.2](docs/spec/SPEC-001-database-abstraction-layer.md#22-types-without-a-contract)).
 - A value without a type is bound as text, so `false` becomes an empty string. Give `ParameterType::BOOLEAN->value` in the types ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - A float is sent with all its digits, so `0.1 + 0.2` is `0.30000000000000004` and equals no `DECIMAL` of 0.30. Give an amount as text, or round it first ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - Reading one row at a time saves PHP arrays, not the driver's memory: it still keeps the whole result ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
 - `setFirstResult()` has no effect without `setMaxResults()`.
 - An alias in `delete()` of the query builder needs MySQL 8.0.16 or MariaDB 11.6. An older server has none in a `DELETE` of one table and refuses the statement.
-- `with()`, `union()` and `addUnion()` take the SQL of another builder, not its parameters: set them on the outer builder, each under its own name, as `$inner->where('id > ' . $outer->createNamedParameter(7))` does. On SQLite a missing one is read as NULL, without an error.
+- `with()`, `union()` and `addUnion()` take the parameters of another builder along, under new names (`:dcInner1`). A builder that has positional parameters of its own cannot take them (6037): PDO reads one kind in a statement ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)).
 - A bulk insert may be several statements: run it in a transaction, or those before a failed one stay. It quotes the table as one name, so `schema.table` does not work there ([ADR-012](docs/adr/ADR-012-bulk-insert.md)).
 - A write does not clear the result cache: delete the entry after the commit, or accept rows as old as its `ttl` ([ADR-010](docs/adr/ADR-010-result-cache.md)).
 - While a transaction is open, `executeCacheQuery()` stores nothing, because its rows may be undone. It still reads an entry that is there, so use `executeQuery()` for rows that the transaction has changed ([ADR-010](docs/adr/ADR-010-result-cache.md)).
-- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)). It does not say that an index has a condition, such as `WHERE deleted_at IS NULL`, so a unique one looks unique for the whole table. On SQLite it leaves out generated columns, and it gives the index of a `UNIQUE` constraint as the primary key.
+- The schema inspector reads the schema; it does not change it ([ADR-008](docs/adr/ADR-008-schema-inspector-read-only.md)). What an index says of an expression or a condition is the text of the server: the words differ between two servers, and from those you wrote.
 
 **Tested servers**
 
-- CI runs PostgreSQL 16, MariaDB 10.11 and SQLite. It does not run MySQL, or the tests of TLS against real servers ([Platform support](#platform-support)).
+- CI runs PostgreSQL 16, MariaDB 10.11, MySQL 8.4 and SQLite, and the tests of TLS against PostgreSQL and MariaDB. It does not run other versions of the servers ([Platform support](#platform-support)).
 
 ## Architecture
 
 | Layer      | Files | Purpose                                   |
 |------------|------:|-------------------------------------------|
-| Contract   | 12    | The interfaces that applications and extensions use |
-| Driver     | 11    | PDO drivers, TLS options, wrappers and exception converters |
+| Contract   | 13    | The interfaces that applications and extensions use |
+| Driver     | 12    | PDO drivers, TLS options, wrappers and exception converters |
 | Core\Connection | 7     | Transactions, savepoints, advisory locks, events; registry, factory, read/write routing |
-| Cache      | 2     | Result cache profile and cached result    |
-| Query      | 4     | Entity-agnostic SQL query builder         |
+| Cache      | 3     | Result cache profile and cached result    |
+| Query      | 5     | Entity-agnostic SQL query builder         |
 | Core\Middleware | 4     | Decoration: logging, profiling, tenancy, retry |
 | Platform   | 4     | SQL dialect abstraction                   |
 | Type       | 21    | PHP↔DB type conversion registry           |
-| Schema     | 3     | Read-only metadata introspection          |
+| Schema     | 4     | Read-only metadata introspection          |
 | ValueObject| 8     | Immutable configuration and metadata objects |
 | Enum       | 7     | Driver, parameter, column and isolation types |
 | Event      | 6     | PSR-14 connection, query and transaction events |
 | Exception  | 9     | Semantic exception hierarchy with factories |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **100** |                                         |
+| **Total**  | **105** |                                         |
 
 ## Ecosystem
 

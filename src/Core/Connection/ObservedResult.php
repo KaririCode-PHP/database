@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\Database\Core\Connection;
 
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Core\Cache\CachedResult;
+use KaririCode\Database\Core\Cache\ColumnarResult;
 
 /**
  * The result of a statement that ran in a transaction. A server may send its
@@ -33,7 +35,7 @@ use KaririCode\Database\Contract\Result;
  *
  * @internal
  */
-final readonly class ObservedResult implements Result
+final readonly class ObservedResult implements ColumnarResult
 {
     /** @param \Closure(\Throwable): void $onFailure */
     public function __construct(
@@ -87,6 +89,12 @@ final readonly class ObservedResult implements Result
     public function fetchAllAssociativeIndexed(): array
     {
         return $this->observed($this->rows->fetchAllAssociativeIndexed(...));
+    }
+
+    #[\Override]
+    public function fetchColumnar(): array
+    {
+        return $this->observed(fn(): array => CachedResult::whole($this->rows));
     }
 
     #[\Override]

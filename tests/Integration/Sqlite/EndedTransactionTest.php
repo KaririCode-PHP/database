@@ -303,37 +303,62 @@ final class EndedTransactionTest extends TestCase
     {
         yield 'committed' => [static function (DefaultConnection $c): void {
             $c->commit();
-        }, [1, 2, 3, 4]];
+        }, [1, 2, 4]];
         yield 'rolled back' => [static function (DefaultConnection $c): void {
             $c->rollBack();
-        }, [1, 3, 4]];
+        }, [1, 4]];
     }
 
     /**
-     * A callback that works in batches knows that its transaction is over: a statement in between runs by itself.
+     * Each statement in between would be stored by itself, although the caller may get an error.
      *
      * @param \Closure(DefaultConnection): void $end
      * @param list<int> $rows
      */
     #[DataProvider('boundariesEndedByHand')]
+    #[Group('fail-closed')]
     #[Test]
-    public function aCallbackMayUseTheConnectionBetweenItsOwnTransactions(\Closure $end, array $rows): void
+    public function aCallbackThatEndedItsTransactionRunsNoStatementUntilItBeginsAnotherOne(\Closure $end, array $rows): void
     {
         $connection = self::connection();
 
-        $read = $connection->transactional(static function (DefaultConnection $c) use ($end): mixed {
+        $refused = $connection->transactional(static function (DefaultConnection $c) use ($end): array {
             $c->insert('t', ['id' => 2]);
             $end($c);
-            $c->insert('t', ['id' => 3]);
-            $last = $c->executeQuery('SELECT max(id) FROM t')->fetchOne();
+            $refused = [
+                self::failureOf(static fn(): int => $c->insert('t', ['id' => 3]))?->getCode(),
+                self::failureOf(static fn(): mixed => $c->executeQuery('SELECT max(id) FROM t')->fetchOne())?->getCode(),
+                self::failureOf(static fn(): null => $c->createSavepoint('own'))?->getCode(),
+            ];
             $c->beginTransaction();
             $c->insert('t', ['id' => 4]);
 
-            return $last;
+            return $refused;
         });
 
-        self::assertSame([3, $rows], [$read, self::rows($connection)]);
+        self::assertSame([[6060, 6060, 6060], $rows], [$refused, self::rows($connection)]);
         self::assertNoTransaction($connection);
+    }
+
+    /** The transaction of the caller goes on, and a part of it is not stored under the name of the callback. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aNestedCallbackThatEndedItsBoundaryRunsNoStatementInThatOfItsCaller(): void
+    {
+        $connection = self::connection();
+        $connection->beginTransaction();
+
+        $refused = $connection->transactional(static function (DefaultConnection $c): int|string|null {
+            $c->rollBack();
+            $refused = self::failureOf(static fn(): int => $c->insert('t', ['id' => 2]))?->getCode();
+            $c->beginTransaction();
+            $c->insert('t', ['id' => 3]);
+
+            return $refused;
+        });
+        $connection->commit();
+
+        self::assertSame([6060, [1, 3]], [$refused, self::rows($connection)]);
     }
 
     #[DataProvider('boundariesEndedByHand')]

@@ -57,3 +57,12 @@ A lost session is `ConnectionException` 6011, so that a caller knows that it nee
 With translated messages the result stays 6039. `PDO::ATTR_CONNECTION_STATUS` would tell without a message, but a converter sees the exception and a statement has no handle, so it would need a change in each class of the driver.
 
 A session lost during `COMMIT` may have stored the transaction, and the failure does not say: whoever repeats the operation has to check first.
+
+## Amendment — 2027-01-01: a lost session in every language
+
+- The converter searched the English text of libpq, so with translated messages, in the
+  silent modes of PDO, and at a `beginTransaction()` after the loss, the caller got 6039
+  and the retry policy said no. It now also asks `PDO::ATTR_CONNECTION_STATUS`, which PHP
+  writes in English, and a lost session is 6011.
+- In a silent mode `SilentFailure` reads `errorInfo()`: a call that failed because the
+  session is lost is 6011 on every database. Any other one keeps its code (6038, 6039).

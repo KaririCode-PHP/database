@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Connection;
 
-use KaririCode\Database\Core\Cache\CachedResult;
-use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Platform;
+use KaririCode\Database\Contract\PrimaryConnection;
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Core\Cache\CachedResult;
+use KaririCode\Database\Core\Cache\CacheProfile;
+use KaririCode\Database\Core\Query\SqlQueryBuilder;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Event\ConnectionError;
@@ -21,8 +24,6 @@ use KaririCode\Database\Event\TransactionRolledBack;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Exception\TransactionException;
-use KaririCode\Database\Core\Query\SqlQueryBuilder;
-use KaririCode\Database\Core\Type\ScalarValue;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\SimpleCache\CacheInterface;
 
@@ -83,7 +84,7 @@ use Psr\SimpleCache\CacheInterface;
  *
  * @api
  */
-final class DefaultConnection implements Connection
+final class DefaultConnection implements PrimaryConnection
 {
     private const string CACHE_MISS = "\0kariricode.database.cache-miss";
 
@@ -164,20 +165,20 @@ final class DefaultConnection implements Connection
         $cacheKey = $this->resultCacheKey(sql: $sql, params: $params, types: $types, cacheProfile: $cacheProfile);
 
         // PSR-16: the sentinel tells "absent" from a stored empty array.
-        $rows = $this->cachedRows($cache->get($cacheKey, self::CACHE_MISS));
+        $stored = CachedResult::ofEntry($cache->get($cacheKey, self::CACHE_MISS));
 
-        if ($rows !== null) {
-            return new CachedResult($rows);
+        if ($stored !== null) {
+            return $stored;
         }
 
         $inTransaction = $this->boundaries->level > 0 || $this->serverTransaction->isOpenOnTheHandle();
-        $rows = $this->executeQuery(sql: $sql, params: $params, types: $types)->fetchAllAssociative();
+        $whole = CachedResult::whole($this->executeQuery(sql: $sql, params: $params, types: $types));
 
         if (!$inTransaction) {
-            $cache->set(key: $cacheKey, value: $rows, ttl: $cacheProfile->ttl > 0 ? $cacheProfile->ttl : null);
+            $cache->set(key: $cacheKey, value: $whole, ttl: $cacheProfile->ttl > 0 ? $cacheProfile->ttl : null);
         }
 
-        return new CachedResult($rows);
+        return new CachedResult($whole['rows'], $whole['columns']);
     }
 
     /**
@@ -250,7 +251,10 @@ final class DefaultConnection implements Connection
         if ($nextLevel === 1) {
             $this->driverConnection->beginTransaction();
         } else {
-            $this->createSavepoint($this->getSavepointName($nextLevel));
+            $this->askAboutUnreadFailure();
+            $this->boundaries->requireNoneUnfinished();
+            // Not createSavepoint(): a callback that ended its own boundary may begin another one, and nothing else.
+            $this->exec('SAVEPOINT ' . $this->getSavepointName($nextLevel));
             $this->boundaries->requireNoneUnfinished();
         }
 
@@ -267,10 +271,7 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function commit(): void
     {
-        if ($this->boundaries->failureMayBeUnread) {
-            $this->askAboutUnreadFailure();
-        }
-
+        $this->askAboutUnreadFailure();
         $this->refuseCommitOfAnEndedTransaction();
 
         if ($this->boundaries->level === 1) {
@@ -355,7 +356,7 @@ final class DefaultConnection implements Connection
         return $this->boundaries->level;
     }
 
-    /** @internal for ReadWriteConnection: a caller still has to end a transaction that is over, so no statement runs */
+    #[\Override]
     public function refusesStatements(): bool
     {
         return $this->boundaries->refusesStatements();
@@ -482,7 +483,13 @@ final class DefaultConnection implements Connection
     #[\Override]
     public function createQueryBuilder(): QueryBuilder
     {
-        return new SqlQueryBuilder($this);
+        return $this->createQueryBuilderFor($this);
+    }
+
+    #[\Override]
+    public function createQueryBuilderFor(Connection $connection): QueryBuilder
+    {
+        return new SqlQueryBuilder($connection);
     }
 
     // ── Utilities ────────────────────────────────────────────────────────
@@ -619,25 +626,10 @@ final class DefaultConnection implements Connection
         }
     }
 
-    /** @return list<array<string, mixed>>|null an entry tampered with or of another shape counts as absent */
-    private function cachedRows(mixed $cached): ?array
-    {
-        if (!is_array($cached) || !array_is_list($cached) || array_filter($cached, static fn(mixed $row): bool => !is_array($row)) !== []) {
-            return null;
-        }
-
-        // The checks above make every row an array; the analysers do not narrow the
-        // elements of a list through array_filter() (tool limitation, E-077).
-        /** @var list<array<string, mixed>> $cached */
-        return $cached;
-    }
-
     /** @throws TransactionException 6060 when a caller believes in a transaction that is over */
     private function requireTransaction(): void
     {
-        if ($this->boundaries->failureMayBeUnread) {
-            $this->askAboutUnreadFailure();
-        }
+        $this->askAboutUnreadFailure();
 
         if ($this->boundaries->refusesStatements()) {
             throw TransactionException::noActiveTransaction($this->boundaries->cause);
@@ -647,6 +639,10 @@ final class DefaultConnection implements Connection
     /** Nobody has seen a failure that PDO dropped, so the server says whether the transaction is still open before anything follows. */
     private function askAboutUnreadFailure(): void
     {
+        if (!$this->boundaries->failureMayBeUnread) {
+            return;
+        }
+
         try {
             $this->exec(ServerTransaction::QUESTION);
         } catch (\Throwable) {

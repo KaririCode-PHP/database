@@ -94,35 +94,14 @@ final class TypeConversionTest extends TestCase
         yield 'instant with a space' => ['datetimetz', '2026-11-27 10:11:12 -03:00', '2026-11-27 10:11:12.000000 -03:00'];
         yield 'instant before the era' => ['datetimetz', '1800-01-01 00:00:00+00 BC', '-1799-01-01 00:00:00.000000 +00:00'];
         yield 'instant in the local time of a place' => ['datetimetz', '1799-12-31 20:53:32-03:06:28', '1799-12-31 20:53:32.000000 -03:06'];
+        yield 'what PHP writes before our era' => ['date', '-0043-03-15', '-0043-03-15 00:00:00.000000 -03:06'];
         yield 'time' => ['time', '10:11:12', '1970-01-01 10:11:12.000000 -03:00'];
         yield 'time with a fraction' => ['time', '10:11:12.5', '1970-01-01 10:11:12.500000 -03:00'];
         yield 'time with an offset' => ['time', '10:11:12+05:30', '1970-01-01 10:11:12.000000 +05:30'];
         yield 'the last time of a day' => ['time', '24:00:00', '1970-01-02 00:00:00.000000 -03:00'];
     }
 
-    /** @return iterable<string, array{string, string, string}> what a text column of SQLite, or PostgreSQL in another DateStyle, may hold */
-    public static function otherSpellings(): iterable
-    {
-        foreach (['date', 'datetime', 'datetimetz'] as $type) {
-            yield "{$type}: without separators" => [$type, '20261127', '2026-11-27 00:00:00.000000 -03:00'];
-            yield "{$type}: with slashes" => [$type, '2026/11/27', '2026-11-27 00:00:00.000000 -03:00'];
-            yield "{$type}: a month and a day of one digit" => [$type, '2026-1-5', '2026-01-05 00:00:00.000000 -03:00'];
-            yield "{$type}: the month first" => [$type, '11/27/2026', '2026-11-27 00:00:00.000000 -03:00'];
-            yield "{$type}: the seconds since 1970" => [$type, '@1764238272', '2025-11-27 10:11:12.000000 +00:00'];
-            yield "{$type}: a zone by name" => [$type, '2026-11-27 10:11:12 UTC', '2026-11-27 10:11:12.000000 +00:00'];
-            yield "{$type}: a line break after it" => [$type, "2026-11-27\n", '2026-11-27 00:00:00.000000 -03:00'];
-            yield "{$type}: the DateStyle Postgres" => [$type, 'Fri Nov 27 10:11:12 2026 UTC', '2026-11-27 10:11:12.000000 +00:00'];
-            yield "{$type}: the DateStyle German" => [$type, '27.11.2026 10:11:12', '2026-11-27 10:11:12.000000 -03:00'];
-            yield "{$type}: what PHP writes before our era" => [$type, '-0043-03-15', '-0043-03-15 00:00:00.000000 -03:06'];
-        }
-
-        yield 'time: before noon' => ['time', '10:11:12 AM', '1970-01-01 10:11:12.000000 -03:00'];
-        yield 'time: after noon' => ['time', '9:05 pm', '1970-01-01 21:05:00.000000 -03:00'];
-        yield 'time: with its day' => ['time', '2026-11-27 10:11:12', '1970-01-01 10:11:12.000000 -03:00'];
-    }
-
     #[DataProvider('moments')]
-    #[DataProvider('otherSpellings')]
     #[Test]
     public function aMomentIsReadAsItIsWritten(string $type, string $text, string $expected): void
     {
@@ -138,7 +117,7 @@ final class TypeConversionTest extends TestCase
     {
         $platform = new MySqlPlatform(new PlatformVersion('mysql', 8));
 
-        foreach (['2026-11-27 10:11:12' => '.000000', '2026-11-27 10:11:12.5' => '.500000', '2026/11/27 10:11:12' => '.000000'] as $text => $fraction) {
+        foreach (['2026-11-27 10:11:12' => '.000000', '2026-11-27 10:11:12.5' => '.500000'] as $text => $fraction) {
             $read = self::read('datetimetz', $text, $platform);
             self::assertInstanceOf(\DateTimeImmutable::class, $read);
             self::assertSame("2026-11-27 10:11:12{$fraction} +00:00", $read->format(self::FORMAT));
@@ -216,9 +195,20 @@ final class TypeConversionTest extends TestCase
             yield "{$type}: no end" => [$type, 'infinity'];
             yield "{$type}: only a time" => [$type, '10:11:12'];
             yield "{$type}: an offset that does not exist" => [$type, '2026-11-27 10:11:12+99:99'];
+            // PHP reads each of these, some as another day than the one that was meant.
+            yield "{$type}: a day before a month, or after it" => [$type, '01/02/2026'];
+            yield "{$type}: a weekday that is not that of the day" => [$type, 'Sat, 27 Nov 2026'];
+            yield "{$type}: without separators" => [$type, '20261127'];
+            yield "{$type}: with slashes" => [$type, '2026/11/27'];
+            yield "{$type}: a month and a day of one digit" => [$type, '2026-1-5'];
+            yield "{$type}: the seconds since 1970" => [$type, '@1764238272'];
+            yield "{$type}: a zone by name" => [$type, '2026-11-27 10:11:12 UTC'];
+            yield "{$type}: a line break after it" => [$type, "2026-11-27\n"];
+            yield "{$type}: the DateStyle Postgres" => [$type, 'Fri Nov 27 10:11:12 2026 UTC'];
+            yield "{$type}: the DateStyle German" => [$type, '27.11.2026 10:11:12'];
         }
 
-        foreach (['25:61:61', '24:00:01', '24:00:00.5', '-01:02:03', '838:59:59', 'now', '10', '2026-11-27'] as $text) {
+        foreach (['10:11:12 AM', '9:05 pm', '2026-11-27 10:11:12', '25:61:61', '24:00:01', '24:00:00.5', '-01:02:03', '838:59:59', 'now', '10', '2026-11-27'] as $text) {
             yield "time: {$text}" => ['time', $text];
         }
 
@@ -454,5 +444,31 @@ final class TypeConversionTest extends TestCase
     private static function platform(): Platform
     {
         return new PostgreSqlPlatform(new PlatformVersion('postgresql', 16));
+    }
+
+    /** 'false' was written as true. */
+    #[DataProvider('booleans')]
+    #[Test]
+    public function aBooleanIsWrittenByTheWordsThatAreRead(mixed $value, bool $expected): void
+    {
+        self::assertSame((int) $expected, (new TypeRegistry())->get('boolean')->convertToDatabaseValue($value, self::platform()));
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function valuesThatAreNoBoolean(): iterable
+    {
+        yield 'another word' => ['maybe'];
+        yield 'a list' => [[true]];
+        yield 'an object' => [new \stdClass()];
+    }
+
+    #[DataProvider('valuesThatAreNoBoolean')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueThatIsNoBooleanIsNotWritten(mixed $value): void
+    {
+        $this->expectException(TypeConversionException::class);
+
+        (new TypeRegistry())->get('boolean')->convertToDatabaseValue($value, self::platform());
     }
 }

@@ -8,14 +8,15 @@ use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverte
 use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
 use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
+use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -371,5 +372,45 @@ final class ConversionAndRetryTest extends TestCase
             static fn(int $i): int => $policy->delayMilliseconds(ConnectionException::connectionLost(), $attempt),
             range(1, $samples),
         );
+    }
+
+    /** @return iterable<string, array{string, string|int, int}> the state of the connection, the SQLSTATE and the code */
+    public static function translatedFailures(): iterable
+    {
+        yield 'a lost session' => ['Bad connection.', 'HY000', 6011];
+        yield 'a session that the server ended' => ['Bad connection.', '57P01', 6011];
+        yield 'a call that says nothing' => ['Bad connection.', 0, 6011];
+        yield 'another failure' => ['Connection OK; waiting to send.', 'HY000', 6039];
+        yield 'a unique constraint' => ['Connection OK; waiting to send.', '23505', 6032];
+    }
+
+    /** libpq writes its messages in the language of the system, and PDO the state of the connection in English. */
+    #[DataProvider('translatedFailures')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function postgreSqlTellsALostSessionByTheStateOfTheConnection(string $state, string|int $sqlState, int $code): void
+    {
+        $session = new class ($state) extends \PDO {
+            public function __construct(private readonly string $state)
+            {
+                parent::__construct('sqlite::memory:');
+            }
+
+            #[\Override]
+            public function getAttribute(int $attribute): mixed
+            {
+                return $attribute === self::ATTR_CONNECTION_STATUS ? $this->state : parent::getAttribute($attribute);
+            }
+        };
+        $failure = \is_int($sqlState) ? new \PDOException('') : self::pdo($sqlState, 7, 'der Server beendete die Verbindung unerwartet');
+
+        self::assertSame($code, (new PostgreSqlExceptionConverter($session))->convert($failure)->getCode());
+    }
+
+    /** A handle that cannot say it is no reason for another failure than the first. */
+    #[Test]
+    public function aSessionWithoutAStateLeavesTheFailureAsItIs(): void
+    {
+        self::assertSame(6039, (new PostgreSqlExceptionConverter(new \PDO('sqlite::memory:')))->convert(self::pdo('HY000', 7, 'erreur'))->getCode());
     }
 }

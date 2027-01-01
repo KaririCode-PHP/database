@@ -11,10 +11,10 @@ use KaririCode\Database\Contract\TypeConverter;
  * Stores booleans as BOOLEAN on PostgreSQL and TINYINT(1) elsewhere,
  * written as 1 or 0 and read back as bool.
  *
- * Preconditions: any PHP value is accepted and written by truthiness;
- * bind it as ParameterType::BOOLEAN for PostgreSQL. A number is read as
- * true unless it is 0, the words of PostgreSQL ("t", "false", "on") by
- * their meaning, and another text is refused (6120).
+ * Preconditions: a bool, a number, which is true unless it is 0, or one of
+ * the words of PostgreSQL ("t", "false", "on") or ''. Every other value is
+ * refused (6120), when it is written as when it is read. Bind it as
+ * ParameterType::BOOLEAN for PostgreSQL.
  *
  * Thread-safety: stateless.
  *
@@ -35,11 +35,9 @@ final readonly class BooleanType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?int
     {
-        if ($value === null) {
-            return null;
-        }
+        $truth = $this->convertToPhpValue($value, $platform); // the words that it reads
 
-        return $value ? 1 : 0;
+        return $truth === null ? null : (int) $truth;
     }
 
     #[\Override]
