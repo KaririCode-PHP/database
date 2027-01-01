@@ -29,6 +29,8 @@
 
 ### Fixed
 
+- Bulk inserts preserve boolean values. The query builder rejects negative limits before execution.
+
 - `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` keep a column name that is a whole number, such as
   `2024`. It became a count from 0.
 - A cached result gives every column of the query, also two with the same name, and the number of its columns when it

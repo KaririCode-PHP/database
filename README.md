@@ -420,6 +420,8 @@ foreach ($result->iterateAssociative() as $row) {
 }
 ```
 
+Bulk inserts bind booleans explicitly. Use a nonnegative number with `setMaxResults()` or pass `null` to remove the limit.
+
 Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR.
 
 Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.3](docs/spec/SPEC-001-database-abstraction-layer.md#53-conditions)).

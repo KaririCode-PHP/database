@@ -7,6 +7,7 @@ namespace KaririCode\Database\Core\Query;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Exception\QueryException;
 
@@ -325,6 +326,9 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function setMaxResults(?int $limit): static
     {
+        if ($limit !== null && $limit < 0) {
+            throw QueryException::invalidBuilderState();
+        }
         $this->maxResults = $limit;
 
         return $this;
@@ -714,7 +718,8 @@ final class SqlQueryBuilder implements QueryBuilder
                 $chunk,
             ));
 
-            $totalAffected += $this->connection->executeStatement($sql, $params);
+            $types = array_map(static fn(mixed $value): int => ParameterType::BOOLEAN->value, array_filter($params, is_bool(...)));
+            $totalAffected += $this->connection->executeStatement($sql, $params, $types);
         }
 
         return $totalAffected;
