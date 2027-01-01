@@ -128,10 +128,11 @@ jobs:
           tools: composer:2.11.4
       - run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --no-plugins
       - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
+        # Outside the checkout: the structure test knows every file of the root.
         run: |
-          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
-          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
-          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo "$RUNNER_TEMP/kcode.phar" "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          echo "${KCODE_SHA256}  $RUNNER_TEMP/kcode.phar" | sha256sum -c -
+          sudo install -m 0755 "$RUNNER_TEMP/kcode.phar" /usr/local/bin/kcode
       - name: Install the tools of devkit.lock
         run: kcode init
       - name: Start PostgreSQL and MariaDB with a certificate (ADR-018)
