@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Server;
 
+use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
-use KaririCode\Database\Core\Type\TypeRegistry;
-use KaririCode\Database\Contract\SchemaInspector;
-use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Enum\TransactionIsolationLevel;
-use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoPgSqlDriver;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Core\Type\TypeRegistry;
+use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Enum\TransactionIsolationLevel;
+use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -71,7 +71,14 @@ final class PostgreSqlServerTest extends ServerTestCase
         $this->connection->executeStatement('CREATE INDEX kc_expression ON kc_types (lower(email))');
         $this->connection->executeStatement('CREATE UNIQUE INDEX kc_mixed ON kc_types (tenant, lower(email), id) INCLUDE (email)');
 
-        self::assertSame(['kc_covering' => ['tenant'], 'kc_expression' => [''], 'kc_mixed' => ['tenant', '', 'id']], $this->indexColumns('kc_types'));
+        $this->connection->executeStatement("CREATE UNIQUE INDEX kc_live ON kc_types (email) WHERE tenant > 0 AND email <> 'x'");
+
+        self::assertSame(['kc_covering' => ['tenant'], 'kc_expression' => [''], 'kc_live' => ['email'], 'kc_mixed' => ['tenant', '', 'id']], $this->indexColumns('kc_types'));
+
+        $indexes = array_column((new PostgreSqlSchemaInspector($this->connection))->listTableIndexes('kc_types'), null, 'name');
+        self::assertSame([['email', 'id'], [], ['email']], [$indexes['kc_covering']->included, $indexes['kc_expression']->included, $indexes['kc_mixed']->included]);
+        self::assertSame([[], [0 => 'lower(email)'], [1 => 'lower(email)']], [$indexes['kc_covering']->expressions, $indexes['kc_expression']->expressions, $indexes['kc_mixed']->expressions]);
+        self::assertSame([null, "((tenant > 0) AND (email <> 'x'::text))"], [$indexes['kc_mixed']->condition, $indexes['kc_live']->condition]);
     }
 
     #[Test]

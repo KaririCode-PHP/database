@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Connection;
 
-use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
+use KaririCode\Database\Contract\PrimaryConnection;
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
-use KaririCode\Database\Core\Query\SqlQueryBuilder;
+use KaririCode\Database\Core\Cache\CacheProfile;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 
 /**
@@ -60,7 +60,7 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  *
  * @api
  */
-final class ReadWriteConnection implements Connection
+final class ReadWriteConnection implements PrimaryConnection
 {
     public readonly Platform $platform;
 
@@ -212,19 +212,27 @@ final class ReadWriteConnection implements Connection
     }
 
     /**
-     * A primary that is no DefaultConnection keeps the builder that it makes,
-     * and a write through that one is not seen here: call
+     * The builder of a primary that is no PrimaryConnection runs its
+     * statements itself, so a write through it is not seen here: call
      * ensureConnectedToPrimary() after it.
      */
     #[\Override]
     public function createQueryBuilder(): QueryBuilder
     {
-        if (!$this->write instanceof DefaultConnection) {
-            return $this->write->createQueryBuilder();
-        }
-
         // Its statements pass through this connection, which sees the write; the primary is its only replica.
-        return new SqlQueryBuilder(new self(write: $this, reads: [$this->write], sticky: false));
+        return $this->createQueryBuilderFor(new self(write: $this, reads: [$this->write], sticky: false));
+    }
+
+    #[\Override]
+    public function createQueryBuilderFor(Connection $connection): QueryBuilder
+    {
+        return $this->write instanceof PrimaryConnection ? $this->write->createQueryBuilderFor($connection) : $this->write->createQueryBuilder();
+    }
+
+    #[\Override]
+    public function refusesStatements(): bool
+    {
+        return $this->write instanceof PrimaryConnection && $this->write->refusesStatements();
     }
 
     #[\Override]
@@ -316,7 +324,7 @@ final class ReadWriteConnection implements Connection
     /** Active, or ended by the server before its callers are done: the primary refuses the read then, and no replica answers it. */
     private function primaryHasTransaction(): bool
     {
-        return $this->write->isTransactionActive() || $this->write instanceof DefaultConnection && $this->write->refusesStatements();
+        return $this->write->isTransactionActive() || $this->refusesStatements();
     }
 
     private function getReadConnection(): Connection

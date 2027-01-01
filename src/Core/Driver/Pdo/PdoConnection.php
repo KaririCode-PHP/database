@@ -64,7 +64,7 @@ final class PdoConnection implements DriverConnection
         }
 
         if ($stmt === false) {
-            throw QueryException::prepareFailed();
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::prepareFailed(), converter: $this->converter);
         }
 
         return new PdoStatement($stmt, $this->converter);
@@ -80,7 +80,7 @@ final class PdoConnection implements DriverConnection
         }
 
         if ($result === false) {
-            throw QueryException::executeFailed();
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
         }
 
         return $result;
@@ -130,7 +130,7 @@ final class PdoConnection implements DriverConnection
         }
 
         if (!$done) {
-            throw QueryException::executeFailed();
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
         }
     }
 

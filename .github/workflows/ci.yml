@@ -92,3 +92,51 @@ jobs:
       - name: The configuration the KaririCode Specification asks for (§29.1)
         if: ${{ !cancelled() && steps.install_devkit.outcome == 'success' && steps.init_devkit.outcome == 'success' }}
         run: kcode --no-docker spec:check
+
+  # What MariaDB 10.11 and PHP 8.4 do not show: MySQL takes other names and ends an idle session in another way.
+  servers:
+    name: MySQL 8.4, PHP 8.5 and TLS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_USER: kc
+          MYSQL_PASSWORD: kc
+          MYSQL_DATABASE: kc_test
+          MYSQL_RANDOM_ROOT_PASSWORD: '1'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping --host=127.0.0.1 --user=kc --password=kc"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Disposable test-service credentials only; never use these in production.
+      KARIRICODE_DATABASE_MYSQL_URL: mysql://kc:kc@127.0.0.1:3306/kc_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '8.5'
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: none
+          tools: composer:2.11.4
+      - run: composer install --no-interaction --no-progress --prefer-dist --no-scripts --no-plugins
+      - name: Install kcode ${{ env.KCODE_VERSION }}, checksum verified
+        run: |
+          curl --retry 3 --retry-all-errors --retry-max-time 60 --connect-timeout 10 --max-time 30 -fsSLo kcode.phar "https://github.com/KaririCode-PHP/devkit/releases/download/v${KCODE_VERSION}/kcode.phar"
+          echo "${KCODE_SHA256}  kcode.phar" | sha256sum -c -
+          sudo install -m 0755 kcode.phar /usr/local/bin/kcode
+      - name: Install the tools of devkit.lock
+        run: kcode init
+      - name: Start PostgreSQL and MariaDB with a certificate (ADR-018)
+        run: tools/ci/tls-servers.sh start
+      - run: composer test
+      - name: Stop them
+        if: ${{ always() }}
+        run: tools/ci/tls-servers.sh stop

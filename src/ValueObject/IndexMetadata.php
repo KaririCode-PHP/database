@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace KaririCode\Database\ValueObject;
 
 /**
- * One index as a schema inspector read it: name, columns in index order,
- * and whether it is unique or the primary key.
+ * One index as a schema inspector read it: its name, its columns in the
+ * order of the index, whether it is unique or the primary key, and for which
+ * rows.
  *
- * Preconditions: a primary key is also unique. SQLite reports the index
- * behind a PRIMARY KEY or UNIQUE constraint (sqlite_autoindex_*) as
- * primary. A part of an index that is an expression, such as lower(email),
- * has no column name: columns holds an empty string in its place. The
- * columns that PostgreSQL only stores with an index (INCLUDE) are left out.
+ * Preconditions: a primary key is also unique. A part that is an
+ * expression, such as lower(email), has no column name: columns holds an
+ * empty string in its place, and expressions the text under the same key. An
+ * index with a condition is unique for the rows that meet it only.
  *
  * Thread-safety: immutable.
  *
@@ -43,11 +43,19 @@ namespace KaririCode\Database\ValueObject;
  */
 final readonly class IndexMetadata
 {
-    /** @param array<int, string> $columns */
+    /**
+     * @param array<int, string> $columns in the order of the index; '' for a part that is an expression
+     * @param ?string $condition of a partial index, without WHERE: the index holds, and is unique for, the rows that meet it
+     * @param array<int, string> $expressions place in $columns => the expression, as the server writes it
+     * @param array<int, string> $included the columns of INCLUDE, which the index holds and does not order by (PostgreSQL)
+     */
     public function __construct(
         public string $name,
         public array $columns,
         public bool $unique = false,
         public bool $primary = false,
+        public ?string $condition = null,
+        public array $expressions = [],
+        public array $included = [],
     ) {}
 }

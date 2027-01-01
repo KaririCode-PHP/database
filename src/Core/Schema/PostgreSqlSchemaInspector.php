@@ -112,14 +112,17 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
             // indkey holds the parts in the order of the index: 0 for an expression, which has no
             // row in pg_attribute, and after the first indnkeyatts the columns of INCLUDE.
             'SELECT i.relname AS index_name, a.attname AS column_name,
-                    ix.indisunique AS is_unique, ix.indisprimary AS is_primary
+                    ix.indisunique AS is_unique, ix.indisprimary AS is_primary,
+                    part.place > ix.indnkeyatts AS is_included,
+                    pg_get_expr(ix.indpred, ix.indrelid) AS condition,
+                    CASE WHEN part.attnum = 0 THEN pg_get_indexdef(ix.indexrelid, part.place::int, true) END AS expression
              FROM pg_index ix
              JOIN pg_class t ON t.oid = ix.indrelid
              JOIN pg_class i ON i.oid = ix.indexrelid
              JOIN pg_namespace n ON n.oid = t.relnamespace
              CROSS JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS part (attnum, place)
              LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = part.attnum
-             WHERE n.nspname = ? AND t.relname = ? AND part.place <= ix.indnkeyatts
+             WHERE n.nspname = ? AND t.relname = ?
              ORDER BY i.relname, part.place',
             [$schemaName, $table],
         );
@@ -128,16 +131,23 @@ final class PostgreSqlSchemaInspector implements SchemaInspector
         foreach ($result->iterateAssociative() as $values) {
             $row = new ResultRow($values);
             $name = $row->string('index_name');
-            $grouped[$name] ??= ['name' => $name, 'columns' => [], 'unique' => $row->bool('is_unique'), 'primary' => $row->bool('is_primary')];
+            $grouped[$name] ??= ['name' => $name, 'columns' => [], 'unique' => $row->bool('is_unique'), 'primary' => $row->bool('is_primary'), 'condition' => $row->nullableString('condition'), 'expressions' => [], 'included' => []];
+
+            if ($row->bool('is_included')) {
+                $grouped[$name]['included'][] = $row->string('column_name');
+
+                continue;
+            }
+
+            $expression = $row->nullableString('expression');
+            if ($expression !== null) {
+                $grouped[$name]['expressions'][count($grouped[$name]['columns'])] = $expression;
+            }
+
             $grouped[$name]['columns'][] = $row->string('column_name');
         }
 
-        $indexes = [];
-        foreach ($grouped as $data) {
-            $indexes[] = new IndexMetadata(name: $data['name'], columns: $data['columns'], unique: $data['unique'], primary: $data['primary']);
-        }
-
-        return $indexes;
+        return array_map(static fn(array $index): IndexMetadata => new IndexMetadata(...$index), array_values($grouped));
     }
 
     #[\Override]

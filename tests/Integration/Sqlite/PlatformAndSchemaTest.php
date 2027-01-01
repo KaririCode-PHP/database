@@ -304,7 +304,7 @@ final class PlatformAndSchemaTest extends TestCase
 
         $parentIndexes = $inspector->listTableIndexes('parent');
         self::assertCount(1, $parentIndexes);
-        self::assertTrue($parentIndexes[0]->primary, 'the inspector reports sqlite_autoindex_* as primary');
+        self::assertSame([false, true], [$parentIndexes[0]->primary, $parentIndexes[0]->unique], 'the index of a UNIQUE constraint is no primary key');
 
         $keys = $inspector->listTableForeignKeys('child');
         self::assertCount(2, $keys);
@@ -424,5 +424,36 @@ final class PlatformAndSchemaTest extends TestCase
         self::assertCount(1, $matches);
 
         return $matches[0];
+    }
+
+    /** Without them a partial index looks unique for the whole table, and an expression is an empty string. */
+    #[Test]
+    public function anIndexTellsItsConditionItsExpressionsAndWhatMadeIt(): void
+    {
+        $connection = Sqlite::connection();
+        $connection->executeStatement('CREATE TABLE users (email TEXT, "a,b" TEXT, state TEXT, deleted_at TEXT, tenant INTEGER UNIQUE, PRIMARY KEY (email, tenant))');
+        $connection->executeStatement(<<<'SQL'
+            CREATE UNIQUE INDEX "live (users)" ON users ( lower(email || ',)') DESC, "a,b" ASC /* , */, substr(state, 1, 2) COLLATE NOCASE )
+            -- the rows in use
+            WHERE deleted_at IS NULL AND state <> ' WHERE '
+            SQL);
+
+        $indexes = self::byName((new SqliteSchemaInspector($connection))->listTableIndexes('users'));
+
+        $live = $indexes['live (users)'];
+        self::assertSame(['', 'a,b', ''], $live->columns);
+        self::assertSame([0 => "lower(email || ',)')", 2 => 'substr(state, 1, 2) COLLATE NOCASE'], $live->expressions);
+        self::assertSame(["deleted_at IS NULL AND state <> ' WHERE '", true, false], [$live->condition, $live->unique, $live->primary]);
+        self::assertSame([['tenant'], true, false, null, []], [$indexes['sqlite_autoindex_users_1']->columns, $indexes['sqlite_autoindex_users_1']->unique, $indexes['sqlite_autoindex_users_1']->primary, $indexes['sqlite_autoindex_users_1']->condition, $indexes['sqlite_autoindex_users_1']->expressions]);
+        self::assertSame([['email', 'tenant'], true], [$indexes['sqlite_autoindex_users_2']->columns, $indexes['sqlite_autoindex_users_2']->primary]);
+    }
+
+    #[Test]
+    public function aGeneratedColumnIsAColumn(): void
+    {
+        $connection = Sqlite::connection();
+        $connection->executeStatement('CREATE TABLE lines (price INTEGER, n INTEGER, total INTEGER GENERATED ALWAYS AS (price * n) STORED, twice INTEGER AS (n * 2))');
+
+        self::assertSame(['price', 'n', 'total', 'twice'], array_column((new SqliteSchemaInspector($connection))->listTableColumns('lines'), 'name'));
     }
 }

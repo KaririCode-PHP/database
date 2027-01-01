@@ -92,7 +92,7 @@ final class PdoStatement implements Statement
         }
 
         if (!$executed) {
-            throw QueryException::executeFailed();
+            SilentFailure::report(info: $this->stmt->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
         }
 
         return new PdoResult($this->stmt, $this->converter);

@@ -34,3 +34,11 @@ Return values are readonly value objects (`ColumnMetadata`, `IndexMetadata`, `Fo
 
 **Negative:**
 - ORM must implement its own DDL generation (but it already does for migration support)
+
+## Amendment — 2027-01-01: an index as a whole
+
+`IndexMetadata` has the condition of a partial index, the text of each expression and the
+columns of `INCLUDE`. A unique index with a condition looked unique for the whole table.
+SQLite has a pragma for neither, so `SqliteIndexStatement` reads the statement that it
+keeps. There, a generated column is a column, and only `origin` names the primary key: the
+index of a `UNIQUE` constraint was reported as one.

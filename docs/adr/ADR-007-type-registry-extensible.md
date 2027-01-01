@@ -49,3 +49,12 @@ Rejected: NULL for a zero date, because a caller could not tell it from a missin
 A float becomes the shortest text that gives the same float back, as `json_encode()` writes it by default: when it is bound as text, in the types that return text, in a document of `json`, as an array key and in the key of a cached result. A cast of PHP keeps the digits of the setting `precision`, 14 by default, so an amount of 15 digits lost the last one. `json_encode()` follows `serialize_precision`, so `json` sets it to -1 while it encodes, when it has another value. PostgreSQL, MySQL, MariaDB and SQLite take this text in numeric and double columns, with the exponent of a very large or small number too.
 
 Rejected: 17 digits for each float, because 19.9 would become 19.899999999999999; a fixed number of decimals, because small numbers would become zero; and the settings of PHP, because two processes would store two values.
+
+## Amendment — 2027-01-01: one spelling for a date, the same words for a boolean
+
+- `date`, `datetime`, `datetimetz` and `time` read what the databases write and refuse any
+  other text (6120). PHP's parser read the rest: it takes `01/02/2026` for 2 January, also
+  where the day comes first, and moves `Sat, 27 Nov 2026`, a Friday, to the 28th. An
+  application registers a type for a column with a format of its own (README).
+- `boolean` writes by the words that it reads. Every text but `''` and `'0'` was true,
+  `'false'` too; a word that it does not know is refused in both directions.

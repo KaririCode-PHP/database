@@ -107,7 +107,7 @@ final class MySqlSchemaInspector implements SchemaInspector
     {
         $database = $schema ?? $this->getCurrentDatabase();
         $result = $this->connection->executeQuery(
-            'SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE
+            'SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE, ' . ($this->hasExpressionIndexes() ? 'EXPRESSION' : 'NULL AS EXPRESSION') . '
              FROM INFORMATION_SCHEMA.STATISTICS
              WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
              ORDER BY INDEX_NAME, SEQ_IN_INDEX',
@@ -119,16 +119,17 @@ final class MySqlSchemaInspector implements SchemaInspector
             $row = new ResultRow($values);
             $name = $row->string('INDEX_NAME');
             // NON_UNIQUE arrives as an int with native prepares: comparing with '0' was always false.
-            $grouped[$name] ??= ['name' => $name, 'columns' => [], 'unique' => $row->int('NON_UNIQUE') === 0, 'primary' => $name === 'PRIMARY'];
+            $grouped[$name] ??= ['name' => $name, 'columns' => [], 'unique' => $row->int('NON_UNIQUE') === 0, 'primary' => $name === 'PRIMARY', 'expressions' => []];
+
+            $expression = $row->nullableString('EXPRESSION');
+            if ($expression !== null) {
+                $grouped[$name]['expressions'][count($grouped[$name]['columns'])] = $expression;
+            }
+
             $grouped[$name]['columns'][] = $row->string('COLUMN_NAME');
         }
 
-        $indexes = [];
-        foreach ($grouped as $data) {
-            $indexes[] = new IndexMetadata(name: $data['name'], columns: $data['columns'], unique: $data['unique'], primary: $data['primary']);
-        }
-
-        return $indexes;
+        return array_map(static fn(array $index): IndexMetadata => new IndexMetadata(...$index), array_values($grouped));
     }
 
     #[\Override]
@@ -215,6 +216,14 @@ final class MySqlSchemaInspector implements SchemaInspector
         }
 
         return preg_match("/\\A'((?:[^'\\\\]++|''|\\\\.)*+)'\\z/", $default, $literal) === 1 ? strtr($literal[1], self::LITERAL_ESCAPES) : $default;
+    }
+
+    /** MySQL has them, and their column in the catalog, from 8.0.13 on; MariaDB has neither. */
+    private function hasExpressionIndexes(): bool
+    {
+        $version = $this->connection->platform->version;
+
+        return $version->isMySQL() && ($version->gte(8, 1) || $version->gte(8) && $version->patch >= 13);
     }
 
     /** Every supported MariaDB version (10.4+) quotes the defaults; MySQL never does. */
