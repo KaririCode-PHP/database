@@ -483,7 +483,7 @@ final class DefaultConnection implements PrimaryConnection
     #[\Override]
     public function createQueryBuilder(): QueryBuilder
     {
-        return $this->createQueryBuilderFor($this);
+        return new SqlQueryBuilder($this);
     }
 
     #[\Override]
@@ -629,7 +629,10 @@ final class DefaultConnection implements PrimaryConnection
     /** @throws NoActiveTransactionException when a caller believes in a transaction that is over */
     private function requireTransaction(): void
     {
-        $this->askAboutUnreadFailure();
+        // Every statement passes here, and almost none has something to ask: no call for the others.
+        if ($this->boundaries->failureMayBeUnread) {
+            $this->askAboutUnreadFailure();
+        }
 
         if ($this->boundaries->refusesStatements()) {
             throw NoActiveTransactionException::onConnection($this->boundaries->cause);

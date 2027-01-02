@@ -71,7 +71,7 @@ final class TransactionBoundaries
      */
     public function refusesStatements(): bool
     {
-        return $this->level === 0 && $this->unfinished > 0 || $this->depth() < $this->ofCallback;
+        return $this->unfinished > 0 || $this->level < $this->ofCallback;
     }
 
     /** @throws NoActiveTransactionException when the transaction is over and its callers are not done */

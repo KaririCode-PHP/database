@@ -327,7 +327,12 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function setMaxResults(?int $limit): static
     {
-        $this->maxResults = $limit === null ? null : self::rows($limit);
+        // SQLite reads a negative number as no limit, and below as no offset.
+        if ($limit !== null && $limit < 0) {
+            throw InvalidBuilderStateException::negativeRowCount();
+        }
+
+        $this->maxResults = $limit;
 
         return $this;
     }
@@ -335,15 +340,13 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function setFirstResult(int $offset): static
     {
-        $this->firstResult = self::rows($offset);
+        if ($offset < 0) {
+            throw InvalidBuilderStateException::negativeRowCount();
+        }
+
+        $this->firstResult = $offset;
 
         return $this;
-    }
-
-    /** SQLite reads a negative number as no limit, or as no offset. */
-    private static function rows(int $count): int
-    {
-        return $count < 0 ? throw InvalidBuilderStateException::negativeRowCount() : $count;
     }
 
     // ── Parameters ───────────────────────────────────────────────────────
