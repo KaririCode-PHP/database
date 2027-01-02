@@ -56,7 +56,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `innerJoin()`, `leftJoin()`, `rightJoin()`, each `(string $fromAlias, string $table, string $alias, string $condition)`
 - `groupBy(string ...$columns)`, `addGroupBy(string ...$columns)`, `having(string $predicate)`, `andHaving(string $predicate)`
 - `orderBy(string $column, string $direction = 'ASC')`, `addOrderBy(string $column, string $direction = 'ASC')`
-- `setMaxResults(?int $limit)`, `setFirstResult(int $offset)`
+- `setMaxResults(?int $limit)`, `setFirstResult(int $offset)`; a negative number is refused (6040), and `null` removes the limit
 - `union(string|self $query)`, `addUnion(string|self $query, UnionType $type = UnionType::Distinct)`; without `union()`, the second adds to the `SELECT` of the builder, or begins the union when there is none
 - `with(string $name, string|self $query, bool $recursive = false)`
 - `setParameter(int|string $key, mixed $value, ?int $type = null)`

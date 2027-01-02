@@ -420,8 +420,6 @@ foreach ($result->iterateAssociative() as $row) {
 }
 ```
 
-Bulk inserts bind booleans explicitly. Use a nonnegative number with `setMaxResults()` or pass `null` to remove the limit.
-
 Names, conditions, sort directions and the second argument of `set()` are SQL: write them in code, and pass a value through `setParameter()`, `createNamedParameter()`, `values()` or `bulkValues()`. `ExpressionBuilder` writes comparisons and groups them with AND and OR.
 
 Each condition applies as a whole: in `where('tenant = ?')->andWhere('a = 1 OR b = 1')` the tenant limits both. The calls are written in their order, and SQL reads `AND` before `OR`, so `where('a')->orWhere('b')->andWhere('c')` means `a OR (b AND c)`. For the other meaning put both in one condition: `where('a OR b')->andWhere('c')` ([SPEC-001 §5.3](docs/spec/SPEC-001-database-abstraction-layer.md#53-conditions)).
@@ -533,7 +531,7 @@ assert($day->format('Y-m-d') === '2026-02-01');
 - A value without a type is bound as text, so `false` becomes an empty string. Give `ParameterType::BOOLEAN->value` in the types ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - A float is sent with all its digits, so `0.1 + 0.2` is `0.30000000000000004` and equals no `DECIMAL` of 0.30. Give an amount as text, or round it first ([SPEC-001 §2.4](docs/spec/SPEC-001-database-abstraction-layer.md#24-enums-and-types)).
 - Reading one row at a time saves PHP arrays, not the driver's memory: it still keeps the whole result ([What costs time or memory](SECURITY.md#what-costs-time-or-memory)).
-- `setFirstResult()` has no effect without `setMaxResults()`.
+- `setFirstResult()` has no effect without `setMaxResults()`. Both refuse a negative number (6040), and `setMaxResults(null)` removes the limit.
 - An alias in `delete()` of the query builder needs MySQL 8.0.16 or MariaDB 11.6. An older server has none in a `DELETE` of one table and refuses the statement.
 - `with()`, `union()` and `addUnion()` take the parameters of another builder along, under new names (`:dcInner1`). A builder that has positional parameters of its own cannot take them (6037): PDO reads one kind in a statement ([ADR-009](docs/adr/ADR-009-sql-query-builder-in-dbal.md)).
 - A bulk insert may be several statements: run it in a transaction, or those before a failed one stay. It quotes the table as one name, so `schema.table` does not work there ([ADR-012](docs/adr/ADR-012-bulk-insert.md)).

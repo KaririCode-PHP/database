@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
+use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Middleware\LoggingMiddleware;
 use KaririCode\Database\Core\Query\SqlQueryBuilder;
@@ -297,6 +298,24 @@ final class QueryBuilderSqlTest extends TestCase
         $this->builder()->insert('one')->bulkValues(self::rows($limit, ['a']))->executeStatement();
         self::assertSame(1, $this->insertStatements('one'));
         self::assertSame($limit, $this->rowCount('one'));
+    }
+
+    /** @param \Closure(QueryBuilder): QueryBuilder $page */
+    #[Test]
+    #[Group('fail-closed')]
+    #[DataProvider('negativePages')]
+    public function aNegativeNumberOfRowsIsRefused(\Closure $page): void
+    {
+        $this->expectException(QueryException::class);
+        $this->expectExceptionCode(6040);
+        $page($this->builder()->select('id')->from('people'));
+    }
+
+    /** @return iterable<string, array{\Closure(QueryBuilder): QueryBuilder}> */
+    public static function negativePages(): iterable
+    {
+        yield 'as the limit' => [static fn(QueryBuilder $query): QueryBuilder => $query->setMaxResults(-1)];
+        yield 'as the offset' => [static fn(QueryBuilder $query): QueryBuilder => $query->setFirstResult(-1)];
     }
 
     #[Test]

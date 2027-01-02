@@ -29,8 +29,10 @@
 
 ### Fixed
 
-- Bulk inserts preserve boolean values. The query builder rejects negative limits before execution.
-
+- `bulkValues()` binds `true` and `false` as booleans, as `values()` does. `false` went out as an empty text: PostgreSQL
+  and MySQL refused the row, and SQLite stored the text.
+- `setMaxResults()` and `setFirstResult()` refuse a negative number (6040). On SQLite `LIMIT -1` gave every row of the
+  table and a negative offset the first ones; the other databases refused the statement.
 - `fetchAllAssociativeIndexed()` and `iterateAssociativeIndexed()` keep a column name that is a whole number, such as
   `2024`. It became a count from 0.
 - A cached result gives every column of the query, also two with the same name, and the number of its columns when it
