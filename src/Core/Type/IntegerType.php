@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores integers as INT and reads them as PHP int, refusing values that
@@ -34,7 +35,7 @@ final readonly class IntegerType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?int
     {
-        return $value === null ? null : ScalarValue::asInt($value, 'integer');
+        return $value === null ? null : ScalarValue::int($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'integer');
     }
 
     #[\Override]

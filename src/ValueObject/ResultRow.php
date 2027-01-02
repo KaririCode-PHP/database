@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\ValueObject;
 
-use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Exception\MissingColumnException;
 
 /**
  * Typed read access to one fetched row (catalog queries, introspection),
@@ -13,7 +13,7 @@ use KaririCode\Database\Core\Type\ScalarValue;
  * flowing on as mixed.
  *
  * Preconditions: every column read is present in the row; a missing
- * column throws QueryException (6041). A NULL read through a non-nullable
+ * column throws MissingColumnException. A NULL read through a non-nullable
  * accessor becomes '' / 0 / false.
  *
  * Thread-safety: immutable.
@@ -23,7 +23,7 @@ use KaririCode\Database\Core\Type\ScalarValue;
  * Example:
  *
  * ```php
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\MissingColumnException;
  * use KaririCode\Database\ValueObject\ResultRow;
  *
  * $row = new ResultRow(['name' => 'id', 'notnull' => '1', 'dflt_value' => null]);
@@ -32,7 +32,7 @@ use KaririCode\Database\Core\Type\ScalarValue;
  * assert($row->bool('notnull') && $row->nullableString('dflt_value') === null);
  * try {
  *     $row->int('pk');
- * } catch (QueryException $e) {
+ * } catch (MissingColumnException $e) {
  *     $refused = $e;
  * }
  *
@@ -86,7 +86,7 @@ final readonly class ResultRow
     private function value(string $column): mixed
     {
         if (!array_key_exists($column, $this->values)) {
-            throw QueryException::missingColumn();
+            throw MissingColumnException::inRow();
         }
 
         return $this->values[$column];

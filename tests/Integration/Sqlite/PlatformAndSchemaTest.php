@@ -8,6 +8,7 @@ use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Exception\PlatformException;
+use KaririCode\Database\Exception\UnsupportedFeatureException;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
@@ -187,10 +188,10 @@ final class PlatformAndSchemaTest extends TestCase
     public function theServersKnowEachIsolationLevelByItsName(TransactionIsolationLevel $level, string $name): void
     {
         self::assertSame($name, $level->toSql());
-        self::assertSame("SET SESSION TRANSACTION ISOLATION LEVEL {$name}", (new MySqlPlatform(new PlatformVersion('mysql', 8)))->setTransactionIsolationSql($level));
+        self::assertSame("SET SESSION TRANSACTION ISOLATION LEVEL {$name}", (new MySqlPlatform(new PlatformVersion('mysql', 8)))->transactionIsolationSql($level));
         self::assertSame(
             "SET default_transaction_isolation TO '" . strtolower($name) . "'",
-            (new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)))->setTransactionIsolationSql($level),
+            (new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)))->transactionIsolationSql($level),
         );
     }
 
@@ -219,7 +220,7 @@ final class PlatformAndSchemaTest extends TestCase
             try {
                 $connection->setTransactionIsolation($level);
                 self::fail('SQLite has no such level');
-            } catch (PlatformException $e) {
+            } catch (UnsupportedFeatureException $e) {
                 self::assertSame([6080, "isolation level {$level->toSql()}"], [$e->getCode(), $e->feature]);
             }
         }

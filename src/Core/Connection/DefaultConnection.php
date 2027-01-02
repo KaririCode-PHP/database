@@ -21,9 +21,12 @@ use KaririCode\Database\Event\QueryExecuted;
 use KaririCode\Database\Event\TransactionBegun;
 use KaririCode\Database\Event\TransactionCommitted;
 use KaririCode\Database\Event\TransactionRolledBack;
+use KaririCode\Database\Exception\AdvisoryLockNotAcquiredException;
+use KaririCode\Database\Exception\AdvisoryLocksNotSupportedException;
+use KaririCode\Database\Exception\CommitFailedException;
 use KaririCode\Database\Exception\ConnectionException;
-use KaririCode\Database\Exception\PlatformException;
-use KaririCode\Database\Exception\TransactionException;
+use KaririCode\Database\Exception\NoActiveTransactionException;
+use KaririCode\Database\Exception\SavepointsNotSupportedException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\SimpleCache\CacheInterface;
 
@@ -34,12 +37,12 @@ use Psr\SimpleCache\CacheInterface;
  * reports what it does as PSR-14 events.
  *
  * Preconditions: SQL and identifiers come from code; values are bound.
- * insert(), update() and delete() write table and column names unquoted.
- * A nested beginTransaction() needs a platform with savepoints
- * (PlatformException 6081). advisoryLock() blocks until the lock is free;
- * on PostgreSQL the locks are transaction-scoped, so take them inside a
- * transaction. What happens when the server ends a transaction is in the
- * docblock of the contract.
+ * insert(), update() and delete() write table and column names unquoted. A
+ * nested beginTransaction() needs a platform with savepoints
+ * (SavepointsNotSupportedException). advisoryLock() blocks until the lock
+ * is free; on PostgreSQL the locks are transaction-scoped, so take them
+ * inside a transaction. What happens when the server ends a transaction is
+ * in the docblock of the contract.
  *
  * Thread-safety: one session with a nesting counter; not safe to share
  * between concurrent requests.
@@ -245,7 +248,7 @@ final class DefaultConnection implements PrimaryConnection
 
         // Verify savepoint support before mutating state (nested case only).
         if ($nextLevel > 1 && !$this->platform->supportsSavepoints()) {
-            throw PlatformException::savepointsNotSupported();
+            throw SavepointsNotSupportedException::byPlatform();
         }
 
         if ($nextLevel === 1) {
@@ -317,11 +320,12 @@ final class DefaultConnection implements PrimaryConnection
      * stopped it reaches the caller, and then the transaction of the caller is
      * as it was before the call; or, when the server ended it (a deadlock on
      * MySQL, a lost session), nothing of it is stored, the level is 0 and
-     * every statement is TransactionException 6060 until the outermost
+     * every statement is NoActiveTransactionException until the outermost
      * transactional() has ended.
      *
-     * @throws \Throwable what the callback threw; TransactionException 6060 when the transaction was over before the end
-     *                    of the callback, and 6062 when the callback hid an error after which PostgreSQL commits nothing
+     * @throws \Throwable what the callback threw; NoActiveTransactionException when the transaction was over before the
+     *                    end of the callback, and CommitFailedException when the callback hid an error after which
+     *                    PostgreSQL commits nothing
      */
     #[\Override]
     public function transactional(callable $callback): mixed
@@ -390,11 +394,7 @@ final class DefaultConnection implements PrimaryConnection
     #[\Override]
     public function setTransactionIsolation(TransactionIsolationLevel $level): void
     {
-        // The contract gets the replacement in 6.0.0: a method added to it in 5.x would
-        // break every platform that implements it outside this package (ADR-017).
-        /** @psalm-suppress DeprecatedMethod */
-        $sql = $this->platform->setTransactionIsolationSql($level);
-        $this->exec($sql);
+        $this->exec($this->platform->transactionIsolationSql($level));
         $this->isolationLevel = $level;
     }
 
@@ -410,7 +410,7 @@ final class DefaultConnection implements PrimaryConnection
     public function advisoryLock(int $key): void
     {
         if (!$this->platform->supportsAdvisoryLocks()) {
-            throw PlatformException::advisoryLocksNotSupported();
+            throw AdvisoryLocksNotSupportedException::byPlatform();
         }
 
         $this->requireTransaction();
@@ -421,7 +421,7 @@ final class DefaultConnection implements PrimaryConnection
         $result->free();
 
         if (!$acquired) {
-            throw TransactionException::advisoryLockNotAcquired();
+            throw AdvisoryLockNotAcquiredException::heldByAnotherSession();
         }
     }
 
@@ -429,7 +429,7 @@ final class DefaultConnection implements PrimaryConnection
     public function tryAdvisoryLock(int $key): bool
     {
         if (!$this->platform->supportsAdvisoryLocks()) {
-            throw PlatformException::advisoryLocksNotSupported();
+            throw AdvisoryLocksNotSupportedException::byPlatform();
         }
 
         $this->requireTransaction();
@@ -626,13 +626,13 @@ final class DefaultConnection implements PrimaryConnection
         }
     }
 
-    /** @throws TransactionException 6060 when a caller believes in a transaction that is over */
+    /** @throws NoActiveTransactionException when a caller believes in a transaction that is over */
     private function requireTransaction(): void
     {
         $this->askAboutUnreadFailure();
 
         if ($this->boundaries->refusesStatements()) {
-            throw TransactionException::noActiveTransaction($this->boundaries->cause);
+            throw NoActiveTransactionException::onConnection($this->boundaries->cause);
         }
     }
 
@@ -721,7 +721,7 @@ final class DefaultConnection implements PrimaryConnection
             return;
         }
 
-        $refused = TransactionException::noActiveTransaction($this->boundaries->cause);
+        $refused = NoActiveTransactionException::onConnection($this->boundaries->cause);
 
         if ($this->boundaries->unfinished === 1) {
             $this->finishRefusedCommit();
@@ -738,7 +738,7 @@ final class DefaultConnection implements PrimaryConnection
             $this->serverTransaction->rollBack();
             $this->endRefusedCommit($failure, rolledBack: true);
 
-            throw TransactionException::commitFailed($failure);
+            throw CommitFailedException::afterFailedStatement($failure);
         }
 
         try {
@@ -772,7 +772,7 @@ final class DefaultConnection implements PrimaryConnection
     private function finishEndedTransaction(): void
     {
         if ($this->boundaries->unfinished === 0 && !$this->boundaries->forgetRefusedCommit()) {
-            throw TransactionException::noActiveTransaction();
+            throw NoActiveTransactionException::onConnection();
         }
 
         if ($this->boundaries->finish()) {
@@ -813,7 +813,7 @@ final class DefaultConnection implements PrimaryConnection
     private function commitDownTo(int $depth, mixed $result): mixed
     {
         if ($this->boundaries->depth() <= $depth) {
-            throw TransactionException::noActiveTransaction();
+            throw NoActiveTransactionException::onConnection();
         }
 
         while ($this->boundaries->depth() > $depth) {

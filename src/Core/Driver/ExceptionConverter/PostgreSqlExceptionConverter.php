@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Driver\ExceptionConverter;
 
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\ParameterMismatchException;
+use KaririCode\Database\Exception\TooManyConnectionsException;
 
 /**
  * PostgreSQL error conversion. Statement errors carry the full SQLSTATE
@@ -22,8 +24,9 @@ use KaririCode\Database\Exception\QueryException;
  * Preconditions: the messages are matched in English, the default of the
  * server (lc_messages) and of libpq (the locale of the process); with
  * translated messages a refused connection and a missing parameter are
- * connectionFailed (6010). A lost session is known in every language by the
- * state that PDO gives of the connection, when the converter has it.
+ * ConnectionFailedException (6010). A lost session is known in every
+ * language by the state that PDO gives of the connection, when the
+ * converter has it.
  *
  * Thread-safety: stateless.
  *
@@ -33,13 +36,13 @@ use KaririCode\Database\Exception\QueryException;
  *
  * ```php
  * use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
- * use KaririCode\Database\Exception\ConfigurationException;
+ * use KaririCode\Database\Exception\CredentialsRejectedException;
  *
  * $refused = new PDOException('FATAL: password authentication failed for user "app"');
  *
  * $converted = (new PostgreSqlExceptionConverter())->convertConnectFailure($refused);
  *
- * assert($converted instanceof ConfigurationException && $converted->getCode() === 6012);
+ * assert($converted instanceof CredentialsRejectedException);
  * ```
  *
  * References: ADR-004; SPEC-001 §3.1.
@@ -74,9 +77,9 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
     protected function convertFromVendorCode(\Throwable $exception, ?string $sql): ?DatabaseException
     {
         return match ($exception instanceof \PDOException ? $exception->getCode() : null) {
-            '08006' => ConnectionException::connectionLost($exception),
-            '08P01' => str_contains($exception->getMessage(), 'bind message supplies') ? QueryException::invalidParameterCount($exception) : null,
-            default => self::endedTheSession($exception) || $this->sessionIsBad() ? ConnectionException::connectionLost($exception) : null,
+            '08006' => ConnectionLostException::toServer($exception),
+            '08P01' => str_contains($exception->getMessage(), 'bind message supplies') ? ParameterMismatchException::withPlaceholders($exception) : null,
+            default => self::endedTheSession($exception) || $this->sessionIsBad() ? ConnectionLostException::toServer($exception) : null,
         };
     }
 
@@ -86,9 +89,9 @@ final class PostgreSqlExceptionConverter extends AbstractExceptionConverter
         $message = $exception->getMessage();
 
         return match (true) {
-            str_contains($message, 'password authentication failed') => ConfigurationException::authenticationFailed($exception),
-            preg_match('/database ".*" does not exist/', $message) === 1 => ConfigurationException::databaseNotFound($exception),
-            str_contains($message, 'too many clients') => ConnectionException::tooManyConnections($exception),
+            str_contains($message, 'password authentication failed') => CredentialsRejectedException::byServer($exception),
+            preg_match('/database ".*" does not exist/', $message) === 1 => DatabaseNotFoundException::onServer($exception),
+            str_contains($message, 'too many clients') => TooManyConnectionsException::onServer($exception),
             default => null,
         };
     }

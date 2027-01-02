@@ -8,9 +8,10 @@ use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Middleware\TenancyMiddleware;
 use KaririCode\Database\Core\Platform\PostgreSqlName;
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\ExecutionFailedException;
 use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -95,7 +96,7 @@ final class TenancyMiddlewareTest extends TestCase
         $driver = $this->createMock(Driver::class);
         $driver->expects(self::never())->method('connect');
 
-        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $this->expectExceptionObject(DatabaseNotFoundException::withoutTenantOrDatabase());
         $this->middleware(null)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_mysql', driverOptions: [\PDO::ATTR_PERSISTENT => true]));
     }
 
@@ -191,9 +192,9 @@ final class TenancyMiddlewareTest extends TestCase
         try {
             (new TenancyMiddleware($resolver))->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_pgsql'));
             self::fail('the session opened');
-        } catch (ConfigurationException $e) {
-            self::assertSame(6013, $e->getCode());
-            self::assertInstanceOf(TypeConversionException::class, $e->getPrevious());
+        } catch (DatabaseNotFoundException $e) {
+            self::assertSame('[DB_6013] The resolver of the tenant gave a value that is no string.', $e->getMessage());
+            self::assertInstanceOf(UnwritableValueException::class, $e->getPrevious());
             self::assertSame(get_debug_type($tenant), $e->getPrevious()->phpType);
         }
     }
@@ -241,9 +242,8 @@ final class TenancyMiddlewareTest extends TestCase
         try {
             $this->middleware($tenant)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_mysql', charset: $charset));
             self::fail('the session opened');
-        } catch (ConfigurationException $e) {
-            self::assertSame(6013, $e->getCode());
-            self::assertStringStartsWith('MySQL ', (string) $e->getPrevious()?->getMessage(), 'the reason');
+        } catch (DatabaseNotFoundException $e) {
+            self::assertSame(DatabaseNotFoundException::characterMySqlDrops()->getMessage(), $e->getMessage(), 'the reason');
         }
     }
 
@@ -279,9 +279,8 @@ final class TenancyMiddlewareTest extends TestCase
             try {
                 $this->middleware($tenant)->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_pgsql', charset: $charset, driverOptions: [\PDO::ATTR_PERSISTENT => $persistent]));
                 self::fail('the session opened');
-            } catch (ConfigurationException $e) {
-                self::assertSame(6013, $e->getCode());
-                self::assertStringStartsWith('PostgreSQL ', (string) $e->getPrevious()?->getMessage(), 'the reason');
+            } catch (DatabaseNotFoundException $e) {
+                self::assertStringStartsWith('[DB_6013] PostgreSQL ', $e->getMessage(), 'the reason');
             }
         }
     }
@@ -291,7 +290,7 @@ final class TenancyMiddlewareTest extends TestCase
     public function ASwitchThatFailsGivesNoSession(): void
     {
         $session = $this->createMock(DriverConnection::class);
-        $session->method('exec')->willThrowException(QueryException::executeFailed());
+        $session->method('exec')->willThrowException(ExecutionFailedException::inDriver());
 
         $this->expectException(QueryException::class);
         $this->middleware('acme')->wrap($this->driver($session))->connect(new ConnectionParams(driver: 'pdo_mysql'));

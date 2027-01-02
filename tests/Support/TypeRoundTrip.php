@@ -6,10 +6,10 @@ namespace KaririCode\Database\Tests\Support;
 
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\Platform;
-use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Core\Type\TypeRegistry;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Enum\ParameterType;
+use KaririCode\Database\Exception\UnreadableValueException;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -99,8 +99,8 @@ trait TypeRoundTrip
     {
         try {
             $read = (new TypeRegistry())->get($type)->convertToPhpValue($connection->executeQuery("SELECT {$expression}")->fetchOne(), $connection->platform);
-        } catch (TypeConversionException $e) {
-            Assert::assertSame([null, 6120], [$expected, $e->getCode()]);
+        } catch (UnreadableValueException) {
+            Assert::assertNull($expected);
 
             return;
         }

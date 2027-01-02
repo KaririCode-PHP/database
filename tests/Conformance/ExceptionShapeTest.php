@@ -35,15 +35,8 @@ final class ExceptionShapeTest extends TestCase
     /** Exceptions whose public constructor stays, deprecated, until the next major release. */
     private const array PUBLIC_CONSTRUCTORS = [];
 
-    /** Exceptions that carry several codes until the next major release gives each its own class: class => codes (ADR-017). */
-    private const array SEVERAL_CODES = [
-        \KaririCode\Database\Exception\ConfigurationException::class => [6012, 6013, 6016, 6017, 6018, 6019, 6020, 6121],
-        \KaririCode\Database\Exception\ConnectionException::class => [6010, 6011, 6014, 6015],
-        \KaririCode\Database\Exception\PlatformException::class => [6080, 6081, 6082, 6083, 6084],
-        \KaririCode\Database\Exception\QueryException::class => [6030, 6031, 6032, 6033, 6034, 6035, 6036, 6037, 6038, 6039, 6040, 6041, 6102],
-        \KaririCode\Database\Exception\SchemaException::class => [6100, 6101],
-        \KaririCode\Database\Exception\TransactionException::class => [6060, 6061, 6062, 6063],
-    ];
+    /** Exceptions that carry several codes until the next major release gives each its own class: class => codes; none since 6.0.0 (ADR-017). */
+    private const array SEVERAL_CODES = [];
 
     /** Methods outside an exception that return one: adapters that map a caught failure at a boundary (§8.4). */
     private const array ADAPTERS = [
@@ -64,15 +57,8 @@ final class ExceptionShapeTest extends TestCase
     /** Names that a vendor interface, a protocol or a specification imposes (§18, E-089): name => what imposes it. */
     private const array IMPOSED_NAMES = [];
 
-    /** Names that contradict their declarations, deprecated until the next major release renames them (E-089; ADR-017). */
-    private const array CONTRADICTING_NAMES = [
-        'KaririCode\\Database\\Contract\\Platform::setTransactionIsolationSql',
-        'KaririCode\\Database\\Core\\Platform\\MySqlPlatform::setTransactionIsolationSql',
-        'KaririCode\\Database\\Core\\Platform\\PostgreSqlPlatform::setTransactionIsolationSql',
-        'KaririCode\\Database\\Core\\Platform\\SqlitePlatform::setTransactionIsolationSql',
-        'KaririCode\\Database\\Core\\Query\\ExpressionBuilder::isNotNull',
-        'KaririCode\\Database\\Core\\Query\\ExpressionBuilder::isNull',
-    ];
+    /** Names that contradict their declarations, deprecated until the next major release renames them; none since 6.0.0 (E-089; ADR-017). */
+    private const array CONTRADICTING_NAMES = [];
 
     /** The parameter names that would let a caller write the text (§8.4, E-073). */
     private const string TEXT = '/\A(?:reason|rule|message|text|detail|details|requirement|description|why|hint|explanation)\z/';

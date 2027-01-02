@@ -4,34 +4,36 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Exception;
 
-use KaririCode\Contract\Exception\Runtime;
-
 /**
  * A value could not be converted between its PHP and database types: a
- * fractional float read as an integer, text that is no number, an object
- * a type does not accept.
+ * fractional float read as an integer, text that is no number, an object a
+ * type does not accept.
  *
- * Preconditions: none; instances come only from the named factories (the
- * constructor is private).
+ * Implemented by the final failures UnreadableValueException (6120) and
+ * UnwritableValueException (6122). Until 5.2 it was one class with the
+ * code 6120 (ADR-017); a catch of this name keeps working.
  *
- * Thread-safety: immutable after construction.
+ * Each direction has the family of who can fix it: Runtime for a value
+ * that was read (6120), and Configuration for one that the calling code
+ * wants to write (6122).
+ *
+ * Preconditions: none.
+ *
+ * Thread-safety: not applicable (interface).
  *
  * Side effects: none.
- *
- * Family: Contract\Exception\Runtime. The message names the two types,
- * never the value (E-047).
  *
  * Example:
  *
  * ```php
- * use KaririCode\Database\Core\Connection\ConnectionFactory;
+ * use KaririCode\Database\Core\Platform\SqlitePlatform;
  * use KaririCode\Database\Core\Type\IntegerType;
  * use KaririCode\Database\Exception\TypeConversionException;
- * use KaririCode\Database\ValueObject\ConnectionParams;
+ * use KaririCode\Database\ValueObject\PlatformVersion;
  *
- * $connection = (new ConnectionFactory())->createConnection(new ConnectionParams('pdo_sqlite'));
+ * $sqlite = new SqlitePlatform(new PlatformVersion('sqlite', 3, 45));
  * try {
- *     (new IntegerType())->convertToPhpValue('twelve', $connection->platform);
+ *     (new IntegerType())->convertToPhpValue('twelve', $sqlite);
  * } catch (TypeConversionException $e) {
  *     $refused = $e;
  * }
@@ -40,33 +42,18 @@ use KaririCode\Contract\Exception\Runtime;
  * assert($refused->phpType === 'string' && $refused->dbType === 'integer');
  * ```
  *
- * References: Spec V4.3.3 §8.4; ADR-007; SPEC-001 §12 (code 6120).
+ * References: Spec V4.8.1 §8.4; ADR-007; ADR-017; SPEC-001 §12.
  *
  * @see https://www.php.net/manual/en/language.types.type-juggling.php
  * @since 4.3.0
  *
  * @api
  */
-final class TypeConversionException extends \RuntimeException implements DatabaseException, Runtime
+interface TypeConversionException extends DatabaseException
 {
     /** The PHP type of the value, as get_debug_type() names it. */
-    public private(set) string $phpType = '';
+    public string $phpType { get; }
 
     /** The name of the converter's database type. */
-    public private(set) string $dbType = '';
-
-    private function __construct(string $message, int $code, ?\Throwable $previous = null)
-    {
-        parent::__construct(message: $message, code: $code, previous: $previous);
-    }
-
-    /** $phpType comes from get_debug_type() and $dbType is a converter name: type names, never the value. */
-    public static function conversionFailed(string $phpType, string $dbType): self
-    {
-        $failed = new self(message: "[DB_6120] Cannot convert a {$phpType} value to the {$dbType} type.", code: 6120);
-        $failed->phpType = $phpType;
-        $failed->dbType = $dbType;
-
-        return $failed;
-    }
+    public string $dbType { get; }
 }

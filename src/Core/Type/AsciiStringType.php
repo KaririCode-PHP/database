@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores ASCII text, such as codes and identifiers, as VARCHAR(length) on
@@ -34,7 +35,7 @@ final readonly class AsciiStringType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'ascii_string');
+        return $value === null ? null : ScalarValue::string($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'ascii_string');
     }
 
     #[\Override]
@@ -49,7 +50,7 @@ final readonly class AsciiStringType implements TypeConverter
     #[\Override]
     public function getSqlDeclaration(array $column, Platform $platform): string
     {
-        $length = ScalarValue::asInt($column['length'] ?? 255, 'ascii_string');
+        $length = ScalarValue::columnSize($column['length'] ?? 255);
         return "VARCHAR({$length})";
     }
 }

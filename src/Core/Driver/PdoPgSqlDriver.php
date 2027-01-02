@@ -9,8 +9,9 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\PostgreSqlExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Core\Platform\PostgreSqlName;
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\InvalidCharsetException;
 use KaririCode\Database\Exception\UnusableTlsOptionException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
@@ -24,9 +25,9 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Preconditions: the host comes from configuration, since who sets it
  * chooses the server. The database name is sent as one quoted value,
  * whatever it holds; one with ";", a NUL byte, "user=" or "password=",
- * which pdo_pgsql cannot carry, is refused (ConfigurationException 6013),
- * and so is one of more than 63 bytes, which the server would cut.
- * The charset may hold only letters, digits, "-" and "_" (6019); an empty
+ * which pdo_pgsql cannot carry, is refused (DatabaseNotFoundException),
+ * and so is one of more than 63 bytes, which the server would cut. The
+ * charset may hold only letters, digits, "-" and "_" (6019); an empty
  * charset keeps the server's client_encoding. tlsCaFile, or the ssl*
  * options of libpq, ask for TLS (ADR-018); one the driver cannot apply is
  * refused (6021), and without any libpq decides (sslmode prefer), which
@@ -77,7 +78,7 @@ final class PdoPgSqlDriver implements Driver
     public function connect(ConnectionParams $params): DriverConnection
     {
         if (preg_match('/\A[a-zA-Z0-9_-]*\z/', $params->charset) !== 1) {
-            throw ConfigurationException::invalidCharset();
+            throw InvalidCharsetException::ofConnection();
         }
 
         $dsn = sprintf(
@@ -103,7 +104,7 @@ final class PdoPgSqlDriver implements Driver
                 : new \PDO(dsn: $dsn, username: $params->username, password: $params->password, options: $options);
 
             if ($params->charset !== '' && $pdo->exec("SET NAMES '" . self::clientEncoding($params->charset) . "'") === false) {
-                throw ConnectionException::connectionFailed();
+                throw ConnectionFailedException::toServer();
             }
 
             return new PdoConnection($pdo, new PostgreSqlExceptionConverter($pdo));
@@ -116,7 +117,7 @@ final class PdoPgSqlDriver implements Driver
     private static function databaseValue(string $database): string
     {
         if (preg_match(self::NOT_CARRIED, $database) === 1) {
-            throw ConfigurationException::databaseNotFound();
+            throw DatabaseNotFoundException::nameNotSentWhole();
         }
 
         return self::quoted(PostgreSqlName::whole($database));

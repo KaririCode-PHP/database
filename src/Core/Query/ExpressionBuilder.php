@@ -97,22 +97,6 @@ final class ExpressionBuilder
         return "{$column} IS NOT NULL";
     }
 
-    /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use nullCondition(), since a name that asks a question returns a bool (Specification 4.8.1 §18, E-089; ADR-017).
-     */
-    public function isNull(string $column): string
-    {
-        return $this->nullCondition($column);
-    }
-
-    /**
-     * @deprecated 5.1.0 Removed in 6.0.0: use notNullCondition(), since a name that asks a question returns a bool (Specification 4.8.1 §18, E-089; ADR-017).
-     */
-    public function isNotNull(string $column): string
-    {
-        return $this->notNullCondition($column);
-    }
-
     public function like(string $column, string $value): string
     {
         return "{$column} LIKE {$value}";

@@ -16,7 +16,7 @@ use KaririCode\Database\ValueObject\IndexMetadata;
  * Preconditions: the user can read the catalog (information_schema,
  * pg_catalog or PRAGMA); $schema defaults to the current database or
  * search path, and one that PostgreSQL would cut is refused
- * (ConfigurationException 6013).
+ * (DatabaseNotFoundException).
  *
  * Thread-safety: holds a connection; not safe to share.
  *

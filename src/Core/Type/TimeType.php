@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores a time of day as 'H:i:s': TIME on the servers, text on SQLite. It
@@ -46,7 +46,7 @@ final readonly class TimeType implements TypeConverter
             return $value->format(self::FORMAT);
         }
 
-        throw TypeConversionException::conversionFailed(get_debug_type($value), 'time');
+        throw UnwritableValueException::forType(get_debug_type($value), 'time');
     }
 
     #[\Override]

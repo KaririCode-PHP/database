@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores small integers as SMALLINT and reads them as PHP int, with the
@@ -33,7 +34,7 @@ final readonly class SmallIntType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?int
     {
-        return $value === null ? null : ScalarValue::asInt($value, 'smallint');
+        return $value === null ? null : ScalarValue::int($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'smallint');
     }
 
     #[\Override]

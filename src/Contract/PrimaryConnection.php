@@ -40,7 +40,7 @@ namespace KaririCode\Database\Contract;
  */
 interface PrimaryConnection extends Connection
 {
-    /** Whether every statement is TransactionException 6060: the transaction is over and a caller still has to end it. */
+    /** Whether every statement is NoActiveTransactionException: the transaction is over and a caller still has to end it. */
     public function refusesStatements(): bool;
 
     /** A builder in the dialect of this connection whose statements run on $connection, which may look at them. */

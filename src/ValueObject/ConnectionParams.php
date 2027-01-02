@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace KaririCode\Database\ValueObject;
 
 use KaririCode\Database\Enum\DriverType;
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\UnknownDriverException;
 
 /**
  * Everything needed to open a connection: driver, host, port, database,
@@ -72,7 +72,7 @@ final readonly class ConnectionParams
 
     public function driverType(): DriverType
     {
-        return DriverType::tryFrom($this->driver) ?? throw ConfigurationException::unknownDriver();
+        return DriverType::tryFrom($this->driver) ?? throw UnknownDriverException::ofConnection();
     }
 
     public function __debugInfo(): array

@@ -9,7 +9,8 @@ use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\InvalidBuilderStateException;
+use KaririCode\Database\Exception\ParameterMismatchException;
 
 /**
  * The QueryBuilder of DefaultConnection: writes the SQL of each statement
@@ -342,7 +343,7 @@ final class SqlQueryBuilder implements QueryBuilder
     /** SQLite reads a negative number as no limit, or as no offset. */
     private static function rows(int $count): int
     {
-        return $count < 0 ? throw QueryException::invalidBuilderState() : $count;
+        return $count < 0 ? throw InvalidBuilderStateException::negativeRowCount() : $count;
     }
 
     // ── Parameters ───────────────────────────────────────────────────────
@@ -451,7 +452,7 @@ final class SqlQueryBuilder implements QueryBuilder
             'UPDATE' => $this->buildUpdate(),
             'DELETE' => $this->buildDelete(),
             'UNION' => $this->buildUnion(),
-            default => throw QueryException::invalidBuilderState(),
+            default => throw InvalidBuilderStateException::withoutStatement(),
         };
 
         return $this->prependCte($sql);
@@ -464,7 +465,7 @@ final class SqlQueryBuilder implements QueryBuilder
 
         // PDO takes "?" or names, never both in one statement, and those of the inner builders are names.
         if ($taken !== [] && array_any(array_keys($this->parameters), static fn(int|string $key): bool => is_int($key))) {
-            throw QueryException::invalidParameterCount();
+            throw ParameterMismatchException::withPlaceholders();
         }
 
         return $this->parameters + $taken;

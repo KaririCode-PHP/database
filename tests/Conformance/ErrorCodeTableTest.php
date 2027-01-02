@@ -7,17 +7,8 @@ namespace KaririCode\Database\Tests\Conformance;
 use KaririCode\Contract\Exception\Configuration;
 use KaririCode\Contract\Exception\NotFound;
 use KaririCode\Contract\Exception\Runtime;
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\PlatformException;
-use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Exception\SchemaException;
-use KaririCode\Database\Exception\TransactionException;
-use KaririCode\Database\Exception\TypeConversionException;
-use KaririCode\Database\Exception\UnusableTlsOptionException;
 use KaririCode\Database\Tests\Support\SourceFiles;
-use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -27,14 +18,6 @@ use PHPUnit\Framework\TestCase;
  * its class, who can fix it and its message. Each row is what the factory
  * of the row builds, and no factory is missing.
  */
-#[CoversClass(ConfigurationException::class)]
-#[CoversClass(ConnectionException::class)]
-#[CoversClass(PlatformException::class)]
-#[CoversClass(QueryException::class)]
-#[CoversClass(SchemaException::class)]
-#[CoversClass(TransactionException::class)]
-#[CoversClass(TypeConversionException::class)]
-#[CoversClass(UnusableTlsOptionException::class)]
 final class ErrorCodeTableTest extends TestCase
 {
     private const string SPECIFICATION = SourceFiles::ROOT . '/docs/spec/SPEC-001-database-abstraction-layer.md';
@@ -79,8 +62,10 @@ final class ErrorCodeTableTest extends TestCase
             $type = SourceFiles::typeOf($file);
             self::assertNotNull($type, $file);
 
-            foreach ((new \ReflectionClass($type))->getMethods(\ReflectionMethod::IS_STATIC) as $method) {
-                $factories[] = basename($file, '.php') . '::' . $method->getName();
+            foreach ((new \ReflectionClass($type))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->isStatic()) {
+                    $factories[] = basename($file, '.php') . '::' . $method->getName();
+                }
             }
         }
 

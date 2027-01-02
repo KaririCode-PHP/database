@@ -6,7 +6,9 @@ namespace KaririCode\Database\Core\Platform;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
-use KaririCode\Database\Exception\PlatformException;
+use KaririCode\Database\Exception\AdvisoryLocksNotSupportedException;
+use KaririCode\Database\Exception\SchemasNotSupportedException;
+use KaririCode\Database\Exception\UnsupportedFeatureException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 
 /**
@@ -17,7 +19,7 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  *
  * Preconditions: only ReadUncommitted and Serializable map to SQLite
  * (PRAGMA read_uncommitted); the other levels, schemas and advisory locks
- * raise PlatformException (6080, 6082, 6083).
+ * raise PlatformException.
  *
  * Thread-safety: immutable.
  *
@@ -124,16 +126,13 @@ final class SqlitePlatform implements Platform
         );
     }
 
-    /**
-     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
-     */
     #[\Override]
-    public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
+    public function transactionIsolationSql(TransactionIsolationLevel $level): string
     {
         return match ($level) {
             TransactionIsolationLevel::ReadUncommitted => 'PRAGMA read_uncommitted = ON',
             TransactionIsolationLevel::Serializable => 'PRAGMA read_uncommitted = OFF',
-            default => throw PlatformException::unsupportedFeature('isolation level ' . $level->toSql()),
+            default => throw UnsupportedFeatureException::named('isolation level ' . $level->toSql()),
         };
     }
 
@@ -146,19 +145,19 @@ final class SqlitePlatform implements Platform
     #[\Override]
     public function getAdvisoryLockSql(int $key): string
     {
-        throw PlatformException::advisoryLocksNotSupported();
+        throw AdvisoryLocksNotSupportedException::byPlatform();
     }
 
     #[\Override]
     public function getTryAdvisoryLockSql(int $key): string
     {
-        throw PlatformException::advisoryLocksNotSupported();
+        throw AdvisoryLocksNotSupportedException::byPlatform();
     }
 
     #[\Override]
     public function getSetSchemaPathSql(string $schema): string
     {
-        throw PlatformException::schemasNotSupported();
+        throw SchemasNotSupportedException::byPlatform();
     }
 
     #[\Override]

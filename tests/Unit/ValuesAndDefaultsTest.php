@@ -6,11 +6,13 @@ namespace KaririCode\Database\Tests\Unit;
 
 use KaririCode\Database\Core\Cache\CachedResult;
 use KaririCode\Database\Core\Cache\CacheProfile;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\DsnParser;
 use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
 use KaririCode\Database\Exception\TypeConversionException;
-use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -35,8 +37,9 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(IndexMetadata::class)]
 #[CoversClass(TableMetadata::class)]
 #[CoversClass(ConnectionParams::class)]
-#[CoversClass(ConnectionException::class)]
-#[CoversClass(ConfigurationException::class)]
+#[CoversClass(ConnectionFailedException::class)]
+#[CoversClass(ConnectionLostException::class)]
+#[CoversClass(CredentialsRejectedException::class)]
 #[CoversClass(DsnParser::class)]
 final class ValuesAndDefaultsTest extends TestCase
 {
@@ -175,9 +178,9 @@ final class ValuesAndDefaultsTest extends TestCase
     /** @return iterable<string, array{\Closure(\Throwable): \Throwable, int}> */
     public static function factories(): iterable
     {
-        yield 'connection failed' => [static fn(\Throwable $p): \Throwable => ConnectionException::connectionFailed($p), 6010];
-        yield 'connection lost' => [static fn(\Throwable $p): \Throwable => ConnectionException::connectionLost($p), 6011];
-        yield 'credentials rejected' => [static fn(\Throwable $p): \Throwable => ConfigurationException::authenticationFailed($p), 6012];
+        yield 'connection failed' => [static fn(\Throwable $p): \Throwable => ConnectionFailedException::toServer($p), 6010];
+        yield 'connection lost' => [static fn(\Throwable $p): \Throwable => ConnectionLostException::toServer($p), 6011];
+        yield 'credentials rejected' => [static fn(\Throwable $p): \Throwable => CredentialsRejectedException::byServer($p), 6012];
     }
 
     /** @param \Closure(\Throwable): \Throwable $factory */

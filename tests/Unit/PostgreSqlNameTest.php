@@ -10,8 +10,8 @@ use KaririCode\Database\Core\Platform\PostgreSqlName;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Core\Schema\PostgreSqlSchemaInspector;
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\PlatformException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\SchemasNotSupportedException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,7 +37,7 @@ final class PostgreSqlNameTest extends TestCase
         self::assertSame('SET search_path TO "' . str_replace('"', '""', $schema) . '", public', self::postgreSql()->getSetSchemaPathSql($schema));
         self::assertSame("USE `{$schema}`", (new MySqlPlatform(new PlatformVersion('mysql', 8, 4)))->getSetSchemaPathSql($schema));
 
-        $this->expectExceptionObject(PlatformException::schemasNotSupported());
+        $this->expectExceptionObject(SchemasNotSupportedException::byPlatform());
         (new SqlitePlatform(new PlatformVersion('sqlite', 3, 45)))->getSetSchemaPathSql($schema);
     }
 
@@ -49,7 +49,7 @@ final class PostgreSqlNameTest extends TestCase
     #[TestWith(['$user'])]
     public function aSchemaThatTheServerWouldReplaceGetsNoStatement(string $schema): void
     {
-        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $this->expectExceptionObject($schema === '$user' ? DatabaseNotFoundException::schemaNamedAfterAccount() : DatabaseNotFoundException::nameOver63Bytes());
 
         self::postgreSql()->getSetSchemaPathSql($schema);
     }
@@ -62,7 +62,7 @@ final class PostgreSqlNameTest extends TestCase
         $mySql = new MySqlPlatform(new PlatformVersion('mysql', 8, 4));
         self::assertSame("USE `jos\xE9`", $mySql->getSetSchemaPathSql("jos\xE9"));
 
-        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $this->expectExceptionObject(DatabaseNotFoundException::characterMySqlDrops());
         $mySql->getSetSchemaPathSql('shop_😀');
     }
 
@@ -89,7 +89,7 @@ final class PostgreSqlNameTest extends TestCase
         $connection = $this->createMock(Connection::class);
         $connection->expects(self::never())->method('executeQuery');
 
-        $this->expectExceptionObject(ConfigurationException::databaseNotFound());
+        $this->expectExceptionObject(DatabaseNotFoundException::nameOver63Bytes());
         $ask(new PostgreSqlSchemaInspector($connection), str_repeat('x', 64));
     }
 

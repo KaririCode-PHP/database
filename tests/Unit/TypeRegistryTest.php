@@ -29,7 +29,7 @@ use KaririCode\Database\Core\Type\TimeType;
 use KaririCode\Database\Core\Type\TypeRegistry;
 use KaririCode\Database\Core\Type\UuidType;
 use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -142,6 +142,35 @@ final class TypeRegistryTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, mixed, mixed}> a type, a value, and what the driver gets for it */
+    public static function writtenValues(): iterable
+    {
+        foreach (['string', 'text', 'ascii_string', 'uuid'] as $type) {
+            yield $type => [$type, 7, '7'];
+        }
+
+        yield 'integer' => ['integer', '7', 7];
+        yield 'smallint' => ['smallint', '7', 7];
+        yield 'float' => ['float', '1.5', 1.5];
+    }
+
+    #[DataProvider('writtenValues')]
+    #[Group('fail-closed')]
+    #[Test]
+    public function aValueIsWrittenInTheFormOfItsTypeOrRefused(string $type, mixed $value, mixed $written): void
+    {
+        $converter = (new TypeRegistry())->get($type);
+
+        self::assertSame($written, $converter->convertToDatabaseValue($value, self::postgreSql()));
+
+        try {
+            $converter->convertToDatabaseValue(['a', 'list'], self::postgreSql());
+            self::fail('a list was written');
+        } catch (UnwritableValueException $e) {
+            self::assertSame(['array', $type], [$e->phpType, $e->dbType]);
+        }
+    }
+
     /** @return iterable<string, array{string, array<string, mixed>, string, string, string}> type, options of the column, and its declaration on PostgreSQL, on MySQL and MariaDB, and on SQLite */
     public static function declarations(): iterable
     {
@@ -199,8 +228,7 @@ final class TypeRegistryTest extends TestCase
     #[Test]
     public function aSizeThatIsNoNumberIsNotWrittenIntoTheDeclaration(string $type, string $option): void
     {
-        $this->expectException(TypeConversionException::class);
-        $this->expectExceptionCode(6120);
+        $this->expectExceptionObject(UnwritableValueException::forType(phpType: 'string', dbType: 'integer'));
 
         (new TypeRegistry())->get($type)->getSqlDeclaration([$option => '1); DROP TABLE users; --'], self::postgreSql());
     }

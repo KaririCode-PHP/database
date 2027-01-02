@@ -11,7 +11,16 @@ use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
 use KaririCode\Database\Exception\DatabaseException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\InvalidStatementException;
+use KaririCode\Database\Exception\LockTimeoutException;
+use KaririCode\Database\Exception\NotNullViolationException;
+use KaririCode\Database\Exception\ParameterMismatchException;
+use KaririCode\Database\Exception\PreparationFailedException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -226,13 +235,13 @@ final class ConversionAndRetryTest extends TestCase
             #[\Override]
             protected function convertFromSqlState(string $sqlState, \Throwable $previous, ?string $sql): DatabaseException
             {
-                return QueryException::invalidParameterCount($previous);
+                return ParameterMismatchException::withPlaceholders($previous);
             }
 
             #[\Override]
             protected function convertIntegrityViolation(string $sqlState, \Throwable $previous): DatabaseException
             {
-                return QueryException::prepareFailed($previous);
+                return PreparationFailedException::inDriver($previous);
             }
         };
 
@@ -242,14 +251,14 @@ final class ConversionAndRetryTest extends TestCase
     /** @return iterable<string, array{\Throwable, bool}> */
     public static function errors(): iterable
     {
-        yield 'connection failed' => [ConnectionException::connectionFailed(), true];
-        yield 'connection lost' => [ConnectionException::connectionLost(), true];
-        yield 'deadlock' => [QueryException::deadlock(), true];
-        yield 'lock timeout' => [QueryException::lockTimeout(), true];
-        yield 'not null violation' => [QueryException::notNullViolation(), false];
-        yield 'invalid parameter count' => [QueryException::invalidParameterCount(), false];
-        yield 'syntax error' => [QueryException::syntaxError(), false];
-        yield 'credentials rejected' => [ConfigurationException::authenticationFailed(), false];
+        yield 'connection failed' => [ConnectionFailedException::toServer(), true];
+        yield 'connection lost' => [ConnectionLostException::toServer(), true];
+        yield 'deadlock' => [DeadlockException::brokenByServer(), true];
+        yield 'lock timeout' => [LockTimeoutException::whileWaiting(), true];
+        yield 'not null violation' => [NotNullViolationException::byStatement(), false];
+        yield 'invalid parameter count' => [ParameterMismatchException::withPlaceholders(), false];
+        yield 'syntax error' => [InvalidStatementException::refusedByServer(), false];
+        yield 'credentials rejected' => [CredentialsRejectedException::byServer(), false];
         yield 'foreign error with a deadlock code' => [new \RuntimeException('not ours', 6035), false];
     }
 
@@ -264,7 +273,7 @@ final class ConversionAndRetryTest extends TestCase
     public function defaultPolicyAllowsThreeAttempts(): void
     {
         $policy = new TransientFailureRetryPolicy();
-        $error = ConnectionException::connectionLost();
+        $error = ConnectionLostException::toServer();
 
         self::assertTrue($policy->shouldRetry($error, 2));
         self::assertFalse($policy->shouldRetry($error, 3));
@@ -369,7 +378,7 @@ final class ConversionAndRetryTest extends TestCase
     private static function delays(TransientFailureRetryPolicy $policy, int $attempt, int $samples): array
     {
         return array_map(
-            static fn(int $i): int => $policy->delayMilliseconds(ConnectionException::connectionLost(), $attempt),
+            static fn(int $i): int => $policy->delayMilliseconds(ConnectionLostException::toServer(), $attempt),
             range(1, $samples),
         );
     }

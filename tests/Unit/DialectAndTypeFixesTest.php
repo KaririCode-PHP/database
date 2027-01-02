@@ -65,7 +65,7 @@ final class DialectAndTypeFixesTest extends TestCase
     #[Test]
     public function mySqlIsolationAppliesToTheSession(): void
     {
-        self::assertSame('SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE', self::mySql()->setTransactionIsolationSql(TransactionIsolationLevel::Serializable));
+        self::assertSame('SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE', self::mySql()->transactionIsolationSql(TransactionIsolationLevel::Serializable));
     }
 
     /** MariaDB answers NULL to GET_LOCK with a negative timeout. */

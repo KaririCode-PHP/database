@@ -35,7 +35,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * use KaririCode\Database\Core\Driver\PdoSqliteDriver;
  * use KaririCode\Database\Core\Middleware\RetryMiddleware;
  * use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
- * use KaririCode\Database\Exception\ConnectionException;
+ * use KaririCode\Database\Exception\ConnectionFailedException;
  * use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * $flaky = new class implements Driver {
@@ -44,7 +44,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *     public function connect(ConnectionParams $params): DriverConnection
  *     {
  *         if (++$this->attempts === 1) {
- *             throw ConnectionException::connectionFailed();
+ *             throw ConnectionFailedException::toServer();
  *         }
  *
  *         return (new PdoSqliteDriver())->connect($params);

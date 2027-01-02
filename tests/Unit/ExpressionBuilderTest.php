@@ -19,13 +19,4 @@ final class ExpressionBuilderTest extends TestCase
         self::assertSame('deleted_at IS NULL', $expression->nullCondition('deleted_at'));
         self::assertSame('deleted_at IS NOT NULL', $expression->notNullCondition('deleted_at'));
     }
-
-    #[Test]
-    public function theDeprecatedQuestionsWriteTheSamePredicates(): void
-    {
-        $expression = new ExpressionBuilder();
-
-        self::assertSame($expression->nullCondition('c'), $expression->isNull('c'));
-        self::assertSame($expression->notNullCondition('c'), $expression->isNotNull('c'));
-    }
 }

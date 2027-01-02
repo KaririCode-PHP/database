@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Driver\ExceptionConverter;
 
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\ForeignKeyViolationException;
+use KaririCode\Database\Exception\LockTimeoutException;
+use KaririCode\Database\Exception\NotNullViolationException;
+use KaririCode\Database\Exception\TooManyConnectionsException;
+use KaririCode\Database\Exception\UniqueViolationException;
 
 /**
  * MySQL and MariaDB error conversion. Both servers report integrity
@@ -29,14 +36,14 @@ use KaririCode\Database\Exception\QueryException;
  *
  * ```php
  * use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\UniqueViolationException;
  *
  * $error = new PDOException("Duplicate entry 'ana@example.com' for key 'users.email'");
  * $error->errorInfo = ['23000', 1062, 'Duplicate entry'];
  *
  * $converted = (new MySqlExceptionConverter())->convert($error);
  *
- * assert($converted instanceof QueryException && $converted->getCode() === 6032);
+ * assert($converted instanceof UniqueViolationException);
  * assert($converted->getPrevious() === $error);
  * ```
  *
@@ -66,20 +73,20 @@ final class MySqlExceptionConverter extends AbstractExceptionConverter
     private function factories(): array
     {
         return [
-            1040 => ConnectionException::tooManyConnections(...),
-            1044 => ConfigurationException::authenticationFailed(...),
-            1045 => ConfigurationException::authenticationFailed(...),
-            1049 => ConfigurationException::databaseNotFound(...),
-            1048 => QueryException::notNullViolation(...),
-            1062 => QueryException::uniqueViolation(...),
-            1205 => QueryException::lockTimeout(...),
-            1213 => QueryException::deadlock(...),
-            1451 => QueryException::foreignKeyViolation(...),
-            1452 => QueryException::foreignKeyViolation(...),
-            2002 => ConnectionException::connectionFailed(...),
-            2006 => ConnectionException::connectionLost(...),
-            2013 => ConnectionException::connectionLost(...),
-            4031 => ConnectionException::connectionLost(...),
+            1040 => TooManyConnectionsException::onServer(...),
+            1044 => CredentialsRejectedException::byServer(...),
+            1045 => CredentialsRejectedException::byServer(...),
+            1049 => DatabaseNotFoundException::onServer(...),
+            1048 => NotNullViolationException::byStatement(...),
+            1062 => UniqueViolationException::byStatement(...),
+            1205 => LockTimeoutException::whileWaiting(...),
+            1213 => DeadlockException::brokenByServer(...),
+            1451 => ForeignKeyViolationException::byStatement(...),
+            1452 => ForeignKeyViolationException::byStatement(...),
+            2002 => ConnectionFailedException::toServer(...),
+            2006 => ConnectionLostException::toServer(...),
+            2013 => ConnectionLostException::toServer(...),
+            4031 => ConnectionLostException::toServer(...),
         ];
     }
 }

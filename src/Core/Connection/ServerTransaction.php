@@ -8,6 +8,8 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\LockTimeoutException;
 
 /**
  * What the server did with the transaction of a session, whatever the
@@ -42,11 +44,6 @@ final readonly class ServerTransaction
     /** What MySQL is asked: it does nothing, and its answer says whether a transaction is open. */
     public const string QUESTION = 'DO 0';
 
-    private const int DEADLOCK = 6035;
-
-    /** MySQL rolls back the whole transaction on a deadlock, and on a lock timeout when it is configured to. */
-    private const array MYSQL_ROLLBACKS = [self::DEADLOCK, 6036];
-
     /**
      * The statements of MySQL that end with their first result, also after a comment and with a ";" between quotes or in
      * a comment. Another one, such as CALL, or two of them may go on after it. A backslash between quotes counts as
@@ -66,7 +63,7 @@ final readonly class ServerTransaction
     /** @param ?\Throwable $failure what the last statement threw, or null when it succeeded */
     public function isOver(?\Throwable $failure): bool
     {
-        if ($failure instanceof ConnectionException || $this->isMySql() && $failure?->getCode() === self::DEADLOCK) {
+        if ($failure instanceof ConnectionException || $this->isMySql() && $failure instanceof DeadlockException) {
             return true;
         }
 
@@ -102,8 +99,12 @@ final readonly class ServerTransaction
             return true;
         }
 
-        return $failure !== null
-            && (!$this->isMySql() || $failure instanceof ConnectionException || in_array($failure->getCode(), self::MYSQL_ROLLBACKS, true));
+        if (!$this->isMySql()) {
+            return $failure !== null;
+        }
+
+        // MySQL rolls back the whole transaction on a deadlock, and on a lock timeout when it is configured to.
+        return $failure instanceof ConnectionException || $failure instanceof DeadlockException || $failure instanceof LockTimeoutException;
     }
 
     /** Whether PostgreSQL would answer COMMIT with a rollback: after an error it refuses every statement. */

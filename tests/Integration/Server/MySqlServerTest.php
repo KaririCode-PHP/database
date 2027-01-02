@@ -11,6 +11,7 @@ use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\DatabaseException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
@@ -83,8 +84,7 @@ final class MySqlServerTest extends ServerTestCase
         foreach ($attempts as $what => $attempt) {
             $refusal = $this->failureOf($attempt);
 
-            self::assertSame(6013, $refusal?->getCode(), $what);
-            self::assertInstanceOf(\DomainException::class, $refusal->getPrevious(), $what);
+            self::assertSame(DatabaseNotFoundException::characterMySqlDrops()->getMessage(), $refusal?->getMessage(), $what);
         }
     }
 

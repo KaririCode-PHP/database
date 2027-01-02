@@ -42,6 +42,7 @@ others need a running server.
 - [Errors](#errors)
 - [Conformance](#conformance)
 - [Compatibility](#compatibility)
+- [Upgrading from 5.x](#upgrading-from-5x)
 - [Development](#development)
 - [Documentation](#documentation)
 - [Security](#security)
@@ -199,7 +200,7 @@ require 'vendor/autoload.php';
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\Enum\ParameterType;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\ConstraintViolationException;
 
 $registry = new ConnectionRegistry(['default' => 'sqlite:///:memory:']);
 $connection = $registry->defaultConnection();   // the connection opens here
@@ -224,8 +225,8 @@ $transfer(30);
 
 try {
     $transfer(500);                             // Ana does not have it: the second update is refused
-} catch (QueryException $e) {
-    assert($e->getCode() === 6031);             // a constraint was violated; Davi's update is undone
+} catch (ConstraintViolationException) {
+    // Davi's update is undone: nothing of this transfer is stored
 }
 
 $query = $connection->createQueryBuilder();
@@ -351,7 +352,7 @@ $conn->beginTransaction();              // BEGIN
 $conn->commit();                        // COMMIT
 ```
 
-`transactional()` does the same around a callback, as in [Usage](#usage): it commits what the callback wrote, or stores nothing of it and throws the first failure. Catch a failure outside the callback, not inside it: on PostgreSQL a failed statement undoes the transaction, and on MySQL a deadlock ends it. A part that may fail goes in a `transactional()` of its own. Leave the end of the transaction to it too. After a `commit()` or `rollBack()` of its own, a callback has no transaction: each statement is `TransactionException` 6060 until it begins another one, and so is the end of the callback when none is open. A callback that works in batches calls `transactional()` for each of them ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
+`transactional()` does the same around a callback, as in [Usage](#usage): it commits what the callback wrote, or stores nothing of it and throws the first failure. Catch a failure outside the callback, not inside it: on PostgreSQL a failed statement undoes the transaction, and on MySQL a deadlock ends it. A part that may fail goes in a `transactional()` of its own. Leave the end of the transaction to it too. After a `commit()` or `rollBack()` of its own, a callback has no transaction: each statement is refused with `NoActiveTransactionException` (6060) until it begins another one, and so is the end of the callback when none is open. A callback that works in batches calls `transactional()` for each of them ([ADR-005](docs/adr/ADR-005-savepoint-based-nested-transactions.md)).
 
 An advisory lock keeps two processes from doing the same work at the same time. Its name is a number that you choose:
 
@@ -395,7 +396,7 @@ $factory = new ConnectionFactory([
 
 `ProfilingMiddleware` keeps each statement that ran in memory with its duration, and calls you back for one slower than a threshold. Leave it out of production, or call `reset()` between requests. A statement that fails leaves neither a profile nor a log record: log its exception, or listen to `ConnectionError`. For a middleware of your own, implement `Contract\Middleware`.
 
-`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). A name that the server would take for another one is refused before the connect (`ConfigurationException` 6013): on PostgreSQL one of more than 63 bytes, or `$user`; on MySQL and MariaDB one with a character beyond U+FFFF, such as an emoji ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
+`TenancyMiddleware` points a session at the schema (PostgreSQL) or database (MySQL) of the tenant it opens for. Open a connection for each tenant: a session that moves to another tenant later keeps the cache scope of the first, so give each tenant its own store or `CacheProfile` key there ([ADR-010](docs/adr/ADR-010-result-cache.md)). A name that the server would take for another one is refused before the connect (`DatabaseNotFoundException`, 6013): on PostgreSQL one of more than 63 bytes, or `$user`; on MySQL and MariaDB one with a character beyond U+FFFF, such as an emoji ([SPEC-001 §3.3](docs/spec/SPEC-001-database-abstraction-layer.md#33-names-that-choose-the-data)). With persistent sessions (`PDO::ATTR_PERSISTENT`) each tenant has a pool of its own, so each PHP process keeps one session for each tenant that it served: count them against the connection limit of the server ([ADR-002](docs/adr/ADR-002-middleware-decoration-pipeline.md)). The switch is routing, not authorization: what a tenant's database user may reach is decided by its grants on the server.
 
 ## Query builder
 
@@ -467,7 +468,7 @@ use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
 use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Core\Type\TypeRegistry;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 
 $brazilianDate = new class implements TypeConverter {
@@ -482,7 +483,7 @@ $brazilianDate = new class implements TypeConverter {
 
         // A day that does not exist is only a warning to PHP.
         return $date === false || DateTimeImmutable::getLastErrors() !== false
-            ? throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: 'brazilian_date')
+            ? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: 'brazilian_date')
             : $date;
     }
 
@@ -559,9 +560,9 @@ assert($day->format('Y-m-d') === '2026-02-01');
 | ValueObject| 8     | Immutable configuration and metadata objects |
 | Enum       | 7     | Driver, parameter, column and isolation types |
 | Event      | 6     | PSR-14 connection, query and transaction events |
-| Exception  | 9     | Semantic exception hierarchy with factories |
+| Exception  | 45    | One final class for each failure, and the interfaces that group them |
 | Resilience, DSN | 2 | Retry policy; DATABASE_URL parser     |
-| **Total**  | **105** |                                         |
+| **Total**  | **141** |                                         |
 
 ## Ecosystem
 
@@ -575,24 +576,23 @@ assert($day->format('Y-m-d') === '2026-02-01');
 
 ## Errors
 
-Every exception implements `KaririCode\Database\Exception\DatabaseException` and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.11.0 §8.4), so an edge maps it without knowing this package:
+Every failure has a final class and a code of its own. It implements `KaririCode\Database\Exception\DatabaseException`, the interface of its group and the `kariricode/contract` family that says who can fix it (KaririCode Specification 4.11.0 §8.4), so an edge maps it without knowing this package:
 
-| Class | Family | Codes | When |
-|---|---|---|---|
-| `ConnectionException` | `Runtime` | 6010, 6011, 6014, 6015 | the server cannot be reached, dropped the session or is full |
-| `QueryException` | `Runtime` | 6030–6041, 6102 | a statement failed: syntax 6030, unique 6032, foreign key 6033, not null 6034, deadlock 6035, lock timeout 6036, number of parameters 6037 |
-| `TransactionException` | `Runtime` | 6060–6063 | no active transaction, a refused commit or a lock not acquired |
-| `TypeConversionException` | `Runtime` | 6120 | a value is not one of its type |
-| `ConfigurationException` | `Configuration` | 6012, 6013, 6016–6020, 6121 | credentials, database or tenant name, DSN, connection name, charset, driver or type name |
-| `UnusableTlsOptionException` | `Configuration` | 6021 | a TLS option that the driver cannot apply |
-| `PlatformException` | `Configuration` | 6080–6084 | the database lacks the feature |
-| `SchemaException` | `Configuration`, and `NotFound` until 6.0.0 | 6100, 6101 | for schema tools built on this package, which does not throw it itself |
+| Group to catch | `Runtime`: the server or its data | `Configuration`: the code, the schema or the setup |
+|---|---|---|
+| `ConnectionException` | `ConnectionFailedException` 6010, `ConnectionLostException` 6011, `TooManyConnectionsException` 6015 | |
+| `QueryException` | `ConstraintViolationException` 6031, `UniqueViolationException` 6032, `ForeignKeyViolationException` 6033, `NotNullViolationException` 6034, `DeadlockException` 6035, `LockTimeoutException` 6036, `PreparationFailedException` 6038, `ExecutionFailedException` 6039 | `InvalidStatementException` 6030, `ParameterMismatchException` 6037, `InvalidBuilderStateException` 6040, `MissingColumnException` 6041, `IntrospectionFailedException` 6102 |
+| `TransactionException` | `CommitFailedException` 6062, `AdvisoryLockNotAcquiredException` 6063 | `NoActiveTransactionException` 6060 |
+| `TypeConversionException` | `UnreadableValueException` 6120 | `UnwritableValueException` 6122 |
+| `ConfigurationException` | | `CredentialsRejectedException` 6012, `DatabaseNotFoundException` 6013, `InvalidDsnException` 6016, `UnknownDsnSchemeException` 6017, `ConnectionNotConfiguredException` 6018, `InvalidCharsetException` 6019, `UnknownDriverException` 6020, `UnusableTlsOptionException` 6021, `UnknownTypeException` 6121 |
+| `PlatformException` | | `UnsupportedFeatureException` 6080, `SavepointsNotSupportedException` 6081, `SchemasNotSupportedException` 6082, `AdvisoryLocksNotSupportedException` 6083 |
+| `SchemaException`, for schema tools built on this package, which does not throw it itself | | `TableNotFoundException` 6100, `ColumnNotFoundException` 6101 |
 
-A `Configuration` failure is HTTP 500; a `Runtime` one is 503 or 500. A statement on a table that does not exist is a `QueryException`: 6030 on the servers and 6039 on SQLite. `PlatformException::$feature`, `UnusableTlsOptionException::$option` and `TypeConversionException::$phpType` and `$dbType` are typed properties. Until 6.0.0 a class carries several codes, and `QueryException` and `TransactionException` mix misuses (6030, 6037, 6040, 6060) with faults of the server; 6.0.0 gives each failure a class and the family of who can fix it ([ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
+A `Configuration` failure is HTTP 500; a `Runtime` one is 503 or 500. A statement on a table that does not exist is `InvalidStatementException` on the servers and `ExecutionFailedException` on SQLite, which does not tell it from its other errors.
 
-Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`, and `QueryException::$sqlState` exposes the SQLSTATE. Full map: [SPEC-001 §12](docs/spec/SPEC-001-database-abstraction-layer.md#12-error-codes-and-ecosystem-registry).
+Messages carry a `[DB_nnnn]` code and never echo SQL, driver text, DSNs or values; the driver error stays on `getPrevious()`. What a handler may need is typed: `$sqlState` of a `QueryException`, `$phpType` and `$dbType` of a `TypeConversionException`, `$feature` of `UnsupportedFeatureException` and `$option` of `UnusableTlsOptionException`. Full map: [SPEC-001 §12](docs/spec/SPEC-001-database-abstraction-layer.md#12-error-codes-and-ecosystem-registry).
 
-Driver errors are converted where they happen ([ADR-004](docs/adr/ADR-004-semantic-exception-conversion.md)): a duplicate key is `QueryException` 6032 on every vendor, wrong credentials are `ConfigurationException` 6012, an unreachable server is `ConnectionException` 6010. No `PDOException` reaches the caller, except from the PDO object that `nativeConnection()` returns.
+Driver errors are converted where they happen ([ADR-004](docs/adr/ADR-004-semantic-exception-conversion.md)): a duplicate key is `UniqueViolationException` on every vendor, wrong credentials are `CredentialsRejectedException`, and a server that cannot be reached is `ConnectionFailedException`. No `PDOException` reaches the caller, except from the PDO object that `nativeConnection()` returns.
 
 ## Conformance
 
@@ -610,7 +610,25 @@ The ASVS 5.0 requirements, one by one, with the tests behind them:
 
 ## Compatibility
 
-The 74 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, does not change a signature in a way that breaks a caller, does not narrow what a method accepts and does not add an exception that the method does not document (KaririCode Specification 4.11.0 §32.3). 5.2.0 made an exception of its own, which the Specification does not provide for: it refuses some inputs that 5.1.1 accepted, because they were a security risk or gave a wrong value. [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them all with their reasons. The 26 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+The 110 public types tagged `@api` are covered: within a major version, a release does not remove or rename a type, a public method, a public property, a constant or an enum case, does not change a signature in a way that breaks a caller, does not narrow what a method accepts and does not add an exception that the method does not document (KaririCode Specification 4.11.0 §32.3). 5.2.0 made an exception of its own, which the Specification does not provide for: it refuses some inputs that 5.1.1 accepted, because they were a security risk or gave a wrong value. [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) lists them all with their reasons. The 31 types tagged `@internal` are implementation: other packages do not use them, and they may change in any release. Message texts, performance and cache or serialized formats are not part of the promise.
+
+## Upgrading from 5.x
+
+A `catch` of `QueryException`, `ConnectionException` or another group takes what it took in 5.x, and the codes are the same, so code that only handles failures changes little:
+
+| In 5.x | In 6.0 |
+|---|---|
+| `catch (QueryException $e)` and then `$e->getCode() === 6032` | works as before; `catch (UniqueViolationException)` says the same |
+| `throw QueryException::uniqueViolation()`, and every other named constructor of a group | the one of the final class ([SPEC-001 §12](docs/spec/SPEC-001-database-abstraction-layer.md#12-error-codes-and-ecosystem-registry) lists them): `UniqueViolationException::byStatement()` |
+| `TypeConversionException::conversionFailed()` in a type of your own | `UnreadableValueException::forType()` for a value that was read, `UnwritableValueException::forType()` for one to write |
+| code 6120 for a value that a type cannot write | code 6122 |
+| `catch (Runtime $e)` of `kariricode/contract` for 6030, 6037, 6040, 6041, 6060 and 6102 | these are `Configuration`: a change of the code or of the setup ends them, a second try does not |
+| `catch (NotFound $e)` for a missing table or column (6100, 6101) | `catch (SchemaException $e)` |
+| `$feature` of every `PlatformException` | `$feature` of `UnsupportedFeatureException`; the other three say it with their names |
+| a platform of your own with `setTransactionIsolationSql()` | the method is `transactionIsolationSql()` |
+| `isNull()` and `isNotNull()` of the expression builder | `nullCondition()` and `notNullCondition()` |
+
+Queries, transactions, dates, booleans and the result cache change in a few cases too. The [changelog](CHANGELOG.md) lists each one with what to do about it.
 
 ## Development
 
@@ -658,7 +676,7 @@ one grows more than 1% over the baseline committed in
 | [ADR-014](docs/adr/ADR-014-spec-naming.md) | Spec naming |
 | [ADR-015](docs/adr/ADR-015-spec-v433-migration.md) | Spec V4.3.3 migration |
 | [ADR-016](docs/adr/ADR-016-toolchain-through-kcode.md) | Gates through KaririCode Devkit; mutation floor |
-| [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: typed failure data, families, names, instruction lanes |
+| [ADR-017](docs/adr/ADR-017-specification-4-8-1.md) | Specification 4.8.1: a class for each failure, families, names, instruction lanes |
 | [ADR-018](docs/adr/ADR-018-verified-tls.md) | Verified TLS to the server |
 | [ADR-019](docs/adr/ADR-019-inputs-refused-since-5-2.md) | Inputs refused since 5.2.0 |
 | [Quality records](docs/quality) | The measurements of each release |

@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores text up to a length as VARCHAR(length) on the servers and TEXT on
@@ -33,7 +34,7 @@ final readonly class StringType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'string');
+        return $value === null ? null : ScalarValue::string($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'string');
     }
 
     #[\Override]
@@ -48,7 +49,7 @@ final readonly class StringType implements TypeConverter
     #[\Override]
     public function getSqlDeclaration(array $column, Platform $platform): string
     {
-        $length = ScalarValue::asInt($column['length'] ?? 255, 'string');
+        $length = ScalarValue::columnSize($column['length'] ?? 255);
 
         if ($platform->version->isSqlite()) {
             return 'TEXT';

@@ -97,6 +97,47 @@ the engine of the PHP build together.
 - CI does not install Valgrind: the gate runs where it is installed, and the
   quality record states where it ran.
 
+## Amendment — 2027-01-02: a class for each failure
+
+6.0.0 completes decisions 2 and 3, and settles what they left open:
+
+- **One final class for each code**, 36 of them, each with one family and a
+  private constructor. A `catch` names the failure and needs no code.
+- **The old names stay, as interfaces** that group the classes. PHP says nothing
+  of a `catch` whose class does not exist, so removing a name would let a failure
+  pass its handler in silence. `QueryException` declares `$sqlState`, and
+  `TypeConversionException` declares `$phpType` and `$dbType`.
+- **A named constructor for each rule.** 6013, 6016 and 6040 had one text for
+  several rules; now each rule has its own text, such as the 63 bytes of a name
+  on PostgreSQL.
+- **Families.** What a change of the code, of the schema or of the setup ends is
+  `Configuration`, and what the server or its data causes is `Runtime`. Two codes
+  could be read either way. 6041, a row without a column that the code asks for,
+  and 6102, an inspector on a connection without a database, are `Configuration`:
+  a second try gives the same answer until the code or the setup changes. 6038
+  and 6039 stay `Runtime`, because the driver does not say whose fault they are.
+- **Two directions of a conversion.** 6120 is left for a value that was read, a
+  fault of the data (`Runtime`). The new 6122 is a value that the calling code
+  gives and the type does not write (`Configuration`).
+- **6021 joins `ConfigurationException`**, as the other parameters of a
+  connection do. `$feature` is only on 6080: the names of the other three classes
+  of `PlatformException` say the feature.
+- **6014, 6061 and 6084 are gone.** No release has thrown them, and §8.4 asks for
+  a class for each failure that a component raises. A minor version can add a
+  class, and only a major one can take it away. The numbers are not used again.
+- **Names.** `transactionIsolationSql()` is in the `Platform` contract, and the
+  deprecated methods are gone.
+
+`ExceptionShapeTest` lists no exception to the shape and no deprecated name any
+more. Rejected:
+
+- **One class with several codes.** §8.4 refuses it, and a handler has to compare
+  numbers.
+- **A class for each rule.** The same person fixes the two rules of 6016 in the
+  same place, and the text says which one it was.
+- **The family of 5.x for 6030, 6037, 6040 and 6060.** It would break nothing, but
+  it blames the server for a syntax error, and a second try does not end one.
+
 ## References
 
 - KaririCode Specification 4.8.1, §8.4, §13.4, §17.5, §18, §19.8, §32.3;

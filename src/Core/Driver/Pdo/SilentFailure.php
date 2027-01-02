@@ -19,7 +19,7 @@ use KaririCode\Database\Exception\DatabaseException;
  *
  * Example:
  *
- *     SilentFailure::report(info: $pdo->errorInfo(), converter: $converter, failure: QueryException::prepareFailed());
+ *     SilentFailure::report(info: $pdo->errorInfo(), converter: $converter, failure: PreparationFailedException::inDriver());
  *
  * References: ADR-004; SPEC-001 §8.
  *

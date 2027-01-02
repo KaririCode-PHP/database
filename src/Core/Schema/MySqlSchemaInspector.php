@@ -6,10 +6,10 @@ namespace KaririCode\Database\Core\Schema;
 
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\SchemaInspector;
-use KaririCode\Database\Enum\ReferentialAction;
-use KaririCode\Database\Exception\QueryException;
-use KaririCode\Database\Exception\SchemaException;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Enum\ReferentialAction;
+use KaririCode\Database\Exception\IntrospectionFailedException;
+use KaririCode\Database\Exception\SchemaException;
 use KaririCode\Database\ValueObject\ColumnMetadata;
 use KaririCode\Database\ValueObject\ForeignKeyMetadata;
 use KaririCode\Database\ValueObject\IndexMetadata;
@@ -197,7 +197,7 @@ final class MySqlSchemaInspector implements SchemaInspector
     /** DATABASE() returns NULL when the connection has no database selected. */
     private static function databaseName(mixed $name): string
     {
-        return $name === false || $name === null ? throw QueryException::introspectionFailed() : ScalarValue::asString($name, 'string');
+        return $name === false || $name === null ? throw IntrospectionFailedException::withoutDatabase() : ScalarValue::asString($name, 'string');
     }
 
     /**

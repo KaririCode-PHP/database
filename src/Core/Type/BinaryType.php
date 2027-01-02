@@ -52,7 +52,7 @@ final readonly class BinaryType implements TypeConverter
     #[\Override]
     public function getSqlDeclaration(array $column, Platform $platform): string
     {
-        $length = ScalarValue::asInt($column['length'] ?? 255, 'binary');
+        $length = ScalarValue::columnSize($column['length'] ?? 255);
         if ($platform->version->isPostgreSql()) {
             return 'BYTEA';
         }

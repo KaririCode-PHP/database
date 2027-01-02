@@ -8,7 +8,7 @@ use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -27,7 +27,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Side effects: creates the file when it does not exist and switches it
  * to WAL, which adds the -wal and -shm files beside it. A file that cannot
- * be opened is connectionFailed (6010).
+ * be opened is ConnectionFailedException (6010).
  *
  * Example:
  *
@@ -75,7 +75,7 @@ final class PdoSqliteDriver implements Driver
                 : new \PDO($dsn, options: $options);
 
             if ($pdo->exec('PRAGMA journal_mode=WAL') === false || $pdo->exec('PRAGMA foreign_keys=ON') === false) {
-                throw ConnectionException::connectionFailed();
+                throw ConnectionFailedException::toServer();
             }
 
             return new PdoConnection($pdo, $converter);

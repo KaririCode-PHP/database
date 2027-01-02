@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores UUIDs as text: the native UUID type on PostgreSQL, CHAR(36)
@@ -33,7 +34,7 @@ final readonly class UuidType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'uuid');
+        return $value === null ? null : ScalarValue::string($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'uuid');
     }
 
     #[\Override]

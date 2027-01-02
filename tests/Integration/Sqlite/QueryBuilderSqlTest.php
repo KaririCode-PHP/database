@@ -12,6 +12,7 @@ use KaririCode\Database\Core\Query\TakenQuery;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
+use KaririCode\Database\Exception\ParameterMismatchException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
@@ -475,7 +476,7 @@ final class QueryBuilderSqlTest extends TestCase
     {
         $inner = $this->builder()->select('id')->from('people')->where('age > ? AND id > ?')->setParameter(0, 40);
 
-        $this->expectExceptionObject(QueryException::invalidParameterCount());
+        $this->expectExceptionObject(ParameterMismatchException::withPlaceholders());
         $this->builder()->with('old', $inner);
     }
 
@@ -488,7 +489,7 @@ final class QueryBuilderSqlTest extends TestCase
         $outer = $this->builder();
         $outer->select('id')->from('old')->with('old', $inner)->where('id > ' . $outer->createPositionalParameter(1));
 
-        $this->expectExceptionObject(QueryException::invalidParameterCount());
+        $this->expectExceptionObject(ParameterMismatchException::withPlaceholders());
         $outer->executeQuery();
     }
 }

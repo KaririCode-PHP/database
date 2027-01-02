@@ -4,35 +4,36 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Integration\Sqlite;
 
-use KaririCode\Database\Core\Cache\CacheProfile;
-use KaririCode\Database\Core\Connection\ConnectionFactory;
-use KaririCode\Database\Core\Connection\DefaultConnection;
-use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
+use KaririCode\Database\Core\Cache\CacheProfile;
+use KaririCode\Database\Core\Connection\ConnectionFactory;
+use KaririCode\Database\Core\Connection\DefaultConnection;
+use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Core\Driver\Pdo\PdoStatement;
 use KaririCode\Database\Core\Driver\PdoSqliteDriver;
+use KaririCode\Database\Core\Middleware\LoggingMiddleware;
+use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
+use KaririCode\Database\Core\Platform\SqlitePlatform;
+use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Event\QueryExecuted;
 use KaririCode\Database\Event\TransactionRolledBack;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\NoActiveTransactionException;
 use KaririCode\Database\Exception\PlatformException;
 use KaririCode\Database\Exception\TransactionException;
-use KaririCode\Database\Core\Middleware\LoggingMiddleware;
-use KaririCode\Database\Core\Middleware\ProfilingMiddleware;
-use KaririCode\Database\Core\Platform\SqlitePlatform;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\RecordingLogger;
 use KaririCode\Database\Tests\Support\Sqlite;
-use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -377,15 +378,17 @@ final class ConnectionBehaviourTest extends TestCase
     public function commitAndRollBackNeedAnActiveTransaction(): void
     {
         $connection = Sqlite::connection();
+        $refused = [];
 
         foreach (['commit', 'rollBack'] as $method) {
             try {
                 $connection->{$method}();
-                self::fail("{$method}() without a transaction must fail");
-            } catch (TransactionException $e) {
-                self::assertSame('noActiveTransaction', self::factoryOf($e));
+            } catch (NoActiveTransactionException) {
+                $refused[] = $method;
             }
         }
+
+        self::assertSame(['commit', 'rollBack'], $refused);
     }
 
     #[Test]
@@ -663,10 +666,5 @@ final class ConnectionBehaviourTest extends TestCase
         self::assertInstanceOf(\PDOStatement::class, $statement);
 
         return $statement->fetchColumn();
-    }
-
-    private static function factoryOf(TransactionException $e): string
-    {
-        return $e->getCode() === TransactionException::noActiveTransaction()->getCode() ? 'noActiveTransaction' : 'other';
     }
 }

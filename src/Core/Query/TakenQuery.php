@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace KaririCode\Database\Core\Query;
 
 use KaririCode\Database\Contract\QueryBuilder;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\InvalidBuilderStateException;
+use KaririCode\Database\Exception\ParameterMismatchException;
 
 /**
  * A query that another builder takes into its own: the SQL, and the values of
@@ -63,7 +64,7 @@ final readonly class TakenQuery
     /**
      * @param int $names how many names the outer builder has given already
      *
-     * @throws QueryException 6037 when the inner builder has values for some of its "?" only
+     * @throws ParameterMismatchException when the inner builder has values for some of its "?" only
      */
     public static function of(string|QueryBuilder $query, int $names, bool $backslashEscapes): self
     {
@@ -102,8 +103,8 @@ final readonly class TakenQuery
                 return $renamed[substr($place, 1)] ?? $match[0];
             }
 
-            return $renamed[$position++] ?? throw QueryException::invalidParameterCount();
-        }, $sql) ?? throw QueryException::invalidBuilderState();
+            return $renamed[$position++] ?? throw ParameterMismatchException::withPlaceholders();
+        }, $sql) ?? throw InvalidBuilderStateException::innerSqlNotRead();
     }
 
     /**
