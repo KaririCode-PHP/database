@@ -17,9 +17,10 @@ name="${KARIRICODE_DATABASE_TLS_NAME:-kariricode-database-tls}"
 directory="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/$name"
 declare -A ports=([postgres]=15432:5432 [mariadb]=13306:3306) # here:in the container
 
-# The image of a service, with its digest: the workflow stays the only place that pins it.
+# The image of a service, with its digest: the workflow stays the only place that pins it. The first
+# one with the name is that of the job "check"; the matrix of the job "servers" comes after it.
 image() {
-    sed -n "s/^ *image: \($1:.*\)$/\1/p" "$root/.github/workflows/ci.yml" | sort -u
+    sed -n "s/^ *image: \($1:.*\)$/\1/p" "$root/.github/workflows/ci.yml" | sed -n 1p
 }
 
 authority() {
