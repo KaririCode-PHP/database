@@ -7,6 +7,7 @@ namespace KaririCode\Database\Core\Query;
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\Contract\QueryBuilder;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Enum\ParameterType;
 use KaririCode\Database\Enum\UnionType;
 use KaririCode\Database\Exception\QueryException;
 
@@ -325,7 +326,7 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function setMaxResults(?int $limit): static
     {
-        $this->maxResults = $limit;
+        $this->maxResults = $limit === null ? null : self::rows($limit);
 
         return $this;
     }
@@ -333,9 +334,15 @@ final class SqlQueryBuilder implements QueryBuilder
     #[\Override]
     public function setFirstResult(int $offset): static
     {
-        $this->firstResult = $offset;
+        $this->firstResult = self::rows($offset);
 
         return $this;
+    }
+
+    /** SQLite reads a negative number as no limit, or as no offset. */
+    private static function rows(int $count): int
+    {
+        return $count < 0 ? throw QueryException::invalidBuilderState() : $count;
     }
 
     // ── Parameters ───────────────────────────────────────────────────────
@@ -714,7 +721,8 @@ final class SqlQueryBuilder implements QueryBuilder
                 $chunk,
             ));
 
-            $totalAffected += $this->connection->executeStatement($sql, $params);
+            $types = array_map(static fn(mixed $value): int => ParameterType::BOOLEAN->value, array_filter($params, is_bool(...)));
+            $totalAffected += $this->connection->executeStatement(sql: $sql, params: $params, types: $types);
         }
 
         return $totalAffected;

@@ -12,6 +12,20 @@ use PHPUnit\Framework\TestCase;
 final class BulkInsertTest extends TestCase
 {
     #[Test]
+    public function booleansKeepTheirPositionsInSparseRows(): void
+    {
+        $db = Sqlite::connection();
+        $db->executeStatement('CREATE TABLE flags (label TEXT, active INTEGER)');
+        $db->createQueryBuilder()->insert('flags')->bulkValues([
+            ['label' => 'first', 'active' => false],
+            ['label' => 'missing'],
+            ['active' => true, 'label' => 'last'],
+        ])->executeStatement();
+
+        self::assertSame([0, null, 1], array_column($db->executeQuery('SELECT active FROM flags ORDER BY rowid')->fetchAllAssociative(), 'active'));
+    }
+
+    #[Test]
     public function chunksRowsByPlaceholderLimit(): void
     {
         $c = Sqlite::connection();
