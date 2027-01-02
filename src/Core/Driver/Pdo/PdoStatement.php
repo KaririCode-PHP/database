@@ -9,7 +9,8 @@ use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\ParameterType;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\ExecutionFailedException;
+use KaririCode\Database\Exception\ParameterMismatchException;
 
 /**
  * One prepared statement over PDOStatement: binds values with the PDO
@@ -72,7 +73,7 @@ final class PdoStatement implements Statement
         }
 
         if (!$bound) {
-            throw QueryException::invalidParameterCount();
+            throw ParameterMismatchException::withPlaceholders();
         }
     }
 
@@ -92,7 +93,7 @@ final class PdoStatement implements Statement
         }
 
         if (!$executed) {
-            SilentFailure::report(info: $this->stmt->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
+            SilentFailure::report(info: $this->stmt->errorInfo(), failure: ExecutionFailedException::inDriver(), converter: $this->converter);
         }
 
         return new PdoResult($this->stmt, $this->converter);

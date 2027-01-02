@@ -9,7 +9,8 @@ use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
 use KaririCode\Database\Core\Driver\Pdo\PdoConnection;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\InvalidCharsetException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -20,19 +21,19 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  *
  * Preconditions: the host comes from configuration, since who sets it
  * chooses the server. The database name is sent as one value. One that the
- * driver or MySQL would take for another is refused (ConfigurationException
- * 6013): with a NUL byte, more than 192 bytes of UTF-8, a character beyond
- * U+FFFF, such as an emoji, or a byte that is no UTF-8. The charset may
- * hold only letters, digits, "-" and "_" (6019), since it is
- * part of the DSN. tlsCaFile, or the ATTR_SSL_* attributes of pdo_mysql,
- * ask for TLS (ADR-018); an option that would be dropped is refused
- * (6021), and without any the session is in plain text.
+ * driver or MySQL would take for another is refused
+ * (DatabaseNotFoundException): with a NUL byte, more than 192 bytes of
+ * UTF-8, a character beyond U+FFFF, such as an emoji, or a byte that is no
+ * UTF-8. The charset may hold only letters, digits, "-" and "_" (6019),
+ * since it is part of the DSN. tlsCaFile, or the ATTR_SSL_* attributes of
+ * pdo_mysql, ask for TLS (ADR-018); an option that would be dropped is
+ * refused (6021), and without any the session is in plain text.
  *
  * Thread-safety: stateless; each connect() opens a new session.
  *
  * Side effects: opens a network connection. A refused connection becomes
  * a package exception: 1045 and 1044 are credentials (6012), 1049 an
- * unknown database (6013), anything else connectionFailed (6010).
+ * unknown database (6013), anything else ConnectionFailedException (6010).
  *
  * Example:
  *
@@ -70,7 +71,7 @@ final class PdoMySqlDriver implements Driver
     public function connect(ConnectionParams $params): DriverConnection
     {
         if (preg_match('/\A[a-zA-Z0-9_-]*\z/', $params->charset) !== 1) {
-            throw ConfigurationException::invalidCharset();
+            throw InvalidCharsetException::ofConnection();
         }
 
         $dsn = sprintf(
@@ -108,7 +109,7 @@ final class PdoMySqlDriver implements Driver
         $isCut = strlen($database) > self::MAX_BYTES && str_starts_with(strtolower($charset), 'utf8');
 
         if ($isCut || str_contains($database, "\0")) {
-            throw ConfigurationException::databaseNotFound();
+            throw DatabaseNotFoundException::nameNotSentWhole();
         }
 
         return str_replace(';', ';;', MySqlPlatform::wholeName($database, $charset));

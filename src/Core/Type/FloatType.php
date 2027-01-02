@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores double-precision floats: DOUBLE PRECISION on PostgreSQL, DOUBLE
@@ -33,7 +34,7 @@ final readonly class FloatType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?float
     {
-        return $value === null ? null : ScalarValue::asFloat($value, 'float');
+        return $value === null ? null : ScalarValue::float($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'float');
     }
 
     #[\Override]

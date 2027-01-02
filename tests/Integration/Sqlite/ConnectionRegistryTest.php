@@ -10,7 +10,7 @@ use KaririCode\Database\Core\Cache\CachedResult;
 use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\ConnectionRegistry;
 use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionLostException;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\ScriptedSession;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -127,7 +127,7 @@ final class ConnectionRegistryTest extends TestCase
     #[Test]
     public function aLostSessionIsReportedAsDownUntilItIsDropped(): void
     {
-        $lost = new ScriptedSession(['SELECT 1' => static fn(): never => throw ConnectionException::connectionLost()], new CachedResult([]));
+        $lost = new ScriptedSession(['SELECT 1' => static fn(): never => throw ConnectionLostException::toServer()], new CachedResult([]));
         $driver = $this->createStub(Driver::class);
         $driver->method('connect')->willReturn($lost, new ScriptedSession(result: new CachedResult([])));
         $middleware = $this->createStub(Middleware::class);

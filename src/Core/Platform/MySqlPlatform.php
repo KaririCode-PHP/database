@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Platform;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
 use KaririCode\Database\ValueObject\PlatformVersion;
 
 /**
@@ -21,8 +21,8 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * need separate key ranges. The locks belong to the session: release them
  * with releaseAdvisoryLock(), or they last until the session ends.
  * getSetSchemaPathSql() refuses a name with a character beyond U+FFFF,
- * such as an emoji (ConfigurationException 6013), since MySQL would take
- * it for another one.
+ * such as an emoji (DatabaseNotFoundException), since MySQL would take it
+ * for another one.
  *
  * Thread-safety: immutable.
  *
@@ -136,11 +136,8 @@ final class MySqlPlatform implements Platform
         );
     }
 
-    /**
-     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
-     */
     #[\Override]
-    public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
+    public function transactionIsolationSql(TransactionIsolationLevel $level): string
     {
         // SESSION: without it the level holds for the next transaction only, and
         // transactionIsolation() would report a wrong level after it.
@@ -190,7 +187,7 @@ final class MySqlPlatform implements Platform
      *
      * @internal for TenancyMiddleware and PdoMySqlDriver, which know the charset; without it only the character is found
      *
-     * @throws ConfigurationException 6013
+     * @throws DatabaseNotFoundException
      */
     public static function wholeName(string $name, ?string $charset = null): string
     {
@@ -200,7 +197,7 @@ final class MySqlPlatform implements Platform
             default => false,
         };
 
-        return $isAnother ? throw ConfigurationException::databaseNotFound(new \DomainException('MySQL keeps only the characters of UTF-8 up to U+FFFF in a name.')) : $name;
+        return $isAnother ? throw DatabaseNotFoundException::characterMySqlDrops() : $name;
     }
 
     // ── Capability Detection ─────────────────────────────────────────────

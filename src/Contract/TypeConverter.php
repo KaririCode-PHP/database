@@ -9,9 +9,10 @@ namespace KaririCode\Database\Contract;
  * and writes its column declaration, so a datetime, a JSON document or a
  * UUID is stored and read back the same way on every vendor.
  *
- * Preconditions: convertToDatabaseValue() takes the PHP type the
- * converter names, or null; a value it cannot represent throws
- * TypeConversionException (6120).
+ * Preconditions: convertToDatabaseValue() takes the PHP type the converter
+ * names, or null; a value that it cannot write is
+ * UnwritableValueException, and one that convertToPhpValue() cannot read
+ * UnreadableValueException.
  *
  * Thread-safety: implementations are stateless.
  *

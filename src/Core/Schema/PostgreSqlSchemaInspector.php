@@ -24,7 +24,7 @@ use KaririCode\Database\ValueObject\ResultRow;
  * Preconditions: $schema defaults to current_schema(), the first schema of
  * the search path, so after TenancyMiddleware it is the tenant's. One of
  * more than 63 bytes, which the server would cut, is refused
- * (ConfigurationException 6013).
+ * (DatabaseNotFoundException).
  *
  * Thread-safety: holds a connection; not safe to share.
  *

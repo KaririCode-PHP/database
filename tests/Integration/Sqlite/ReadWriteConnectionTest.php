@@ -13,8 +13,8 @@ use KaririCode\Database\Core\Connection\ReadWriteConnection;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
-use KaririCode\Database\Exception\ConnectionException;
-use KaririCode\Database\Exception\TransactionException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\NoActiveTransactionException;
 use KaririCode\Database\Tests\Support\ArrayCache;
 use KaririCode\Database\Tests\Support\DecoratedPrimary;
 use KaririCode\Database\Tests\Support\ScriptedSession;
@@ -262,7 +262,7 @@ final class ReadWriteConnectionTest extends TestCase
     #[Test]
     public function aPingAsksThePrimaryOnly(): void
     {
-        $down = static fn(): ScriptedSession => self::session(['SELECT 1' => static fn(): never => throw ConnectionException::connectionLost()]);
+        $down = static fn(): ScriptedSession => self::session(['SELECT 1' => static fn(): never => throw ConnectionLostException::toServer()]);
 
         self::assertFalse((new ReadWriteConnection(self::mySql($down()), [self::mySql(self::session())]))->ping());
         self::assertTrue((new ReadWriteConnection(self::mySql(self::session()), [self::mySql($down())]))->ping());
@@ -320,7 +320,7 @@ final class ReadWriteConnectionTest extends TestCase
     {
         $connection = new ReadWriteConnection($around(self::who('primary')), [self::who('replica')], sticky: false);
 
-        $this->expectExceptionObject(TransactionException::noActiveTransaction());
+        $this->expectExceptionObject(NoActiveTransactionException::onConnection());
         $connection->transactional(static function (Connection $primary) use ($connection): mixed {
             $primary->commit();
 

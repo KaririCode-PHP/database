@@ -33,7 +33,7 @@ use Psr\EventDispatcher\EventDispatcherInterface;
  * Preconditions: middlewares are listed outermost first; ADR-002 asks for
  * Logging, Profiling, Retry, Tenancy, so a retried connect re-runs the
  * tenant switch. The driver name is pdo_mysql, pdo_pgsql or pdo_sqlite
- * (ConfigurationException 6020 otherwise).
+ * (UnknownDriverException otherwise).
  *
  * Thread-safety: immutable; safe to share. Each call opens a new session.
  *

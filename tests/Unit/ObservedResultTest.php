@@ -9,7 +9,7 @@ use KaririCode\Database\Core\Connection\ConnectionFactory;
 use KaririCode\Database\Core\Connection\DefaultConnection;
 use KaririCode\Database\Core\Connection\ObservedResult;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DeadlockException;
 use KaririCode\Database\Tests\Support\ScriptedSession;
 use KaririCode\Database\ValueObject\ConnectionParams;
 use KaririCode\Database\ValueObject\PlatformVersion;
@@ -48,7 +48,7 @@ final class ObservedResultTest extends TestCase
     #[Test]
     public function aFailureAmongTheRowsEndsTheTransaction(\Closure $read): void
     {
-        $deadlock = QueryException::deadlock();
+        $deadlock = DeadlockException::brokenByServer();
         $connection = new DefaultConnection(new ScriptedSession(result: $this->failingWith($deadlock)), new MySqlPlatform(new PlatformVersion('mysql', 8)));
 
         $connection->beginTransaction();

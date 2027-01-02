@@ -16,10 +16,15 @@ use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Enum\TransactionIsolationLevel;
 use KaririCode\Database\Event\ConnectionError;
 use KaririCode\Database\Event\TransactionRolledBack;
-use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionLostException;
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\ExecutionFailedException;
+use KaririCode\Database\Exception\ForeignKeyViolationException;
+use KaririCode\Database\Exception\InvalidStatementException;
+use KaririCode\Database\Exception\LockTimeoutException;
 use KaririCode\Database\Exception\TransactionException;
+use KaririCode\Database\Exception\UniqueViolationException;
 use KaririCode\Database\Tests\Support\RecordingDispatcher;
 use KaririCode\Database\Tests\Support\ScriptedSession;
 use KaririCode\Database\ValueObject\PlatformVersion;
@@ -39,12 +44,12 @@ final class ServerTransactionTest extends TestCase
     public static function failedStatements(): iterable
     {
         foreach (['mysql', 'mariadb'] as $vendor) {
-            yield "{$vendor}: a deadlock needs no question" => [$vendor, QueryException::deadlock(), false, ['ROLLBACK'], true];
-            yield "{$vendor}: a timeout that kept the transaction" => [$vendor, QueryException::lockTimeout(), true, ['DO 0', 'COMMIT'], false];
-            yield "{$vendor}: a timeout that ended it" => [$vendor, QueryException::lockTimeout(), false, ['DO 0'], true];
-            yield "{$vendor}: an error that kept it" => [$vendor, QueryException::uniqueViolation(), true, ['DO 0', 'COMMIT'], false];
-            yield "{$vendor}: DDL that committed before it failed" => [$vendor, QueryException::syntaxError(), false, ['DO 0'], false];
-            yield "{$vendor}: a lost session" => [$vendor, ConnectionException::connectionLost(), false, ['ROLLBACK'], true];
+            yield "{$vendor}: a deadlock needs no question" => [$vendor, DeadlockException::brokenByServer(), false, ['ROLLBACK'], true];
+            yield "{$vendor}: a timeout that kept the transaction" => [$vendor, LockTimeoutException::whileWaiting(), true, ['DO 0', 'COMMIT'], false];
+            yield "{$vendor}: a timeout that ended it" => [$vendor, LockTimeoutException::whileWaiting(), false, ['DO 0'], true];
+            yield "{$vendor}: an error that kept it" => [$vendor, UniqueViolationException::byStatement(), true, ['DO 0', 'COMMIT'], false];
+            yield "{$vendor}: DDL that committed before it failed" => [$vendor, InvalidStatementException::refusedByServer(), false, ['DO 0'], false];
+            yield "{$vendor}: a lost session" => [$vendor, ConnectionLostException::toServer(), false, ['ROLLBACK'], true];
         }
     }
 
@@ -76,8 +81,8 @@ final class ServerTransactionTest extends TestCase
     /** @return iterable<string, array{DatabaseException, ?int}> what answers the question, and the refusal of the commit */
     public static function questionsWithoutAnAnswer(): iterable
     {
-        yield 'an unbuffered result is open, and so is the transaction' => [QueryException::executeFailed(), null];
-        yield 'the session is gone' => [ConnectionException::connectionLost(), 6060];
+        yield 'an unbuffered result is open, and so is the transaction' => [ExecutionFailedException::inDriver(), null];
+        yield 'the session is gone' => [ConnectionLostException::toServer(), 6060];
     }
 
     #[DataProvider('questionsWithoutAnAnswer')]
@@ -86,7 +91,7 @@ final class ServerTransactionTest extends TestCase
     public function aQuestionThatFailsIsAnAnswerToo(DatabaseException $answer, ?int $refusal): void
     {
         $session = new ScriptedSession([
-            'FAIL' => static fn(): never => throw QueryException::executeFailed(),
+            'FAIL' => static fn(): never => throw ExecutionFailedException::inDriver(),
             'DO 0' => static fn(): never => throw $answer,
         ]);
         $connection = self::mySql($session);
@@ -220,7 +225,7 @@ final class ServerTransactionTest extends TestCase
     {
         $session = self::sessionWithRows(buffered: false, script: array_fill_keys(['DO 0', 'UPDATE'], static function (ScriptedSession $s): void {
             if ($s->open) {
-                throw QueryException::executeFailed();
+                throw ExecutionFailedException::inDriver();
             }
         }));
         $connection = self::mySql($session);
@@ -239,7 +244,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aRefusedReleaseOfASavepointReachesTheCaller(): void
     {
-        $refusal = QueryException::executeFailed();
+        $refusal = ExecutionFailedException::inDriver();
         $session = new ScriptedSession(['RELEASE SAVEPOINT kariricode_sp_2' => static fn(): never => throw $refusal]);
         $connection = self::mySql($session);
 
@@ -255,7 +260,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aMissingSavepointUndoesTheWholeTransaction(): void
     {
-        $missing = QueryException::syntaxError();
+        $missing = InvalidStatementException::refusedByServer();
         $session = new ScriptedSession(['ROLLBACK TO SAVEPOINT kariricode_sp_2' => static fn(): never => throw $missing]);
         $events = new RecordingDispatcher();
         $connection = new DefaultConnection($session, new MySqlPlatform(new PlatformVersion('mysql', 8)), $events);
@@ -276,7 +281,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aFailedRollBackDoesNotReplaceTheFailure(): void
     {
-        $session = new ScriptedSession(['ROLLBACK' => static fn(): never => throw ConnectionException::connectionLost()]);
+        $session = new ScriptedSession(['ROLLBACK' => static fn(): never => throw ConnectionLostException::toServer()]);
         $events = new RecordingDispatcher();
         $connection = new DefaultConnection($session, new MySqlPlatform(new PlatformVersion('mysql', 8)), $events);
         $stopped = new \DomainException('stop');
@@ -289,8 +294,8 @@ final class ServerTransactionTest extends TestCase
     /** @return iterable<string, array{DatabaseException, int}> */
     public static function refusedCommits(): iterable
     {
-        yield 'refused, so nothing is stored' => [QueryException::deadlock(), 1];
-        yield 'lost, so nobody knows' => [ConnectionException::connectionLost(), 0];
+        yield 'refused, so nothing is stored' => [DeadlockException::brokenByServer(), 1];
+        yield 'lost, so nobody knows' => [ConnectionLostException::toServer(), 0];
     }
 
     #[DataProvider('refusedCommits')]
@@ -315,10 +320,10 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function postgreSqlIsAskedBeforeACommitThatItWouldTurnIntoARollback(): void
     {
-        $duplicate = QueryException::uniqueViolation();
+        $duplicate = UniqueViolationException::byStatement();
         $session = new ScriptedSession([
             'FAIL' => static fn(): never => throw $duplicate,
-            'SELECT 1' => static fn(): never => throw QueryException::executeFailed(),
+            'SELECT 1' => static fn(): never => throw ExecutionFailedException::inDriver(),
         ]);
         $events = new RecordingDispatcher();
         $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)), $events);
@@ -354,10 +359,10 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function everyCallThatFailsCountsAsAnErrorOfTheTransaction(string $sent, \Closure $call): void
     {
-        $failure = QueryException::executeFailed();
+        $failure = ExecutionFailedException::inDriver();
         $session = new ScriptedSession([
             $sent => static fn(): never => throw $failure,
-            'SELECT 1' => static fn(): never => throw QueryException::executeFailed(),
+            'SELECT 1' => static fn(): never => throw ExecutionFailedException::inDriver(),
         ]);
         $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
 
@@ -375,7 +380,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aFailedPingCountsAsAnErrorOfTheTransaction(): void
     {
-        $session = new ScriptedSession(['SELECT 1' => static fn(): never => throw QueryException::executeFailed()]);
+        $session = new ScriptedSession(['SELECT 1' => static fn(): never => throw ExecutionFailedException::inDriver()]);
         $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
 
         $connection->beginTransaction();
@@ -389,7 +394,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function postgreSqlIsNotAskedForATransactionThatOnlyFailed(): void
     {
-        $session = new ScriptedSession(['FAIL' => static fn(): never => throw QueryException::uniqueViolation()]);
+        $session = new ScriptedSession(['FAIL' => static fn(): never => throw UniqueViolationException::byStatement()]);
         $connection = new DefaultConnection($session, new PostgreSqlPlatform(new PlatformVersion('postgresql', 16)));
 
         $connection->transactional(static fn(DefaultConnection $c): int => $c->executeStatement('INSERT'));
@@ -404,7 +409,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function mySqlCommitsWhatSucceededBesideAFailedStatement(): void
     {
-        $session = new ScriptedSession(['FAIL' => static fn(): never => throw QueryException::uniqueViolation()]);
+        $session = new ScriptedSession(['FAIL' => static fn(): never => throw UniqueViolationException::byStatement()]);
         $connection = self::mySql($session);
 
         $connection->beginTransaction();
@@ -454,7 +459,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function eachCallerAroundAMissingSavepointEndsItsBoundary(): void
     {
-        $missing = QueryException::syntaxError();
+        $missing = InvalidStatementException::refusedByServer();
         $session = new ScriptedSession(['ROLLBACK TO SAVEPOINT kariricode_sp_3' => static fn(): never => throw $missing]);
         $connection = self::mySql($session);
 
@@ -492,7 +497,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aFailedStatementIsReportedWithItsSql(): void
     {
-        $failure = QueryException::executeFailed();
+        $failure = ExecutionFailedException::inDriver();
         $events = new RecordingDispatcher();
         $connection = new DefaultConnection(new ScriptedSession(['FAIL' => static fn(): never => throw $failure]), new MySqlPlatform(new PlatformVersion('mysql', 8)), $events);
 
@@ -512,7 +517,7 @@ final class ServerTransactionTest extends TestCase
     #[Test]
     public function aDriverWithoutAPdoHandleIsBelieved(): void
     {
-        $refusal = QueryException::foreignKeyViolation();
+        $refusal = ForeignKeyViolationException::byStatement();
         $session = $this->createMock(DriverConnection::class);
         $session->method('nativeConnection')->willReturn(new \stdClass());
         $session->method('commit')->willThrowException($refusal);
@@ -558,7 +563,7 @@ final class ServerTransactionTest extends TestCase
         $statement->method('execute')->willReturn($result);
         $session = $this->createMock(DriverConnection::class);
         $session->method('prepare')->willReturn($statement);
-        $session->method('exec')->willThrowException(QueryException::deadlock());
+        $session->method('exec')->willThrowException(DeadlockException::brokenByServer());
         $connection = self::mySql($session);
 
         $connection->beginTransaction();

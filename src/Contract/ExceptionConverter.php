@@ -22,7 +22,7 @@ use KaririCode\Database\Exception\DatabaseException;
  *
  * ```php
  * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\UniqueViolationException;
  *
  * $converter = new SqliteExceptionConverter();
  * $pdo = new PDO('sqlite::memory:');
@@ -36,7 +36,7 @@ use KaririCode\Database\Exception\DatabaseException;
  * }
  *
  * assert(isset($refused));
- * assert($refused instanceof QueryException && $refused->getCode() === 6032);
+ * assert($refused instanceof UniqueViolationException);
  * ```
  *
  * References: ADR-004 (semantic exception conversion); SPEC-001 §3.1.

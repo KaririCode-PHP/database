@@ -66,3 +66,12 @@ A session lost during `COMMIT` may have stored the transaction, and the failure 
   writes in English, and a lost session is 6011.
 - In a silent mode `SilentFailure` reads `errorInfo()`: a call that failed because the
   session is lost is 6011 on every database. Any other one keeps its code (6038, 6039).
+
+## Amendment — 2027-01-02: a row that changed after the snapshot of MariaDB
+
+From 11.6.2 on, MariaDB changes or locks no row that another session changed after the first
+read of the transaction (`innodb_snapshot_isolation`). It rolls the whole transaction back with
+the error 1020 and the SQLSTATE HY000. The connection knew that the transaction was over,
+because it asks the server (ADR-005), but the caller got 6039 and the retry policy said no.
+Now 1020 is `DeadlockException` 6035, as SQLSTATE 40001 is on PostgreSQL: nothing was stored,
+and the operation can be repeated. MySQL has no such rule and never sends it.

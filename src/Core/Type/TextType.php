@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores long text: LONGTEXT on MySQL and MariaDB, TEXT elsewhere.
@@ -31,7 +32,7 @@ final readonly class TextType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asString($value, 'text');
+        return $value === null ? null : ScalarValue::string($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'text');
     }
 
     #[\Override]

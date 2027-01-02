@@ -7,7 +7,8 @@ namespace KaririCode\Database\Core\Driver\Pdo;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\ExceptionConverter;
 use KaririCode\Database\Contract\Statement;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\ExecutionFailedException;
+use KaririCode\Database\Exception\PreparationFailedException;
 
 /**
  * The driver-level connection over one PDO handle: prepares, executes and
@@ -17,8 +18,8 @@ use KaririCode\Database\Exception\QueryException;
  *
  * Preconditions: the PDO handle is open and in ERRMODE_EXCEPTION, as the
  * three PDO drivers configure it. With another error mode every failure is
- * still an exception, with a code that says less: prepareFailed (6038) or
- * executeFailed (6039).
+ * still an exception, of a class that says less: PreparationFailedException
+ * (6038) or ExecutionFailedException (6039).
  *
  * Thread-safety: not safe to share; one PDO handle is one session.
  *
@@ -64,7 +65,7 @@ final class PdoConnection implements DriverConnection
         }
 
         if ($stmt === false) {
-            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::prepareFailed(), converter: $this->converter);
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: PreparationFailedException::inDriver(), converter: $this->converter);
         }
 
         return new PdoStatement($stmt, $this->converter);
@@ -80,7 +81,7 @@ final class PdoConnection implements DriverConnection
         }
 
         if ($result === false) {
-            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: ExecutionFailedException::inDriver(), converter: $this->converter);
         }
 
         return $result;
@@ -130,13 +131,13 @@ final class PdoConnection implements DriverConnection
         }
 
         if (!$done) {
-            SilentFailure::report(info: $this->pdo->errorInfo(), failure: QueryException::executeFailed(), converter: $this->converter);
+            SilentFailure::report(info: $this->pdo->errorInfo(), failure: ExecutionFailedException::inDriver(), converter: $this->converter);
         }
     }
 
     /** PDO::lastInsertId() returns false when the driver does not report the id. */
     private static function insertId(mixed $id): string
     {
-        return is_string($id) ? $id : throw QueryException::executeFailed();
+        return is_string($id) ? $id : throw ExecutionFailedException::inDriver();
     }
 }

@@ -21,7 +21,8 @@ use KaririCode\Database\Core\Type\JsonType;
 use KaririCode\Database\Core\Type\ScalarValue;
 use KaririCode\Database\Core\Type\TimeType;
 use KaririCode\Database\Core\Type\TypeRegistry;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
+use KaririCode\Database\Exception\UnwritableValueException;
 use KaririCode\Database\Tests\Support\PhpSettings;
 use KaririCode\Database\ValueObject\PlatformVersion;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -31,7 +32,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
-/** A text that is no value of its type fails with 6120, and the message does not repeat it; what a server writes is read. */
+/** A text that is no value of its type is refused, and the message does not repeat it; what a server writes is read. */
 #[CoversClass(DateTimeText::class)]
 #[CoversClass(DateType::class)]
 #[CoversClass(DateTimeType::class)]
@@ -238,9 +239,9 @@ final class TypeConversionTest extends TestCase
         try {
             self::read($type, $text);
             self::fail('the text was read');
-        } catch (TypeConversionException $e) {
-            self::assertSame([6120, 'string', $type], [$e->getCode(), $e->phpType, $e->dbType]);
-            self::assertSame("[DB_6120] Cannot convert a string value to the {$type} type.", $e->getMessage());
+        } catch (UnreadableValueException $e) {
+            self::assertSame(['string', $type], [$e->phpType, $e->dbType]);
+            self::assertSame("[DB_6120] Cannot read a value of type string as the type {$type}.", $e->getMessage());
             self::assertNull($e->getPrevious(), 'the exception of PHP repeats the text');
         }
     }
@@ -263,8 +264,8 @@ final class TypeConversionTest extends TestCase
         try {
             (new TypeRegistry())->get($type)->convertToDatabaseValue($value, self::platform());
             self::fail('the value was written');
-        } catch (TypeConversionException $e) {
-            self::assertSame(6120, $e->getCode());
+        } catch (UnwritableValueException $e) {
+            self::assertSame([get_debug_type($value), $type], [$e->phpType, $e->dbType]);
             self::assertStringNotContainsString('s3cr3t', $e->getMessage());
         }
     }
@@ -293,8 +294,8 @@ final class TypeConversionTest extends TestCase
         try {
             (new TypeRegistry())->get($type)->convertToDatabaseValue($value, self::platform());
             self::fail('the value was written');
-        } catch (TypeConversionException $e) {
-            self::assertSame([6120, $phpType, $type], [$e->getCode(), $e->phpType, $e->dbType]);
+        } catch (UnwritableValueException $e) {
+            self::assertSame([$phpType, $type], [$e->phpType, $e->dbType]);
             self::assertStringNotContainsString('s3cr3t', $e->getMessage());
         }
     }
@@ -404,8 +405,7 @@ final class TypeConversionTest extends TestCase
             try {
                 (new TypeRegistry())->get('json')->convertToDatabaseValue(['end' => INF], self::platform());
                 self::fail('the document was written');
-            } catch (TypeConversionException $e) {
-                self::assertSame(6120, $e->getCode());
+            } catch (UnwritableValueException) {
             }
 
             return ini_get('serialize_precision');
@@ -467,7 +467,7 @@ final class TypeConversionTest extends TestCase
     #[Test]
     public function aValueThatIsNoBooleanIsNotWritten(mixed $value): void
     {
-        $this->expectException(TypeConversionException::class);
+        $this->expectException(UnwritableValueException::class);
 
         (new TypeRegistry())->get('boolean')->convertToDatabaseValue($value, self::platform());
     }

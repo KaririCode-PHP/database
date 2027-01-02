@@ -6,7 +6,8 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores a \DateInterval as its ISO 8601 duration in a VARCHAR(255) on
@@ -54,7 +55,7 @@ final readonly class DateIntervalType implements TypeConverter
                 . $value->h . 'H' . $value->i . 'M' . $value->s . 'S';
         }
 
-        throw TypeConversionException::conversionFailed(get_debug_type($value), 'dateinterval');
+        throw UnwritableValueException::forType(get_debug_type($value), 'dateinterval');
     }
 
     #[\Override]
@@ -72,7 +73,7 @@ final readonly class DateIntervalType implements TypeConverter
             $interval = new \DateInterval($duration);
         } catch (\DateMalformedIntervalStringException) {
             // Without the exception of PHP, whose message repeats the text.
-            $interval = self::ofParts($duration) ?? throw TypeConversionException::conversionFailed(get_debug_type($value), 'dateinterval');
+            $interval = self::ofParts($duration) ?? throw UnreadableValueException::forType(get_debug_type($value), 'dateinterval');
         }
 
         $interval->invert = $isInverted ? 1 : 0;

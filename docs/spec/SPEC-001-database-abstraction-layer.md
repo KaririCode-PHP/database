@@ -3,7 +3,7 @@
 | Field             | Value                                    |
 |-------------------|------------------------------------------|
 | Status            | Final                                    |
-| Date              | 2026-03-08, revised 2026-12-28 for 5.2.0 |
+| Date              | 2026-03-08, revised 2027-01-02 for 6.0.0 |
 | ARFA Version      | 1.3                                      |
 | Conformance Level | 1                                        |
 | Error Code Range  | DB-6000–6199                             |
@@ -72,7 +72,7 @@ SQL-only database abstraction layer for the ORM, DataFlow and Tenancy packages. 
 - `currentTimestampSql(): string`
 - `getUpsertSql(string $table, array $columns, array $conflictColumns): string`
 - `getBulkInsertSql(string $table, array $columns, int $rowCount): string`
-- `setTransactionIsolationSql(TransactionIsolationLevel $level): string`; deprecated, renamed `transactionIsolationSql()` in 6.0.0 (E-089; ADR-017)
+- `transactionIsolationSql(TransactionIsolationLevel $level): string`
 - `getBooleanLiteral(bool $value): string`
 - `getAdvisoryLockSql(int $key): string`, `getTryAdvisoryLockSql(int $key): string`, `getReleaseAdvisoryLockSql(int $key): ?string`
 - `getSetSchemaPathSql(string $schema): string`; a name that the server would take for another is refused (§3.3)
@@ -135,7 +135,7 @@ They go to a PSR-14 `EventDispatcherInterface` (§8).
 
 A value without a type is bound as `STRING`, where PDO writes `false` as an empty string. A float bound as `STRING`, `ASCII` or `BINARY` is the shortest text that gives the same float back, such as `1234567890123.45`, `0.30000000000000004` or `1.0E+25`, whatever `precision` and `serialize_precision` are set to; the types that return text, the documents of `json` and the array keys write a float the same way. A host that fixes `serialize_precision` in its pool, or disables `ini_set()`, keeps the digits of its setting in a `json` document. `INF` and `NAN` go as these words. SQLite may read a text of 16 or 17 digits as the float next to it.
 
-`TypeRegistry` holds 18 converters, and `register()` adds others or replaces them. A text that is no value of its type is refused with 6120 (ADR-007):
+`TypeRegistry` holds 18 converters, and `register()` adds others or replaces them. A text that is no value of its type is refused, with 6120 when it is read and with 6122 when it is written (ADR-007; ADR-017):
 
 | Type | What it reads | PHP value |
 |---|---|---|
@@ -373,48 +373,57 @@ The events are readonly value objects that implement `DataStoreEvent`. `QueryExe
 
 ## §12 Error Codes and Ecosystem Registry
 
-Range **6000–6199**. Generated from `src/Exception`; `ExceptionConformanceTest` enforces uniqueness, range, prefix and family, and `ExceptionShapeTest` the shape of Specification 4.8.1 §8.4 with what 6.0.0 completes listed: a class per code, and the family of who can fix each failure, which separates the misuses of `QueryException` (6030, 6037, 6040) and `TransactionException` (6060) from the faults of the server (ADR-017).
+Range **6000–6199**. Each failure is a final class with one code and the family of who can fix it, as Specification 4.8.1 §8.4 asks (ADR-017), and a named constructor for each rule. `ExceptionConformanceTest` enforces uniqueness, range, prefix and family, `ExceptionShapeTest` the shape, and `ErrorCodeTableTest` compares each row below with what its constructor builds.
+
+Seven interfaces group the classes, so that one `catch` takes them together: `ConnectionException` (6010, 6011, 6015), `ConfigurationException` (6012, 6013, 6016–6021, 6121), `QueryException` (6030–6041, 6102), `TransactionException` (6060, 6062, 6063), `PlatformException` (6080–6083), `SchemaException` (6100, 6101) and `TypeConversionException` (6120, 6122). Until 5.2 these were the classes. The codes 6014, 6061 and 6084, which no release raised, went with 6.0.0 and stay unused.
 
 | Code | Exception | Factory | Family | Message |
 |---|---|---|---|---|
-| 6010 | `ConnectionException` | `connectionFailed()` | Runtime | Could not connect to the database server. |
-| 6011 | `ConnectionException` | `connectionLost()` | Runtime | The connection to the database server was lost. |
-| 6012 | `ConfigurationException` | `authenticationFailed()` | Configuration | The database server rejected the configured credentials. |
-| 6013 | `ConfigurationException` | `databaseNotFound()` | Configuration | The configured database does not exist on the server. |
-| 6014 | `ConnectionException` | `connectionTimeout()` | Runtime | Connecting to the database server timed out. |
-| 6015 | `ConnectionException` | `tooManyConnections()` | Runtime | The database server refused the connection: too many connections. |
-| 6016 | `ConfigurationException` | `invalidDsn()` | Configuration | Invalid DSN: the value could not be parsed as a URI. |
-| 6017 | `ConfigurationException` | `unknownDsnScheme()` | Configuration | Unknown DSN scheme. |
-| 6018 | `ConfigurationException` | `connectionNotConfigured()` | Configuration | No connection is configured under the requested name. |
-| 6019 | `ConfigurationException` | `invalidCharset()` | Configuration | Invalid charset: only letters, digits, hyphen and underscore are allowed. |
-| 6020 | `ConfigurationException` | `unknownDriver()` | Configuration | Unknown driver: the supported drivers are pdo_mysql, pdo_pgsql and pdo_sqlite. |
+| 6010 | `ConnectionFailedException` | `toServer()` | Runtime | Could not connect to the database server. |
+| 6011 | `ConnectionLostException` | `toServer()` | Runtime | The connection to the database server was lost. |
+| 6012 | `CredentialsRejectedException` | `byServer()` | Configuration | The database server rejected the configured credentials. |
+| 6013 | `DatabaseNotFoundException` | `onServer()` | Configuration | The configured database does not exist on the server. |
+| 6013 | `DatabaseNotFoundException` | `nameNotSentWhole()` | Configuration | The driver or the server would cut or change the name of the database on the way. |
+| 6013 | `DatabaseNotFoundException` | `nameOver63Bytes()` | Configuration | PostgreSQL uses the first 63 bytes of a name only, and this one is longer. |
+| 6013 | `DatabaseNotFoundException` | `schemaNamedAfterAccount()` | Configuration | PostgreSQL reads "$user" as the schema that is named after the account. |
+| 6013 | `DatabaseNotFoundException` | `characterMySqlDrops()` | Configuration | MySQL keeps only the characters of UTF-8 up to U+FFFF in a name. |
+| 6013 | `DatabaseNotFoundException` | `tenantNotAString()` | Configuration | The resolver of the tenant gave a value that is no string. |
+| 6013 | `DatabaseNotFoundException` | `withoutTenantOrDatabase()` | Configuration | A persistent session of MySQL needs a tenant or a configured database to go back to. |
+| 6015 | `TooManyConnectionsException` | `onServer()` | Runtime | The database server refused the connection: too many connections. |
+| 6016 | `InvalidDsnException` | `notAUri()` | Configuration | Invalid DSN: the value could not be parsed as a URI. |
+| 6016 | `InvalidDsnException` | `withFragment()` | Configuration | Invalid DSN: what follows a raw # would be lost; write the character as %23. |
+| 6017 | `UnknownDsnSchemeException` | `withoutDriver()` | Configuration | Unknown DSN scheme. |
+| 6018 | `ConnectionNotConfiguredException` | `underName()` | Configuration | No connection is configured under the requested name. |
+| 6019 | `InvalidCharsetException` | `ofConnection()` | Configuration | Invalid charset: only letters, digits, hyphen and underscore are allowed. |
+| 6020 | `UnknownDriverException` | `ofConnection()` | Configuration | Unknown driver: the supported drivers are pdo_mysql, pdo_pgsql and pdo_sqlite. |
 | 6021 | `UnusableTlsOptionException` | `named()` (`$option`) | Configuration | The driver cannot apply the TLS option named in $option: over a network set tlsCaFile, or tls_ca_file in a DSN, to a readable CA file; a Unix socket takes none. |
-| 6030 | `QueryException` | `syntaxError()` | Runtime | The statement has a syntax error or violates an access rule. |
-| 6031 | `QueryException` | `constraintViolation()` | Runtime | An integrity constraint was violated. |
-| 6032 | `QueryException` | `uniqueViolation()` | Runtime | A unique constraint was violated. |
-| 6033 | `QueryException` | `foreignKeyViolation()` | Runtime | A foreign key constraint was violated. |
-| 6034 | `QueryException` | `notNullViolation()` | Runtime | A NOT NULL constraint was violated. |
-| 6035 | `QueryException` | `deadlock()` | Runtime | The transaction was chosen as a deadlock victim. |
-| 6036 | `QueryException` | `lockTimeout()` | Runtime | Lock wait timeout exceeded. |
-| 6037 | `QueryException` | `invalidParameterCount()` | Runtime | The bound parameters do not match the statement placeholders. |
-| 6038 | `QueryException` | `prepareFailed()` | Runtime | The statement could not be prepared. |
-| 6039 | `QueryException` | `executeFailed()` | Runtime | The statement failed to execute. |
-| 6040 | `QueryException` | `invalidBuilderState()` | Runtime | The query builder is in an invalid state. |
-| 6041 | `QueryException` | `missingColumn()` | Runtime | The result row lacks an expected column. |
-| 6060 | `TransactionException` | `noActiveTransaction()` | Runtime | There is no active transaction. |
-| 6061 | `TransactionException` | `savepointFailed()` | Runtime | A savepoint operation failed. |
-| 6062 | `TransactionException` | `commitFailed()` | Runtime | The transaction could not be committed. |
-| 6063 | `TransactionException` | `advisoryLockNotAcquired()` | Runtime | The advisory lock was not acquired; another session holds it. |
-| 6080 | `PlatformException` | `unsupportedFeature()` (`$feature`) | Configuration | This platform does not support the feature: {$feature}. |
-| 6081 | `PlatformException` | `savepointsNotSupported()` | Configuration | This platform does not support savepoints. |
-| 6082 | `PlatformException` | `schemasNotSupported()` | Configuration | This platform does not support schemas. |
-| 6083 | `PlatformException` | `advisoryLocksNotSupported()` | Configuration | This platform does not support advisory locks. |
-| 6084 | `PlatformException` | `unknownColumnType()` | Configuration | Unknown column type. |
-| 6100 | `SchemaException` | `tableNotFound()` | Configuration, and NotFound until 6.0.0 | The requested table does not exist. |
-| 6101 | `SchemaException` | `columnNotFound()` | Configuration, and NotFound until 6.0.0 | The requested column does not exist. |
-| 6102 | `QueryException` | `introspectionFailed()` | Runtime | Schema introspection failed. |
-| 6120 | `TypeConversionException` | `conversionFailed()` (`$phpType`, `$dbType`) | Runtime | Cannot convert a {$phpType} value to the {$dbType} type. |
-| 6121 | `ConfigurationException` | `unknownType()` | Configuration | No type converter is registered under the requested name. |
+| 6030 | `InvalidStatementException` | `refusedByServer()` | Configuration | The statement has a syntax error or violates an access rule. |
+| 6031 | `ConstraintViolationException` | `byStatement()` | Runtime | An integrity constraint was violated. |
+| 6032 | `UniqueViolationException` | `byStatement()` | Runtime | A unique constraint was violated. |
+| 6033 | `ForeignKeyViolationException` | `byStatement()` | Runtime | A foreign key constraint was violated. |
+| 6034 | `NotNullViolationException` | `byStatement()` | Runtime | A NOT NULL constraint was violated. |
+| 6035 | `DeadlockException` | `brokenByServer()` | Runtime | The transaction was chosen as a deadlock victim. |
+| 6036 | `LockTimeoutException` | `whileWaiting()` | Runtime | Lock wait timeout exceeded. |
+| 6037 | `ParameterMismatchException` | `withPlaceholders()` | Configuration | The bound parameters do not match the statement placeholders. |
+| 6038 | `PreparationFailedException` | `inDriver()` | Runtime | The statement could not be prepared. |
+| 6039 | `ExecutionFailedException` | `inDriver()` | Runtime | The statement failed to execute. |
+| 6040 | `InvalidBuilderStateException` | `withoutStatement()` | Configuration | The query builder has no statement yet: begin with select(), insert(), update(), delete() or union(). |
+| 6040 | `InvalidBuilderStateException` | `negativeRowCount()` | Configuration | The limit and the offset of a query are not negative. |
+| 6040 | `InvalidBuilderStateException` | `innerSqlNotRead()` | Configuration | The placeholders in the SQL of an inner query could not be read. |
+| 6041 | `MissingColumnException` | `inRow()` | Configuration | The result row lacks an expected column. |
+| 6060 | `NoActiveTransactionException` | `onConnection()` | Configuration | There is no active transaction. |
+| 6062 | `CommitFailedException` | `afterFailedStatement()` | Runtime | The transaction could not be committed. |
+| 6063 | `AdvisoryLockNotAcquiredException` | `heldByAnotherSession()` | Runtime | The advisory lock was not acquired; another session holds it. |
+| 6080 | `UnsupportedFeatureException` | `named()` (`$feature`) | Configuration | This platform does not support the feature: {$feature}. |
+| 6081 | `SavepointsNotSupportedException` | `byPlatform()` | Configuration | This platform does not support savepoints. |
+| 6082 | `SchemasNotSupportedException` | `byPlatform()` | Configuration | This platform does not support schemas. |
+| 6083 | `AdvisoryLocksNotSupportedException` | `byPlatform()` | Configuration | This platform does not support advisory locks. |
+| 6100 | `TableNotFoundException` | `inSchema()` | Configuration | The requested table does not exist. |
+| 6101 | `ColumnNotFoundException` | `inTable()` | Configuration | The requested column does not exist. |
+| 6102 | `IntrospectionFailedException` | `withoutDatabase()` | Configuration | The connection has no database selected: name the schema, or configure a database. |
+| 6120 | `UnreadableValueException` | `forType()` (`$phpType`, `$dbType`) | Runtime | Cannot read a value of type {$phpType} as the type {$dbType}. |
+| 6121 | `UnknownTypeException` | `underName()` | Configuration | No type converter is registered under the requested name. |
+| 6122 | `UnwritableValueException` | `forType()` (`$phpType`, `$dbType`) | Configuration | Cannot write a value of type {$phpType} as the type {$dbType}. |
 
 ### Ecosystem registry (as recorded on 2026-10-04)
 

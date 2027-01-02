@@ -72,7 +72,7 @@ The threats are hypotheses drawn from these boundaries, not findings.
 | One tenant reading the rows of another | each session opens in its tenant's schema or database, or not at all when the server would take the name for another, and a persistent one belongs to one tenant; a cached result stays with its server, database, user and tenant; a condition of the query builder applies as a whole beside the one that names the tenant | grants on the server: the schema is routing, not permission; where tenants share a table, the condition that names the tenant | V8.4.1 |
 | A false entry in the cache | an entry that is not a list of rows is a miss, and nothing is unserialized | a store that only the application writes | V1.5.2 |
 | Half of an operation after a failure | `transactional()` stores every write or none; when the server ends the transaction by itself, nothing runs until the caller has ended it too | put the whole operation in one transaction, without DDL on MySQL and MariaDB | V2.3.3, V16.5.3 |
-| A value that changes on the way | an integer beyond the range of PHP, a date that does not exist and a text that is no value of its type are refused (6120); a float is sent with all its digits | the `bigint` type for unsigned 64-bit columns | V1.4.2 |
+| A value that changes on the way | an integer beyond the range of PHP, a date that does not exist and a text that is no value of its type are refused (6120 when read, 6122 when written); a float is sent with all its digits | the `bigint` type for unsigned 64-bit columns | V1.4.2 |
 | Exhausted connections, memory or time | bounded retries, chunks and row-by-row reading | the limits of [What costs time or memory](#what-costs-time-or-memory) | V15.1.3, V15.2.2 |
 | A tampered or vulnerable dependency or tool | locks that name each commit, audits, actions pinned by commit, a verified DevKit, signed tags | its own locks and audits | V15.1.1, V15.1.2, V15.2.1 |
 
@@ -105,7 +105,7 @@ sets them chooses the server or the file, so they never come from a request.
 | TLS options and `tlsCaFile` | an option that the driver can apply, a file that it can read and, on PostgreSQL, a host that is a name, an address or a list of them, not a Unix socket | 6021 |
 | Other options of a DSN | any name: no driver reads them, so `mode=ro` or `connect_timeout` changes nothing; use `driverOptions` | — |
 | Parameters of a statement | as many as its placeholders; SQLite reads a missing one as NULL | 6037 |
-| Values that a type converts | the form of the type: an integer within the range of PHP, a number, a day and an hour that exist, also in another spelling that PHP reads, a duration, JSON; the text of a `uuid` is not checked, PostgreSQL does that | 6120 |
+| Values that a type converts | the form of the type: an integer within the range of PHP, a number, a day and an hour that exist, also in another spelling that PHP reads, a duration, JSON; the text of a `uuid` is not checked, PostgreSQL does that | 6120 when read, 6122 when written |
 
 Names of tables and columns, SQL text, sort directions and the value given to
 `set()` of the query builder are not checked: they are code.

@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores a wall-clock date and time without time zone, as
@@ -48,7 +48,7 @@ final readonly class DateTimeType implements TypeConverter
             return $value->format(self::FORMAT);
         }
 
-        throw TypeConversionException::conversionFailed(get_debug_type($value), 'datetime');
+        throw UnwritableValueException::forType(get_debug_type($value), 'datetime');
     }
 
     #[\Override]

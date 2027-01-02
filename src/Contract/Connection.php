@@ -24,13 +24,13 @@ use KaririCode\Database\Enum\TransactionIsolationLevel;
  * Transactions: each beginTransaction() opens a boundary, and commit() or
  * rollBack() ends the innermost one; transactional() ends its own. After a
  * failure the transaction of the caller is intact, or nothing of it is
- * stored. The second happens when the server ends the transaction itself: a
- * deadlock, a refused commit, a lost session, or DDL on MySQL, which commits
- * what came before it. transactionNestingLevel() is then 0 and
+ * stored. The second happens when the server ends the transaction itself:
+ * a deadlock, a refused commit, a lost session, or DDL on MySQL, which
+ * commits what came before it. transactionNestingLevel() is then 0 and
  * isTransactionActive() false, and a statement, savepoint, lock, begin or
- * commit is refused (TransactionException 6060, with the failure as its
- * previous exception) until every open boundary is ended. The rollBack() of
- * a catch block ends one without an exception.
+ * commit is refused (NoActiveTransactionException, with the failure as its
+ * previous exception) until every open boundary is ended. The rollBack()
+ * of a catch block ends one without an exception.
  *
  * Thread-safety: an implementation holds one session and is not safe to
  * share between concurrent requests.

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Tests\Unit;
 
-use KaririCode\Database\Exception\TypeConversionException;
 use KaririCode\Database\Core\Type\ScalarValue;
+use KaririCode\Database\Exception\UnreadableValueException;
 use KaririCode\Database\Tests\Support\PhpSettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -104,9 +104,8 @@ final class ScalarValueTest extends TestCase
     {
         try {
             $convert();
-            self::fail('esperava TypeConversionException');
-        } catch (TypeConversionException $e) {
-            self::assertSame(6120, $e->getCode());
+            self::fail('the value was read');
+        } catch (UnreadableValueException $e) {
             self::assertStringNotContainsString('s3cr3t', $e->getMessage());
         }
     }

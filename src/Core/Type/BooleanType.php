@@ -6,6 +6,8 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnreadableValueException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores booleans as BOOLEAN on PostgreSQL and TINYINT(1) elsewhere,
@@ -13,7 +15,8 @@ use KaririCode\Database\Contract\TypeConverter;
  *
  * Preconditions: a bool, a number, which is true unless it is 0, or one of
  * the words of PostgreSQL ("t", "false", "on") or ''. Every other value is
- * refused (6120), when it is written as when it is read. Bind it as
+ * refused, as UnwritableValueException when it is written and as
+ * UnreadableValueException when it is read. Bind it as
  * ParameterType::BOOLEAN for PostgreSQL.
  *
  * Thread-safety: stateless.
@@ -35,19 +38,22 @@ final readonly class BooleanType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?int
     {
-        $truth = $this->convertToPhpValue($value, $platform); // the words that it reads
-
-        return $truth === null ? null : (int) $truth;
+        return $value === null ? null : (int) (self::truth($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'boolean'));
     }
 
     #[\Override]
     public function convertToPhpValue(mixed $value, Platform $platform): ?bool
     {
+        return $value === null ? null : self::truth($value) ?? throw UnreadableValueException::forType(get_debug_type($value), 'boolean');
+    }
+
+    /** It writes by the words that it reads. */
+    private static function truth(mixed $value): ?bool
+    {
         return match (true) {
-            $value === null => null,
             is_float($value) => $value !== 0.0,
             is_string($value) && is_numeric($value) => (float) $value !== 0.0,
-            default => ScalarValue::asBool($value, 'boolean'),
+            default => ScalarValue::bool($value),
         };
     }
 

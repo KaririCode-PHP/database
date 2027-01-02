@@ -9,7 +9,7 @@ namespace KaririCode\Database\Enum;
  * into its SET statement.
  *
  * Preconditions: SQLite offers only ReadUncommitted and Serializable; the
- * others raise PlatformException 6080 there.
+ * others raise UnsupportedFeatureException there.
  *
  * Thread-safety: an enum; immutable.
  *

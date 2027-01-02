@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Type;
 
-use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnknownTypeException;
 
 /**
  * Looks up the converter for a type name: the 18 built-ins (integer,
@@ -14,8 +13,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * datetime, datetimetz, date, time, dateinterval, json, uuid, binary,
  * blob) plus any the application registers.
  *
- * Preconditions: an unknown name is ConfigurationException 6121;
- * register() replaces a converter of the same name, built-ins included.
+ * Preconditions: an unknown name is UnknownTypeException; register()
+ * replaces a converter of the same name, built-ins included.
  *
  * Thread-safety: register() mutates the registry; set it up during boot
  * and share it read-only afterwards.
@@ -59,7 +58,7 @@ final class TypeRegistry
     public function get(string $name): TypeConverter
     {
         if (!isset($this->types[$name])) {
-            throw ConfigurationException::unknownType();
+            throw UnknownTypeException::underName();
         }
 
         return $this->types[$name];

@@ -11,6 +11,7 @@ use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\SchemaInspector;
 use KaririCode\Database\Enum\ReferentialAction;
 use KaririCode\Database\Exception\DatabaseException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
 use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Exception\TransactionException;
 use KaririCode\Database\Core\Driver\PdoMySqlDriver;
@@ -83,8 +84,7 @@ final class MySqlServerTest extends ServerTestCase
         foreach ($attempts as $what => $attempt) {
             $refusal = $this->failureOf($attempt);
 
-            self::assertSame(6013, $refusal?->getCode(), $what);
-            self::assertInstanceOf(\DomainException::class, $refusal->getPrevious(), $what);
+            self::assertSame(DatabaseNotFoundException::characterMySqlDrops()->getMessage(), $refusal?->getMessage(), $what);
         }
     }
 
@@ -171,6 +171,37 @@ final class MySqlServerTest extends ServerTestCase
         $this->connection->transactional(static fn(DefaultConnection $c): int => $c->insert('kc_parent', ['code' => 'repeated']));
 
         self::assertSame(['one', 'repeated', 'two'], $this->storedCodes());
+    }
+
+    /** MariaDB changes no row that another session changed after the first read, from 11.6.2 on. Other servers change the newer one. */
+    #[Group('fail-closed')]
+    #[Test]
+    public function aRowThatChangedAfterTheSnapshotStoresNothingAndTheOperationCanBeRepeated(): void
+    {
+        if ($this->connection->executeQuery("SHOW VARIABLES LIKE 'innodb_snapshot_isolation'")->fetchNumeric() !== ['innodb_snapshot_isolation', 'ON']) {
+            self::markTestSkipped('This server changes the newer row.');
+        }
+
+        $this->createRows();
+        $other = self::connect(self::params());
+        $attempt = 0;
+        $operation = static function (DefaultConnection $c) use ($other, &$attempt): int {
+            $c->insert('kc_parent', ['code' => 'attempt ' . ++$attempt]);
+            $c->executeQuery('SELECT note FROM kc_parent WHERE id = 1')->fetchOne();
+
+            if ($attempt === 1) {
+                $other->executeStatement("UPDATE kc_parent SET note = 'other' WHERE id = 1");
+            }
+
+            return $c->executeStatement("UPDATE kc_parent SET note = 'test' WHERE id = 1");
+        };
+
+        self::assertSame(6035, $this->failureOf(fn(): mixed => $this->connection->transactional($operation))?->getCode(), 'a retry policy knows this one');
+        $this->assertNoTransaction();
+        self::assertSame(['one', 'two'], $this->storedCodes());
+
+        self::assertSame(1, $this->connection->transactional($operation));
+        self::assertSame(['attempt 2', 'one', 'two'], $this->storedCodes());
     }
 
     /** @return iterable<string, array{bool, bool}> whether the transaction is a nested one, and whether the rows bring the deadlock */

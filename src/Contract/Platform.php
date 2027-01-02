@@ -17,7 +17,7 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * names from code, escaped by quoteIdentifier(); values never pass through
  * the platform, they are bound. getSetSchemaPathSql() may get the name of
  * a tenant, so it refuses one that the server would take for another
- * (ConfigurationException 6013).
+ * (DatabaseNotFoundException).
  *
  * Thread-safety: immutable.
  *
@@ -71,12 +71,8 @@ interface Platform
      */
     public function getBulkInsertSql(string $table, array $columns, int $rowCount): string;
 
-    /**
-     * The SQL that sets the isolation level of the transactions that the session begins afterwards.
-     *
-     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
-     */
-    public function setTransactionIsolationSql(TransactionIsolationLevel $level): string;
+    /** The SQL that sets the isolation level of the transactions that the session begins afterwards. */
+    public function transactionIsolationSql(TransactionIsolationLevel $level): string;
 
     public function getBooleanLiteral(bool $value): string;
 

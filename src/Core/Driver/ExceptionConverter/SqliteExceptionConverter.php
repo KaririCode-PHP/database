@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace KaririCode\Database\Core\Driver\ExceptionConverter;
 
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\ForeignKeyViolationException;
+use KaririCode\Database\Exception\LockTimeoutException;
+use KaririCode\Database\Exception\NotNullViolationException;
+use KaririCode\Database\Exception\ParameterMismatchException;
+use KaririCode\Database\Exception\UniqueViolationException;
 
 /**
  * SQLite error conversion. pdo_sqlite reports almost everything as
@@ -27,7 +31,7 @@ use KaririCode\Database\Exception\QueryException;
  *
  * ```php
  * use KaririCode\Database\Core\Driver\ExceptionConverter\SqliteExceptionConverter;
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\NotNullViolationException;
  *
  * $pdo = new PDO('sqlite::memory:');
  * $pdo->exec('CREATE TABLE users (email TEXT NOT NULL)');
@@ -39,7 +43,7 @@ use KaririCode\Database\Exception\QueryException;
  * }
  *
  * assert(isset($refused));
- * assert($refused instanceof QueryException && $refused->getCode() === 6034);
+ * assert($refused instanceof NotNullViolationException);
  * ```
  *
  * References: ADR-004; SPEC-001 §3.1.
@@ -57,11 +61,11 @@ final class SqliteExceptionConverter extends AbstractExceptionConverter
         $message = $exception->getMessage();
 
         return match (true) {
-            $resultCode === 5, $resultCode === 6 => QueryException::lockTimeout($exception),
-            $resultCode === 25 => QueryException::invalidParameterCount($exception),
-            str_contains($message, 'UNIQUE constraint failed') => QueryException::uniqueViolation($exception),
-            str_contains($message, 'FOREIGN KEY constraint failed') => QueryException::foreignKeyViolation($exception),
-            str_contains($message, 'NOT NULL constraint failed') => QueryException::notNullViolation($exception),
+            $resultCode === 5, $resultCode === 6 => LockTimeoutException::whileWaiting($exception),
+            $resultCode === 25 => ParameterMismatchException::withPlaceholders($exception),
+            str_contains($message, 'UNIQUE constraint failed') => UniqueViolationException::byStatement($exception),
+            str_contains($message, 'FOREIGN KEY constraint failed') => ForeignKeyViolationException::byStatement($exception),
+            str_contains($message, 'NOT NULL constraint failed') => NotNullViolationException::byStatement($exception),
             default => null,
         };
     }

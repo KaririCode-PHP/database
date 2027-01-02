@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores a calendar date as 'Y-m-d': DATE on the servers, text on SQLite.
@@ -45,7 +45,7 @@ final readonly class DateType implements TypeConverter
             return $value->format(self::FORMAT);
         }
 
-        throw TypeConversionException::conversionFailed(get_debug_type($value), 'date');
+        throw UnwritableValueException::forType(get_debug_type($value), 'date');
     }
 
     #[\Override]

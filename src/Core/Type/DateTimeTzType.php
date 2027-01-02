@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores an instant with its time zone where the platform can:
@@ -46,7 +46,7 @@ final readonly class DateTimeTzType implements TypeConverter
         }
 
         if (!$value instanceof \DateTimeInterface) {
-            throw TypeConversionException::conversionFailed(get_debug_type($value), 'datetimetz');
+            throw UnwritableValueException::forType(get_debug_type($value), 'datetimetz');
         }
 
         return self::keepsNoOffset($platform)

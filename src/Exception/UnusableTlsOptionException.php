@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Exception;
 
-use KaririCode\Contract\Exception\Configuration;
-
 /**
  * The connection asks for TLS with an option its driver cannot apply: a
  * parameter that belongs to another database's connection string, the file
@@ -23,7 +21,8 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * Family: Contract\Exception\Configuration. The message is fixed and
  * carries the [DB_nnnn] code; the option is a typed property and its value
- * is left out (E-047).
+ * is left out (E-047). Since 6.0.0 it implements ConfigurationException, so
+ * a catch of that name takes it.
  *
  * Example:
  *
@@ -50,22 +49,18 @@ use KaririCode\Contract\Exception\Configuration;
  *
  * @api
  */
-final class UnusableTlsOptionException extends \RuntimeException implements DatabaseException, Configuration
+final class UnusableTlsOptionException extends \RuntimeException implements ConfigurationException
 {
-    /** The option as the configuration names it, such as sslmode or tlsCaFile. */
-    public private(set) string $option = '';
-
-    private function __construct(string $message, int $code, ?\Throwable $previous = null)
-    {
-        parent::__construct(message: $message, code: $code, previous: $previous);
+    private function __construct(
+        /** The option as the configuration names it, such as sslmode or tlsCaFile. */
+        public readonly string $option,
+    ) {
+        parent::__construct(message: '[DB_6021] The driver cannot apply the TLS option named in $option: over a network set tlsCaFile, or tls_ca_file in a DSN, to a readable CA file; a Unix socket takes none.', code: 6021);
     }
 
     /** $option is the name the configuration gives, never its value. */
     public static function named(string $option): self
     {
-        $unusable = new self(message: '[DB_6021] The driver cannot apply the TLS option named in $option: over a network set tlsCaFile, or tls_ca_file in a DSN, to a readable CA file; a Unix socket takes none.', code: 6021);
-        $unusable->option = $option;
-
-        return $unusable;
+        return new self($option);
     }
 }

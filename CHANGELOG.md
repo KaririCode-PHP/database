@@ -9,6 +9,8 @@
   Another `ReadWriteConnection` can be the primary too.
 - `IndexMetadata` tells the condition of a partial index (`$condition`), the text of its expressions (`$expressions`)
   and the columns of `INCLUDE` (`$included`).
+- A final class for each failure, such as `UniqueViolationException` (6032) and `DeadlockException` (6035), so a `catch`
+  names the failure and needs no code. The README lists the 36 of them.
 
 ### Changed
 
@@ -23,12 +25,33 @@
   PHP read `01/02/2026` as 2 January and moved `Sat, 27 Nov 2026` to the 28th. The README shows how to register a type
   for a column with a format of its own.
 - **Breaking:** the type `boolean` writes by the words that it reads: `'false'`, `'no'` and `'off'` are false, and a
-  text that it does not know, a list or an object is refused (6120). They were written as true.
+  text that it does not know, a list or an object is refused (6122). They were written as true.
 - **Breaking:** an entry of the result cache holds the names of the columns once and the rows as lists. Entries of 5.x
   count as absent. Code of your own that reads the store has to follow.
+- **Breaking:** `ConnectionException`, `QueryException`, `TransactionException`, `TypeConversionException`,
+  `ConfigurationException`, `PlatformException` and `SchemaException` are interfaces that group those classes. A `catch`
+  of one of them takes what it took, and the codes stay. Their named constructors are gone: code that throws one, such
+  as a type of your own, uses that of the final class
+  ([Upgrading from 5.x](README.md#upgrading-from-5x);
+  [ADR-017](docs/adr/ADR-017-specification-4-8-1.md)).
+- **Breaking:** the family of a failure says who can fix it. A refused statement (6030), a wrong number of parameters
+  (6037), an invalid state of a builder (6040), a missing column of a row (6041), no active transaction (6060) and an
+  inspector without a database (6102) are `Configuration`, no longer `Runtime`: a second try does not end them. A
+  missing table or column (6100, 6101) is no longer `NotFound`.
+- **Breaking:** a value that a type cannot write is `UnwritableValueException`, 6122. 6120 is left for a value that it
+  cannot read.
+- **Breaking:** a `catch` of `ConfigurationException` takes a TLS option that cannot be applied (6021) too.
 - `kariricode/contract` ^3.0 is required, and 2.x is no longer accepted. This package used none of the types that 3.0
   removes, so nothing else changes with it. While another package of a project asks for 2.x, Composer keeps the release
   before this one.
+
+### Removed
+
+- **Breaking:** `isNull()` and `isNotNull()` of the expression builder, deprecated in 5.1.0: use `nullCondition()` and
+  `notNullCondition()`.
+- **Breaking:** `Platform::setTransactionIsolationSql()`, deprecated in 5.1.0: a platform of your own implements
+  `transactionIsolationSql()`.
+- **Breaking:** the codes 6014, 6061 and 6084 with their named constructors. No release has thrown them.
 
 ### Fixed
 
@@ -42,12 +65,17 @@
   has no row.
 - On SQLite the schema inspector lists generated columns, and reports the index of a `UNIQUE` constraint as what it
   is, not as the primary key.
+- `$sqlState` of a failed query tells the SQLSTATE also of an error that PDO leaves in `errorInfo()`, such as one among
+  the rows of SQLite. It was `'0'`.
 - A lost session of PostgreSQL is 6011, so that a retry policy says yes, also with translated messages, in the silent
   modes of PDO and at a `beginTransaction()` after the loss. In the silent modes this holds on MySQL too.
+- A row that changed after the first read of the transaction is 6035 on MariaDB 11.6.2 and later, so that a retry
+  policy says yes. The server rolls the transaction back with the error 1020, and the caller got 6039.
 
 ### Tests
 
-- CI runs the server tests with MySQL 8.4 and PHP 8.5, and those of TLS against PostgreSQL and MariaDB.
+- CI runs the server tests with MySQL 8.4 and MariaDB 11.8 on PHP 8.5, and those of TLS against PostgreSQL and
+  MariaDB.
 
 ## [5.2.0] — 2026-12-29
 

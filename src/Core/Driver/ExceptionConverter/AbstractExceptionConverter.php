@@ -7,8 +7,18 @@ namespace KaririCode\Database\Core\Driver\ExceptionConverter;
 use KaririCode\Database\Contract\ExceptionConverter;
 use KaririCode\Database\Exception\ConfigurationException;
 use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\ConstraintViolationException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
 use KaririCode\Database\Exception\DatabaseException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\ExecutionFailedException;
+use KaririCode\Database\Exception\ForeignKeyViolationException;
+use KaririCode\Database\Exception\InvalidStatementException;
+use KaririCode\Database\Exception\NotNullViolationException;
+use KaririCode\Database\Exception\ParameterMismatchException;
+use KaririCode\Database\Exception\UniqueViolationException;
 
 /**
  * Turns a driver error into the package exception a caller can act on:
@@ -33,13 +43,13 @@ use KaririCode\Database\Exception\QueryException;
  * ```php
  * use KaririCode\Database\Core\Driver\ExceptionConverter\AbstractExceptionConverter;
  * use KaririCode\Database\Exception\DatabaseException;
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\LockTimeoutException;
  *
  * $converter = new class extends AbstractExceptionConverter {
  *     protected function convertFromVendorCode(Throwable $exception, ?string $sql): ?DatabaseException
  *     {
  *         return str_contains($exception->getMessage(), 'throttled')
- *             ? QueryException::lockTimeout($exception)
+ *             ? LockTimeoutException::whileWaiting($exception)
  *             : null;   // the SQLSTATE class decides
  *     }
  * };
@@ -67,10 +77,10 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
             // hide 1062 (unique) behind "constraint violation".
             return $this->convertFromVendorCode($exception, $sql)
                 ?? $this->convertFromSqlState(sqlState: (string) $sqlState, previous: $exception, sql: $sql)
-                ?? QueryException::executeFailed($exception);
+                ?? ExecutionFailedException::inDriver($exception);
         }
 
-        return QueryException::executeFailed($exception);
+        return ExecutionFailedException::inDriver($exception);
     }
 
     /**
@@ -78,7 +88,7 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
      * configuration and connection outcomes make sense there: a lost
      * connection is a failed one, and an error with no connection meaning
      * (a SQLite file that cannot be opened is SQLSTATE HY000) becomes
-     * connectionFailed (6010), so RetryMiddleware sees one family.
+     * ConnectionFailedException (6010), so RetryMiddleware sees one class.
      */
     public function convertConnectFailure(\Throwable $exception): DatabaseException
     {
@@ -88,9 +98,9 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
             return $converted;
         }
 
-        return $converted instanceof ConnectionException && $converted->getCode() !== 6011
+        return $converted instanceof ConnectionException && !$converted instanceof ConnectionLostException
             ? $converted
-            : ConnectionException::connectionFailed($exception);
+            : ConnectionFailedException::toServer($exception);
     }
 
     protected function convertFromSqlState(string $sqlState, \Throwable $previous, ?string $sql): ?DatabaseException
@@ -98,12 +108,12 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
         $class = substr($sqlState, 0, 2);
 
         return match ($class) {
-            '08' => ConnectionException::connectionFailed($previous),
-            '28' => ConfigurationException::authenticationFailed($previous),
+            '08' => ConnectionFailedException::toServer($previous),
+            '28' => CredentialsRejectedException::byServer($previous),
             '23' => $this->convertIntegrityViolation($sqlState, $previous),
-            '40' => QueryException::deadlock($previous),
-            '42' => QueryException::syntaxError($previous),
-            'HY' => $sqlState === 'HY093' ? QueryException::invalidParameterCount($previous) : null,
+            '40' => DeadlockException::brokenByServer($previous),
+            '42' => InvalidStatementException::refusedByServer($previous),
+            'HY' => $sqlState === 'HY093' ? ParameterMismatchException::withPlaceholders($previous) : null,
             default => null,
         };
     }
@@ -111,10 +121,10 @@ abstract class AbstractExceptionConverter implements ExceptionConverter
     protected function convertIntegrityViolation(string $sqlState, \Throwable $previous): DatabaseException
     {
         return match ($sqlState) {
-            '23505' => QueryException::uniqueViolation($previous),
-            '23503' => QueryException::foreignKeyViolation($previous),
-            '23502' => QueryException::notNullViolation($previous),
-            default => QueryException::constraintViolation($previous),
+            '23505' => UniqueViolationException::byStatement($previous),
+            '23503' => ForeignKeyViolationException::byStatement($previous),
+            '23502' => NotNullViolationException::byStatement($previous),
+            default => ConstraintViolationException::byStatement($previous),
         };
     }
 

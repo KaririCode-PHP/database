@@ -18,7 +18,7 @@ use KaririCode\Database\ValueObject\PlatformVersion;
  * inside a transaction; they are released at commit or rollback, so
  * releaseAdvisoryLock() has nothing to do. getSetSchemaPathSql() refuses a
  * name that the server would take for another one: more than 63 bytes in
- * UTF-8, or "$user" (ConfigurationException 6013).
+ * UTF-8, or "$user" (DatabaseNotFoundException).
  *
  * Thread-safety: immutable.
  *
@@ -124,11 +124,8 @@ final class PostgreSqlPlatform implements Platform
         );
     }
 
-    /**
-     * @deprecated 5.1.0 Renamed transactionIsolationSql() in 6.0.0: a name that reads as a setter does not return a value (Specification 4.8.1 §18, E-089; ADR-017).
-     */
     #[\Override]
-    public function setTransactionIsolationSql(TransactionIsolationLevel $level): string
+    public function transactionIsolationSql(TransactionIsolationLevel $level): string
     {
         // PgSQL expects spaces, not underscores: 'read committed', not 'read_committed'
         $levelStr = strtolower($level->toSql());

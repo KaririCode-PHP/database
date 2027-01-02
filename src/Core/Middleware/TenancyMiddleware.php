@@ -7,12 +7,12 @@ namespace KaririCode\Database\Core\Middleware;
 use KaririCode\Database\Contract\Driver;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Middleware;
-use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Contract\Result;
+use KaririCode\Database\Contract\Statement;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlName;
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\DatabaseNotFoundException;
+use KaririCode\Database\Exception\UnwritableValueException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -23,7 +23,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * Preconditions: the resolver returns the tenant's schema or database
  * name, or null or '' for none, which leaves the session where the
  * configuration points; anything else, such as a numeric id, is refused
- * before the connect (ConfigurationException 6013). So is a name that
+ * before the connect (DatabaseNotFoundException). So is a name that
  * PostgreSQL would take for another one: more than 63 bytes, or "$user".
  * That is the limit of a standard build; a server that is built with
  * another one is not covered. A name that MySQL would take for another one
@@ -86,7 +86,7 @@ final class TenancyMiddleware implements Middleware
     /**
      * The schema of the current tenant, or null without one.
      *
-     * @throws ConfigurationException 6013, when the resolver returns no string: read as "no tenant", it would open the configured schema
+     * @throws DatabaseNotFoundException when the resolver returns no string: read as "no tenant", it would open the configured schema
      */
     public function schema(): ?string
     {
@@ -99,7 +99,7 @@ final class TenancyMiddleware implements Middleware
         return match (true) {
             $schema === null, $schema === '' => null,
             is_string($schema) => $schema,
-            default => throw ConfigurationException::databaseNotFound(TypeConversionException::conversionFailed(phpType: get_debug_type($schema), dbType: 'string')),
+            default => throw DatabaseNotFoundException::tenantNotAString(UnwritableValueException::forType(get_debug_type($schema), 'string')),
         };
     }
 
@@ -153,7 +153,7 @@ final class TenancyMiddleware implements Middleware
     /** MySQL has no statement that takes a session back to no database, so one that was moved would stay there. */
     private static function configuredDatabase(ConnectionParams $params): string
     {
-        return $params->database === '' ? throw ConfigurationException::databaseNotFound() : $params->database;
+        return $params->database === '' ? throw DatabaseNotFoundException::withoutTenantOrDatabase() : $params->database;
     }
 
     /**

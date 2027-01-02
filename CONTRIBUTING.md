@@ -40,7 +40,7 @@ exact commit they were measured on.
 
 - `declare(strict_types=1)`; one type per file; concrete classes `final`; value objects `final readonly`.
 - No `*Manager`, `*Helper`, `*Util` or `*Interface` names; no zero-argument `getX()`/`setX()`; no static properties; no `method_exists()` duck typing: type against `kariricode/contract` or a PSR interface.
-- Exceptions: named factories only (private constructors), one contract family per class, a code in 6000–6199 with a `[DB_nnnn]` prefix, and messages that never echo SQL, driver text, DSNs or values (E-047).
+- Exceptions: one final class for each failure, with one code in 6000–6199 and one contract family, that of who can fix it; a private constructor, and a named one for each rule that the failure breaks; an interface of the group, such as `QueryException`; messages with a `[DB_nnnn]` prefix that never echo SQL, driver text, DSNs or values (E-047).
 - Section markers are exactly 72 characters measured from `//`.
 
 ## Adding an error code

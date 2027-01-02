@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Connection;
 
-use KaririCode\Database\Exception\TransactionException;
+use KaririCode\Database\Exception\NoActiveTransactionException;
 
 /**
  * Counts the boundaries of one transaction: the outer BEGIN and the
@@ -71,14 +71,14 @@ final class TransactionBoundaries
      */
     public function refusesStatements(): bool
     {
-        return $this->level === 0 && $this->unfinished > 0 || $this->depth() < $this->ofCallback;
+        return $this->unfinished > 0 || $this->level < $this->ofCallback;
     }
 
-    /** @throws TransactionException 6060 when the transaction is over and its callers are not done */
+    /** @throws NoActiveTransactionException when the transaction is over and its callers are not done */
     public function requireNoneUnfinished(): void
     {
         if ($this->unfinished > 0) {
-            throw TransactionException::noActiveTransaction($this->cause);
+            throw NoActiveTransactionException::onConnection($this->cause);
         }
     }
 

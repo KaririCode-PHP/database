@@ -6,7 +6,7 @@ namespace KaririCode\Database\Core\Connection;
 
 use KaririCode\Database\Contract\Connection;
 use KaririCode\Database\DsnParser;
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionNotConfiguredException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -15,7 +15,7 @@ use KaririCode\Database\ValueObject\ConnectionParams;
  * opens only those a request touches.
  *
  * Preconditions: names are configured up front; an unknown name is
- * ConfigurationException 6018, a wiring error rather than a missing
+ * ConnectionNotConfiguredException, a wiring error rather than a missing
  * record. The configurations hold passwords: var_dump() and stack traces
  * show the names only.
  *
@@ -71,7 +71,7 @@ final class ConnectionRegistry
         }
 
         if (!isset($this->configs[$name])) {
-            throw ConfigurationException::connectionNotConfigured();
+            throw ConnectionNotConfiguredException::underName();
         }
 
         $config = $this->configs[$name];

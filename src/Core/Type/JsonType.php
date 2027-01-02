@@ -6,7 +6,8 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores a JSON document: JSONB on PostgreSQL, JSON on MySQL, text on
@@ -23,8 +24,8 @@ use KaririCode\Database\Exception\TypeConversionException;
  * Thread-safety: stateless.
  *
  * Side effects: a serialize_precision other than -1 is -1 while a value is
- * encoded. An invalid document, or a value that JSON cannot hold, is
- * TypeConversionException (6120).
+ * encoded. An invalid document is UnreadableValueException, and a value
+ * that JSON cannot hold UnwritableValueException.
  *
  * Example:
  *
@@ -50,7 +51,7 @@ final readonly class JsonType implements TypeConverter
         try {
             return self::encode($value);
         } catch (\JsonException) {
-            throw TypeConversionException::conversionFailed(get_debug_type($value), 'json');
+            throw UnwritableValueException::forType(get_debug_type($value), 'json');
         }
     }
 
@@ -81,7 +82,7 @@ final readonly class JsonType implements TypeConverter
         try {
             return json_decode(ScalarValue::asString($value, 'json'), true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            throw TypeConversionException::conversionFailed(get_debug_type($value), 'json');
+            throw UnreadableValueException::forType(get_debug_type($value), 'json');
         }
     }
 

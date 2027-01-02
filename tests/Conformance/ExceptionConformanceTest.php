@@ -29,14 +29,13 @@ final class ExceptionConformanceTest extends TestCase
             $class = SourceFiles::typeOf($file);
             self::assertNotNull($class, $file);
             $ref = new \ReflectionClass($class);
-            if ($ref->isInterface()) {
+            if ($ref->isInterface() || $ref->isTrait()) {
                 continue;
             }
             $families = array_filter(self::FAMILIES, fn(string $f): bool => $ref->implementsInterface($f));
             self::assertTrue($ref->isFinal(), $class);
             self::assertTrue($ref->implementsInterface(DatabaseException::class), $class);
-            // Specification 4.8.1 §8.4: the family of who can fix it; a family that 5.1.0 corrected keeps its 5.0 family until 6.0.0 (ADR-017).
-            self::assertCount($class === \KaririCode\Database\Exception\SchemaException::class ? 2 : 1, $families, "{$class}: one family, and the 5.0 family until 6.0.0");
+            self::assertCount(1, $families, "{$class}: the family of who can fix it (Specification 4.8.1 §8.4)");
             self::assertTrue($ref->getConstructor()?->isPrivate() ?? false, "{$class}: a private constructor");
             $depth = 0;
             for ($p = $ref->getParentClass(); $p !== false; $p = $p->getParentClass()) {
@@ -52,16 +51,16 @@ final class ExceptionConformanceTest extends TestCase
         $codes = [];
         foreach ($this->files() as $file) {
             $src = SourceFiles::read($file);
-            preg_match_all('/new self\\(\\s*(?:message:\\s*)?([\'"])\\[DB_(\\d{4})\\][^\'"]*\\1,\\s*(?:code:\\s*)?(\\d{4})/', $src, $m, PREG_SET_ORDER);
-            self::assertSame(substr_count($src, 'new self('), count($m), basename($file) . ': toda mensagem leva [DB_nnnn]');
+            preg_match_all('/parent::__construct\\(message: ([\'"])\\[DB_(\\d{4})\\] .*?\\1(?: \\. \\$rule)?, code: (\\d{4})\\b/', $src, $m, PREG_SET_ORDER);
+            self::assertSame(substr_count($src, 'parent::__construct('), count($m), basename($file) . ': the constructor fixes the code and its prefix');
             foreach ($m as $hit) {
-                self::assertSame($hit[2], $hit[3], "prefixo {$hit[2]} != codigo {$hit[3]}");
+                self::assertSame($hit[2], $hit[3], basename($file) . ': the prefix is the code');
                 $codes[] = (int) $hit[3];
             }
         }
-        self::assertSame(count($codes), count(array_unique($codes)), 'codigos unicos');
+        self::assertSame(count($codes), count(array_unique($codes)), 'one class for each code');
         foreach ($codes as $code) {
-            self::assertTrue($code >= 6000 && $code <= 6199, "codigo {$code} fora de 6000–6199");
+            self::assertTrue($code >= 6000 && $code <= 6199, "{$code} is outside 6000–6199");
         }
     }
 
@@ -69,7 +68,7 @@ final class ExceptionConformanceTest extends TestCase
     public function messagesInterpolateOnlyPackageIdentifiers(): void
     {
         foreach ($this->files() as $file) {
-            preg_match_all('/new self\\(\\s*(?:message:\\s*)?"[^"]*"/', SourceFiles::read($file), $msgs);
+            preg_match_all('/(?:new self|parent::__construct)\\(\\s*(?:message:\\s*)?"[^"]*"/', SourceFiles::read($file), $msgs);
             foreach ($msgs[0] as $msg) {
                 preg_match_all('/\\{\\$(\\w+)/', $msg, $vars);
                 foreach ($vars[1] as $var) {

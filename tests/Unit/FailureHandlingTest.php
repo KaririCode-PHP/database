@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace KaririCode\Database\Tests\Unit;
 
 use KaririCode\Database\Core\Driver\ExceptionConverter\MySqlExceptionConverter;
-use KaririCode\Database\DsnParser;
-use KaririCode\Database\Exception\ConfigurationException;
-use KaririCode\Database\Exception\ConnectionException;
-use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Core\Middleware\RetryMiddleware;
 use KaririCode\Database\Core\Platform\MySqlPlatform;
 use KaririCode\Database\Core\Platform\PostgreSqlPlatform;
 use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
+use KaririCode\Database\DsnParser;
+use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\ConnectionException;
+use KaririCode\Database\Exception\ConnectionFailedException;
+use KaririCode\Database\Exception\ConnectionLostException;
+use KaririCode\Database\Exception\CredentialsRejectedException;
+use KaririCode\Database\Exception\QueryException;
 use KaririCode\Database\Tests\Support\FlakyDriver;
 use KaririCode\Database\Tests\Support\Sqlite;
 use KaririCode\Database\ValueObject\ConnectionParams;
@@ -69,7 +72,7 @@ final class FailureHandlingTest extends TestCase
     #[Test]
     public function retryRecoversFromTransientConnectionFailures(): void
     {
-        $driver = new FlakyDriver(2, ConnectionException::connectionFailed());
+        $driver = new FlakyDriver(2, ConnectionFailedException::toServer());
         $retry = new RetryMiddleware(new TransientFailureRetryPolicy(maxAttempts: 3, baseDelayMilliseconds: 1, maxDelayMilliseconds: 2));
         $retry->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'));
         self::assertSame(3, $driver->calls);
@@ -79,7 +82,7 @@ final class FailureHandlingTest extends TestCase
     #[Group('fail-closed')]
     public function retryNeverRepeatsConfigurationErrors(): void
     {
-        $driver = new FlakyDriver(5, ConfigurationException::authenticationFailed());
+        $driver = new FlakyDriver(5, CredentialsRejectedException::byServer());
         try {
             (new RetryMiddleware())->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'));
             self::fail('esperava excecao');
@@ -92,7 +95,7 @@ final class FailureHandlingTest extends TestCase
     #[Group('fail-closed')]
     public function retryGivesUpAfterMaxAttempts(): void
     {
-        $driver = new FlakyDriver(9, ConnectionException::connectionLost());
+        $driver = new FlakyDriver(9, ConnectionLostException::toServer());
         try {
             (new RetryMiddleware(new TransientFailureRetryPolicy(3, 1, 1)))->wrap($driver)->connect(new ConnectionParams(driver: 'pdo_sqlite', database: ':memory:'));
             self::fail('esperava excecao');
@@ -107,7 +110,7 @@ final class FailureHandlingTest extends TestCase
         $policy = new TransientFailureRetryPolicy(5, 100, 400);
         foreach (range(1, 60) as $i) {
             $attempt = 1 + $i % 4;
-            $delay = $policy->delayMilliseconds(ConnectionException::connectionLost(), $attempt);
+            $delay = $policy->delayMilliseconds(ConnectionLostException::toServer(), $attempt);
             self::assertGreaterThanOrEqual(0, $delay);
             self::assertLessThanOrEqual(min(400, 100 * 2 ** ($attempt - 1)), $delay);
         }

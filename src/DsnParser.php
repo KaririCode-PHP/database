@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace KaririCode\Database;
 
-use KaririCode\Database\Exception\ConfigurationException;
+use KaririCode\Database\Exception\InvalidCharsetException;
+use KaririCode\Database\Exception\InvalidDsnException;
+use KaririCode\Database\Exception\UnknownDsnSchemeException;
 use KaririCode\Database\ValueObject\ConnectionParams;
 
 /**
@@ -72,7 +74,7 @@ final class DsnParser
     public function parse(#[\SensitiveParameter] string $dsn): ConnectionParams
     {
         if (preg_match('/\A([a-zA-Z][a-zA-Z0-9+._-]*):/', $dsn, $scheme) !== 1) {
-            throw ConfigurationException::invalidDsn();
+            throw InvalidDsnException::notAUri();
         }
 
         $driver = $this->resolveDriver(strtolower($scheme[1]));
@@ -87,9 +89,13 @@ final class DsnParser
         // parse_url() rejects an empty authority (mysql:///shop), which means localhost.
         $parts = parse_url((string) preg_replace('#\A([a-zA-Z][a-zA-Z0-9+._-]*:)///#', '$1//localhost/', $dsn));
 
+        if ($parts === false) {
+            throw InvalidDsnException::notAUri();
+        }
+
         // What follows a raw "#" is no part of the URI to parse_url(), and a request for TLS would be lost.
-        if ($parts === false || isset($parts['fragment'])) {
-            throw ConfigurationException::invalidDsn();
+        if (isset($parts['fragment'])) {
+            throw InvalidDsnException::withFragment();
         }
 
         $query = [];
@@ -147,7 +153,7 @@ final class DsnParser
             return self::SCHEME_MAP[$scheme];
         }
 
-        throw ConfigurationException::unknownDsnScheme();
+        throw UnknownDsnSchemeException::withoutDriver();
     }
 
     private function defaultPort(string $driver): int
@@ -166,7 +172,7 @@ final class DsnParser
             return 'utf8mb4';
         }
 
-        return is_string($query['charset']) ? $query['charset'] : throw ConfigurationException::invalidCharset();
+        return is_string($query['charset']) ? $query['charset'] : throw InvalidCharsetException::ofConnection();
     }
 
     /**

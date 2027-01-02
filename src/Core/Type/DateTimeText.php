@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Type;
 
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
 
 /**
  * Reads the dates and times that PostgreSQL, MySQL, MariaDB and SQLite
@@ -46,7 +46,7 @@ final class DateTimeText
         $text = ScalarValue::asString($value, $dbType);
 
         return self::asServersWriteIt(text: $text, pattern: self::DATE . '(?:[ T]' . self::TIME . ')?(?<era> BC)?', zone: $zone)
-            ?? throw TypeConversionException::conversionFailed(phpType: 'string', dbType: $dbType);
+            ?? throw UnreadableValueException::forType(phpType: 'string', dbType: $dbType);
     }
 
     /** A time of day on 1970-01-01. 24:00:00, which PostgreSQL has, is the midnight after it. */
@@ -59,7 +59,7 @@ final class DateTimeText
         }
 
         return self::asServersWriteIt(text: $text, pattern: self::TIME)
-            ?? throw TypeConversionException::conversionFailed(phpType: 'string', dbType: $dbType);
+            ?? throw UnreadableValueException::forType(phpType: 'string', dbType: $dbType);
     }
 
     private static function asServersWriteIt(string $text, string $pattern, ?\DateTimeZone $zone = null): ?\DateTimeImmutable

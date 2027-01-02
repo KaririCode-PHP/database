@@ -7,7 +7,7 @@ namespace KaririCode\Database\Tests\Support;
 use KaririCode\Database\Contract\DriverConnection;
 use KaririCode\Database\Contract\Result;
 use KaririCode\Database\Contract\Statement;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\PreparationFailedException;
 
 /**
  * A session without a server: it keeps a transaction, records the
@@ -39,7 +39,7 @@ final class ScriptedSession implements DriverConnection
     #[\Override]
     public function prepare(string $sql): Statement
     {
-        return new class ($this, $sql, $this->result ?? throw QueryException::prepareFailed()) implements Statement {
+        return new class ($this, $sql, $this->result ?? throw PreparationFailedException::inDriver()) implements Statement {
             public function __construct(
                 private readonly ScriptedSession $session,
                 private readonly string $sql,

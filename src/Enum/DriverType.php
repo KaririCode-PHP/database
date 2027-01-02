@@ -9,7 +9,7 @@ namespace KaririCode\Database\Enum;
  * pdo_mysql (MySQL and MariaDB), pdo_pgsql and pdo_sqlite.
  *
  * Preconditions: ConnectionParams::driverType() maps the name and rejects
- * any other with ConfigurationException 6020.
+ * any other with UnknownDriverException.
  *
  * Thread-safety: an enum; immutable.
  *

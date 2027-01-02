@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace KaririCode\Database\Core\Type;
 
-use KaririCode\Database\Exception\TypeConversionException;
+use KaririCode\Database\Exception\UnreadableValueException;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Single point where loosely typed values (driver results, cache entries,
- * catalog rows) become PHP scalars. A value that cannot be represented
- * fails with TypeConversionException instead of being silently coerced
- * ((int) 'abc' used to become 0, and a BIGINT UNSIGNED above PHP_INT_MAX
- * became PHP_INT_MAX), and a float becomes a text with all its digits.
+ * catalog rows) become PHP scalars. A value that cannot be represented is
+ * refused instead of being silently coerced ((int) 'abc' used to become 0,
+ * and a BIGINT UNSIGNED above PHP_INT_MAX became PHP_INT_MAX), and a float
+ * becomes a text with all its digits. What is read goes through as*(),
+ * which refuse with UnreadableValueException; string(), int() and the like
+ * give null, so that a type refuses what it writes with its own failure.
  *
  * Preconditions: $dbType names the target type for the error message.
  *
@@ -37,13 +40,19 @@ final class ScalarValue
 
     public static function asString(mixed $value, string $dbType): string
     {
+        return self::string($value) ?? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: $dbType);
+    }
+
+    /** The text of a value, or null when it has none. */
+    public static function string(mixed $value): ?string
+    {
         return match (true) {
             is_string($value) => $value,
             is_int($value) => (string) $value,
             is_float($value) => self::floatText($value),
             is_bool($value) => $value ? '1' : '0',
             $value instanceof \Stringable => (string) $value,
-            default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
+            default => null,
         };
     }
 
@@ -63,6 +72,12 @@ final class ScalarValue
 
     public static function asInt(mixed $value, string $dbType): int
     {
+        return self::int($value) ?? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: $dbType);
+    }
+
+    /** The whole number that a value is, or null when it is none or PHP has no int for it. */
+    public static function int(mixed $value): ?int
+    {
         return match (true) {
             is_int($value) => $value,
             is_bool($value) => $value ? 1 : 0,
@@ -70,36 +85,59 @@ final class ScalarValue
             is_float($value) && floor($value) === $value && $value >= PHP_INT_MIN && $value < PHP_INT_MAX => (int) $value,
             // "+" gives an int only for an integer in range: PHP reads a longer one as a float, where a cast saturates.
             is_string($value) && is_numeric($value) && is_int(+$value) => (int) $value,
-            default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
+            default => null,
         };
     }
 
+    /** The length, the precision or the scale that the calling code declares for a column. */
+    public static function columnSize(mixed $size): int
+    {
+        return self::int($size) ?? throw UnwritableValueException::forType(get_debug_type($size), 'integer');
+    }
+
     public static function asFloat(mixed $value, string $dbType): float
+    {
+        return self::float($value) ?? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: $dbType);
+    }
+
+    /** The number that a value is, or null when it is none. */
+    public static function float(mixed $value): ?float
     {
         return match (true) {
             is_float($value) => $value,
             is_int($value) => (float) $value,
             is_string($value) && is_numeric($value) && is_finite((float) $value) => (float) $value,
-            default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
+            default => null,
         };
     }
 
-    /** The text of a number, for the types that keep every digit. */
     public static function asNumericText(mixed $value, string $dbType): string
     {
-        $text = self::asString($value, $dbType);
+        return self::numericText($value) ?? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: $dbType);
+    }
 
-        return is_numeric($text) ? $text : throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType);
+    /** The text of a number, for the types that keep every digit, or null when the value is none. */
+    public static function numericText(mixed $value): ?string
+    {
+        $text = self::string($value);
+
+        return is_numeric($text) ? $text : null;
     }
 
     public static function asBool(mixed $value, string $dbType): bool
+    {
+        return self::bool($value) ?? throw UnreadableValueException::forType(phpType: get_debug_type($value), dbType: $dbType);
+    }
+
+    /** The truth that a value states, or null when it states none. */
+    public static function bool(mixed $value): ?bool
     {
         return match (true) {
             is_bool($value) => $value,
             is_int($value) => $value !== 0,
             is_string($value) && in_array(strtolower($value), ['1', 't', 'true', 'y', 'yes', 'on'], true) => true,
             is_string($value) && in_array(strtolower($value), ['0', 'f', 'false', 'n', 'no', 'off', ''], true) => false,
-            default => throw TypeConversionException::conversionFailed(phpType: get_debug_type($value), dbType: $dbType),
+            default => null,
         };
     }
 

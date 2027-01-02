@@ -6,6 +6,7 @@ namespace KaririCode\Database\Core\Type;
 
 use KaririCode\Database\Contract\Platform;
 use KaririCode\Database\Contract\TypeConverter;
+use KaririCode\Database\Exception\UnwritableValueException;
 
 /**
  * Stores 64-bit integers as BIGINT and reads them as strings, so values
@@ -13,7 +14,7 @@ use KaririCode\Database\Contract\TypeConverter;
  * every digit.
  *
  * Preconditions: the value is an integer or a numeric string; another text
- * is refused (6120).
+ * is refused, as UnreadableValueException or UnwritableValueException.
  *
  * Thread-safety: stateless.
  *
@@ -34,7 +35,7 @@ final readonly class BigIntType implements TypeConverter
     #[\Override]
     public function convertToDatabaseValue(mixed $value, Platform $platform): ?string
     {
-        return $value === null ? null : ScalarValue::asNumericText($value, 'bigint');
+        return $value === null ? null : ScalarValue::numericText($value) ?? throw UnwritableValueException::forType(get_debug_type($value), 'bigint');
     }
 
     #[\Override]

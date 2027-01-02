@@ -6,7 +6,8 @@ namespace KaririCode\Database\Core\Resilience;
 
 use KaririCode\Contract\Resilience\RetryPolicy;
 use KaririCode\Database\Exception\ConnectionException;
-use KaririCode\Database\Exception\QueryException;
+use KaririCode\Database\Exception\DeadlockException;
+use KaririCode\Database\Exception\LockTimeoutException;
 
 /**
  * Decides which database failures are worth another attempt and how long
@@ -31,15 +32,15 @@ use KaririCode\Database\Exception\QueryException;
  *
  * ```php
  * use KaririCode\Database\Core\Resilience\TransientFailureRetryPolicy;
- * use KaririCode\Database\Exception\ConfigurationException;
- * use KaririCode\Database\Exception\QueryException;
+ * use KaririCode\Database\Exception\CredentialsRejectedException;
+ * use KaririCode\Database\Exception\DeadlockException;
  *
  * $policy = new TransientFailureRetryPolicy(maxAttempts: 3, baseDelayMilliseconds: 100);
- * $deadlock = QueryException::deadlock();
+ * $deadlock = DeadlockException::brokenByServer();
  *
  * assert($policy->shouldRetry($deadlock, attempt: 1));
  * assert(!$policy->shouldRetry($deadlock, attempt: 3));
- * assert(!$policy->shouldRetry(ConfigurationException::authenticationFailed(), attempt: 1));
+ * assert(!$policy->shouldRetry(CredentialsRejectedException::byServer(), attempt: 1));
  * assert($policy->delayMilliseconds($deadlock, attempt: 2) <= 200);   // random, up to 100 * 2
  * ```
  *
@@ -76,7 +77,6 @@ final readonly class TransientFailureRetryPolicy implements RetryPolicy
 
     private function isTransient(\Throwable $error): bool
     {
-        return $error instanceof ConnectionException
-            || ($error instanceof QueryException && in_array($error->getCode(), [6035, 6036], true));
+        return $error instanceof ConnectionException || $error instanceof DeadlockException || $error instanceof LockTimeoutException;
     }
 }
