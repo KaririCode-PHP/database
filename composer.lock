@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "986dda6ce6e2f803e0f3172ee322bfb1",
+    "content-hash": "6da6fa44e18ae95273ef45604697ed49",
     "packages": [
         {
             "name": "kariricode/contract",
-            "version": "v2.16.0",
+            "version": "v3.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/KaririCode-PHP/contract.git",
-                "reference": "b6bd6005790a77a810baa8f2f5fef16e311803ea"
+                "reference": "5fc537e0eeb9166702a9f7b7cfa3472e7358254a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/KaririCode-PHP/contract/zipball/b6bd6005790a77a810baa8f2f5fef16e311803ea",
-                "reference": "b6bd6005790a77a810baa8f2f5fef16e311803ea",
+                "url": "https://api.github.com/repos/KaririCode-PHP/contract/zipball/5fc537e0eeb9166702a9f7b7cfa3472e7358254a",
+                "reference": "5fc537e0eeb9166702a9f7b7cfa3472e7358254a",
                 "shasum": ""
             },
             "require": {
@@ -34,10 +34,10 @@
                         "level": 1,
                         "version": "5.0"
                     },
-                    "spec": "4.6.0"
+                    "spec": "4.12.0"
                 },
                 "branch-alias": {
-                    "dev-main": "2.x-dev"
+                    "dev-main": "3.x-dev"
                 }
             },
             "autoload": {
@@ -71,7 +71,8 @@
                 "issues": "https://github.com/KaririCode-PHP/contract/issues",
                 "source": "https://github.com/KaririCode-PHP/contract"
             },
-            "time": "2026-12-13T11:47:47+00:00"
+            "time": "2026-12-30T17:37:17+00:00",
+            "published-time": "2026-12-30T17:40:01+00:00"
         },
         {
             "name": "psr/event-dispatcher",
@@ -236,5 +237,5 @@
         "ext-pdo": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

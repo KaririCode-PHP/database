@@ -164,7 +164,7 @@ the quoted name and the boolean literal of its dialect.
 ## Requirements
 
 - PHP ^8.4 with `ext-pdo`
-- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11, and the interfaces
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^3.0, and the interfaces
   of PSR-3 (`psr/log`), PSR-14 (`psr/event-dispatcher`) and PSR-16 (`psr/simple-cache`), which
   Composer installs
 - The PDO driver of your database:

@@ -12,7 +12,7 @@
     "require": {
         "php": "^8.4",
         "ext-pdo": "*",
-        "kariricode/contract": "^2.11",
+        "kariricode/contract": "^3.0",
         "psr/event-dispatcher": "^1.0",
         "psr/log": "^3.0",
         "psr/simple-cache": "^3.0"
