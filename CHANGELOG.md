@@ -65,6 +65,8 @@
   has no row.
 - On SQLite the schema inspector lists generated columns, and reports the index of a `UNIQUE` constraint as what it
   is, not as the primary key.
+- `$sqlState` of a failed query tells the SQLSTATE also of an error that PDO leaves in `errorInfo()`, such as one among
+  the rows of SQLite. It was `'0'`.
 - A lost session of PostgreSQL is 6011, so that a retry policy says yes, also with translated messages, in the silent
   modes of PDO and at a `beginTransaction()` after the loss. In the silent modes this holds on MySQL too.
 

@@ -34,6 +34,16 @@ trait CarriesSqlState
 
     private static function sqlStateOf(?\Throwable $driverError): ?string
     {
-        return $driverError instanceof \PDOException ? (string) $driverError->getCode() : null;
+        if (!$driverError instanceof \PDOException) {
+            return null;
+        }
+
+        // An error that PDO tells only in errorInfo() has no code of its own.
+        return self::stateIn($driverError->getCode()) ?? self::stateIn($driverError->errorInfo[0] ?? null);
+    }
+
+    private static function stateIn(mixed $told): ?string
+    {
+        return is_string($told) && $told !== '' ? $told : null;
     }
 }

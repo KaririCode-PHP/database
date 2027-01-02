@@ -225,7 +225,7 @@ final class ErrorConversionTest extends TestCase
             $rows = (new PdoResult($statement, new SqliteExceptionConverter()))->fetchAllAssociative();
             self::fail(count($rows) . ' row passed as all of them');
         } catch (QueryException $e) {
-            self::assertSame(6039, $e->getCode());
+            self::assertSame([6039, 'HY000'], [$e->getCode(), $e->sqlState]);
             self::assertStringContainsString($text ?? 'HY000', $e->getPrevious()?->getMessage() ?? '', 'the cause says what the driver knows');
         }
     }

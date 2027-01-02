@@ -165,4 +165,23 @@ final class FailureDataTest extends TestCase
         self::assertSame(['array', 'integer', '[DB_6120] Cannot read a value of type array as the type integer.'], [$unreadable->phpType, $unreadable->dbType, $unreadable->getMessage()]);
         self::assertSame(['array', 'integer', '[DB_6122] Cannot write a value of type array as the type integer.'], [$unwritable->phpType, $unwritable->dbType, $unwritable->getMessage()]);
     }
+
+    #[Test]
+    public function aQueryFailureTellsTheSqlStateWhereverPdoLeavesIt(): void
+    {
+        $thrown = new \PDOException('duplicate key');
+        new \ReflectionProperty(\Exception::class, 'code')->setValue($thrown, '23505');
+        $told = new \PDOException('SQLSTATE[HY000]: malformed JSON');
+        $told->errorInfo = ['HY000', 1, 'malformed JSON'];
+        $unknown = new \PDOException('lost');
+        $unknown->errorInfo = ['', null, ''];
+
+        self::assertSame(
+            ['23505', 'HY000', null, null, null],
+            array_map(
+                static fn(?\Throwable $error): ?string => ExecutionFailedException::inDriver($error)->sqlState,
+                [$thrown, $told, $unknown, new \PDOException('no state'), null],
+            ),
+        );
+    }
 }
