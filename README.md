@@ -121,7 +121,7 @@ the quoted name and the boolean literal of its dialect.
   as associative, numeric, single-column, key-value or indexed arrays, all at once or
   one at a time; a row reader gives typed values and refuses a missing column. `insert()`,
   `update()` and `delete()` take arrays.
-  [SPEC-001 §2.1](docs/spec/SPEC-001-database-abstraction-layer.md#21-contracts-12-interfaces)
+  [SPEC-001 §2.1](docs/spec/SPEC-001-database-abstraction-layer.md#21-contracts-13-interfaces)
 - **Query builder.** Joins, grouping, unions, common table expressions (recursive too),
   paging, nested conditions and bulk inserts. [Query builder](#query-builder)
 - **Result cache.** Any PSR-16 store, for the time you give each query. An entry stays with
