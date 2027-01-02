@@ -69,10 +69,13 @@
   the rows of SQLite. It was `'0'`.
 - A lost session of PostgreSQL is 6011, so that a retry policy says yes, also with translated messages, in the silent
   modes of PDO and at a `beginTransaction()` after the loss. In the silent modes this holds on MySQL too.
+- A row that changed after the first read of the transaction is 6035 on MariaDB 11.6.2 and later, so that a retry
+  policy says yes. The server rolls the transaction back with the error 1020, and the caller got 6039.
 
 ### Tests
 
-- CI runs the server tests with MySQL 8.4 and PHP 8.5, and those of TLS against PostgreSQL and MariaDB.
+- CI runs the server tests with MySQL 8.4 and MariaDB 11.8 on PHP 8.5, and those of TLS against PostgreSQL and
+  MariaDB.
 
 ## [5.2.0] — 2026-12-29
 

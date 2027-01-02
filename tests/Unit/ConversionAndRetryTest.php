@@ -51,6 +51,7 @@ final class ConversionAndRetryTest extends TestCase
         yield 'duplicate entry' => [1062, QueryException::class, 6032];
         yield 'lock wait timeout' => [1205, QueryException::class, 6036];
         yield 'deadlock' => [1213, QueryException::class, 6035];
+        yield 'a row that changed after the snapshot of MariaDB' => [1020, QueryException::class, 6035];
         yield 'parent row referenced' => [1451, QueryException::class, 6033];
         yield 'child row without parent' => [1452, QueryException::class, 6033];
         yield 'cannot connect' => [2002, ConnectionException::class, 6010];

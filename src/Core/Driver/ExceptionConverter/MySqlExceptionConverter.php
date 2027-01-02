@@ -22,7 +22,9 @@ use KaririCode\Database\Exception\UniqueViolationException;
  * the vendor code in errorInfo[1] decides: 1045 and 1044 are credentials,
  * 1049 an unknown database, 1062 a duplicate key, 1213 a deadlock, 2002 a
  * refused connection, and 2006, 2013 and 4031, which MySQL 8 sends to a
- * session that was idle for too long, a lost one.
+ * session that was idle for too long, a lost one. 1020 is a row that changed
+ * after the snapshot of the transaction: MariaDB rolls all of it back, as it
+ * does for a deadlock, and the operation can be repeated.
  *
  * Preconditions: the PDOException carries errorInfo, which pdo_mysql
  * fills for connect and statement errors alike; without it the SQLSTATE
@@ -73,6 +75,7 @@ final class MySqlExceptionConverter extends AbstractExceptionConverter
     private function factories(): array
     {
         return [
+            1020 => DeadlockException::brokenByServer(...),
             1040 => TooManyConnectionsException::onServer(...),
             1044 => CredentialsRejectedException::byServer(...),
             1045 => CredentialsRejectedException::byServer(...),

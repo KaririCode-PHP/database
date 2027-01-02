@@ -447,7 +447,7 @@ To turn the filters of a REST request into conditions, use [`kariricode/query-fi
 
 The differences between them are in [Features](#features). On SQLite, the upsert needs 3.24.
 
-CI runs the server suites (`tests/Integration/Server`, except `TlsServerTest`, which needs servers with a certificate) against PostgreSQL 16 and MariaDB 10.11, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
+CI runs the server suites (`tests/Integration/Server`, except `TlsServerTest`, which needs servers with a certificate) against PostgreSQL 16, MySQL 8.4, and MariaDB 10.11 and 11.8, and the rest of the suite on SQLite; the older versions above are what the platforms detect, not what CI runs. To run the server suites locally, point the environment at your servers:
 
 ```bash
 export KARIRICODE_DATABASE_PGSQL_URL='pgsql://user:pw@127.0.0.1:5432/test'
@@ -542,7 +542,7 @@ assert($day->format('Y-m-d') === '2026-02-01');
 
 **Tested servers**
 
-- CI runs PostgreSQL 16, MariaDB 10.11, MySQL 8.4 and SQLite, and the tests of TLS against PostgreSQL and MariaDB. It does not run other versions of the servers ([Platform support](#platform-support)).
+- CI runs PostgreSQL 16, MariaDB 10.11 and 11.8, MySQL 8.4 and SQLite, and the tests of TLS against PostgreSQL and MariaDB. It does not run other versions of the servers ([Platform support](#platform-support)).
 
 ## Architecture
 
