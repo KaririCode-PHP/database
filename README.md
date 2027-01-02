@@ -121,7 +121,7 @@ the quoted name and the boolean literal of its dialect.
   as associative, numeric, single-column, key-value or indexed arrays, all at once or
   one at a time; a row reader gives typed values and refuses a missing column. `insert()`,
   `update()` and `delete()` take arrays.
-  [SPEC-001 §2.1](docs/spec/SPEC-001-database-abstraction-layer.md#21-contracts-12-interfaces)
+  [SPEC-001 §2.1](docs/spec/SPEC-001-database-abstraction-layer.md#21-contracts-13-interfaces)
 - **Query builder.** Joins, grouping, unions, common table expressions (recursive too),
   paging, nested conditions and bulk inserts. [Query builder](#query-builder)
 - **Result cache.** Any PSR-16 store, for the time you give each query. An entry stays with
@@ -164,7 +164,7 @@ the quoted name and the boolean literal of its dialect.
 ## Requirements
 
 - PHP ^8.4 with `ext-pdo`
-- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^2.11, and the interfaces
+- [kariricode/contract](https://github.com/KaririCode-PHP/contract) ^3.0, and the interfaces
   of PSR-3 (`psr/log`), PSR-14 (`psr/event-dispatcher`) and PSR-16 (`psr/simple-cache`), which
   Composer installs
 - The PDO driver of your database:

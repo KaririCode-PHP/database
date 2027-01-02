@@ -26,6 +26,9 @@
   text that it does not know, a list or an object is refused (6120). They were written as true.
 - **Breaking:** an entry of the result cache holds the names of the columns once and the rows as lists. Entries of 5.x
   count as absent. Code of your own that reads the store has to follow.
+- `kariricode/contract` ^3.0 is required, and 2.x is no longer accepted. This package used none of the types that 3.0
+  removes, so nothing else changes with it. While another package of a project asks for 2.x, Composer keeps the release
+  before this one.
 
 ### Fixed
 
